@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { collection, onSnapshot, doc, getDoc } from 'firebase/firestore';
+import { useState, useEffect, useCallback } from 'react';
+import { collection, onSnapshot, doc } from 'firebase/firestore';
 import { useFirestore } from '@/firebase';
 import type { Patient } from '@/lib/types';
 import { patientSchema } from '@/lib/schemas';
@@ -11,11 +11,13 @@ export function usePatients() {
   const [patients, setPatients] = useState<Patient[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  const fetchPatients = useCallback(() => {
+    setLoading(true);
     const unsubscribe = onSnapshot(collection(firestore, 'patients'), 
       (querySnapshot) => {
         const patientsData = querySnapshot.docs.map(doc => {
           const data = doc.data();
+          // The document ID from firestore is the source of truth
           const parseResult = patientSchema.safeParse({ ...data, id: doc.id });
           if (parseResult.success) {
             return parseResult.data;
@@ -31,9 +33,26 @@ export function usePatients() {
         setLoading(false);
       }
     );
-
-    return () => unsubscribe();
+     return unsubscribe;
   }, [firestore]);
+
+
+  useEffect(() => {
+    const unsubscribe = fetchPatients();
+    
+    const handleStorageChange = () => {
+      fetchPatients();
+    };
+
+    window.addEventListener('storage', handleStorageChange);
+
+    return () => {
+      if (unsubscribe) {
+        unsubscribe();
+      }
+      window.removeEventListener('storage', handleStorageChange);
+    };
+  }, [fetchPatients]);
 
   return { patients, loading };
 }

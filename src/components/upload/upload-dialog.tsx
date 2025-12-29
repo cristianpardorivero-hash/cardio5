@@ -16,6 +16,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Loader2, Upload, File } from "lucide-react";
 import { useFirestore } from "@/firebase";
 import { collection, writeBatch, doc } from "firebase/firestore";
+import { patientSchema } from "@/lib/schemas";
 
 type UploadDialogProps = {
   isOpen: boolean;
@@ -85,14 +86,12 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         
         let processedCount = 0;
         let batchCount = 0;
-        let rowCount = 0;
 
-        for (const row of json) {
-          rowCount++;
+        for (const [index, row] of json.entries()) {
           const patientIdentifier = String(row['Paciente'] || '').trim();
           
           if (!patientIdentifier) {
-            console.warn(`Fila ${rowCount} omitida: La columna 'Paciente' está vacía.`);
+            console.warn(`Fila ${index + 2} omitida: La columna 'Paciente' está vacía.`);
             continue;
           }
 
@@ -100,7 +99,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
           const docId = idMatch ? idMatch[1] : null;
 
           if (!docId) {
-             console.warn(`Fila ${rowCount} omitida: No se pudo extraer el ID numérico de '${patientIdentifier}'.`);
+             console.warn(`Fila ${index + 2} omitida: No se pudo extraer el ID numérico de '${patientIdentifier}'.`);
              continue;
           }
           
@@ -123,29 +122,36 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             nombre: mappedRow.nombre || patientIdentifier,
             fechaAtencion: mappedRow.fechaAtencion instanceof Date ? mappedRow.fechaAtencion.toISOString().split('T')[0] : String(mappedRow.fechaAtencion || ''),
             sexo: mappedRow.sexo === 'M' ? 'Masculino' : (mappedRow.sexo === 'F' ? 'Femenino' : 'No especificado'),
-            edadAnos: Number(mappedRow.edadAnos) || 0,
+            edadAnos: Number(mappedRow.edadAnos) || undefined,
             diagnostico1: String(mappedRow.diagnostico1 || ''),
             diagnostico2: String(mappedRow.diagnostico2 || ''),
             diagnostico3: String(mappedRow.diagnostico3 || ''),
-            pesoKg: Number(mappedRow.pesoKg) || 0,
-            tallaCm: Number(mappedRow.tallaCm) || 0,
-            imc: Number(mappedRow.imc) || 0,
-            presionSistolica: Number(mappedRow.presionSistolica) || 0,
-            presionDiastolica: Number(mappedRow.presionDiastolica) || 0,
-            colesterolTotal: Number(mappedRow.colesterolTotal) || 0,
-            colesterolHDL: Number(mappedRow.colesterolHDL) || 0,
-            colesterolLDL: Number(mappedRow.colesterolLDL) || 0,
-            trigliceridos: Number(mappedRow.trigliceridos) || 0,
-            glicemia: Number(mappedRow.glicemia) || 0,
+            pesoKg: Number(mappedRow.pesoKg) || undefined,
+            tallaCm: Number(mappedRow.tallaCm) || undefined,
+            imc: Number(mappedRow.imc) || undefined,
+            presionSistolica: Number(mappedRow.presionSistolica) || undefined,
+            presionDiastolica: Number(mappedRow.presionDiastolica) || undefined,
+            colesterolTotal: Number(mappedRow.colesterolTotal) || undefined,
+            colesterolHDL: Number(mappedRow.colesterolHDL) || undefined,
+            colesterolLDL: Number(mappedRow.colesterolLDL) || undefined,
+trigliceridos: Number(mappedRow.trigliceridos) || undefined,
+            glicemia: Number(mappedRow.glicemia) || undefined,
             riesgoCardiovascular: ['Bajo', 'Medio', 'Alto'].includes(mappedRow.riesgoCardiovascular) ? mappedRow.riesgoCardiovascular : 'Bajo',
-            tabaquismo: !!mappedRow.tabaquismo,
-            hipertension: !!mappedRow.hipertension,
-            diabetes: !!mappedRow.diabetes,
+            tabaquismo: mappedRow.tabaquismo === 'SI' || mappedRow.tabaquismo === 'si' || mappedRow.tabaquismo === 1 || mappedRow.tabaquismo === true,
+            hipertension: mappedRow.hipertension === 'SI' || mappedRow.hipertension === 'si' || mappedRow.hipertension === 1 || mappedRow.hipertension === true,
+            diabetes: mappedRow.diabetes === 'SI' || mappedRow.diabetes === 'si' || mappedRow.diabetes === 1 || mappedRow.diabetes === true,
             avatarId: mappedRow.avatarId,
           };
+
+          const parseResult = patientSchema.safeParse(dataToUpload);
+
+          if (!parseResult.success) {
+            console.warn(`Fila ${index + 2} omitida por error de validación:`, parseResult.error.flatten());
+            continue;
+          }
           
           const docRef = doc(patientsCollection, docId);
-          batch.set(docRef, dataToUpload, { merge: true }); 
+          batch.set(docRef, parseResult.data, { merge: true }); 
           processedCount++;
           batchCount++;
 
@@ -153,13 +159,11 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             await batch.commit();
             batch = writeBatch(firestore);
             batchCount = 0;
-            console.log("Lote de 500 registros enviado.");
           }
         }
         
         if (batchCount > 0) {
             await batch.commit();
-            console.log(`Lote final de ${batchCount} registros enviado.`);
         }
 
         toast({
