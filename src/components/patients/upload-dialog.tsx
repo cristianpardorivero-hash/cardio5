@@ -56,6 +56,20 @@ export function UploadDialog({
 
     return `${year}-${paddedMonth}-${paddedDay}`;
   }
+  
+  const parseDateFromNumber = (num: number): string => {
+    const s = String(num);
+    // Handles MMDDYYYY, MDYYYY, MMDDY, etc.
+    const year = s.slice(-4);
+    const day = s.slice(-6, -4).padStart(2, '0');
+    const month = s.slice(0, -6).padStart(2, '0');
+
+    if (!isNaN(parseInt(year)) && !isNaN(parseInt(month)) && !isNaN(parseInt(day))) {
+      return `${year}-${month}-${day}`;
+    }
+    // Fallback for standard excel dates if logic fails
+    return excelSerialDateToJSDate(num);
+  }
 
   const processExcel = (data: ArrayBuffer): Patient[] => {
     const workbook = XLSX.read(data, { type: 'array' });
@@ -68,17 +82,28 @@ export function UploadDialog({
       
       let fechaAtencion;
       if (typeof row.fechaAtencion === 'number') {
-        fechaAtencion = excelSerialDateToJSDate(row.fechaAtencion);
+         // Standard excel date is a number of days since 1900. e.g. 45000
+         // Other numeric formats could be MMDDYYYY
+         if(row.fechaAtencion > 99999) { // Likely MMDDYYYY format
+            fechaAtencion = parseDateFromNumber(row.fechaAtencion);
+         } else { // Standard excel serial date
+            fechaAtencion = excelSerialDateToJSDate(row.fechaAtencion);
+         }
       } else if (typeof row.fechaAtencion === 'string') {
         // Handle cases where it's already a string 'YYYY-MM-DD HH:mm:ss' or 'DD/MM/YYYY' or other formats
         // Attempt to parse it into a standard YYYY-MM-DD format.
-        // This is a simple approach, more complex date formats might need a more robust library.
         const dateMatch = row.fechaAtencion.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
         if (dateMatch) {
             fechaAtencion = `${dateMatch[1]}-${dateMatch[2].padStart(2, '0')}-${dateMatch[3].padStart(2, '0')}`;
         } else {
-            // Fallback for other potential string formats or just take the date part
-            fechaAtencion = String(row.fechaAtencion).split(' ')[0];
+             // Fallback for DD/MM/YYYY
+            const slashDateMatch = row.fechaAtencion.match(/(\d{1,2})[/](\d{1,2})[/](\d{4})/);
+            if(slashDateMatch){
+              fechaAtencion = `${slashDateMatch[3]}-${slashDateMatch[2].padStart(2, '0')}-${slashDateMatch[1].padStart(2, '0')}`;
+            } else {
+              // Last attempt for other formats
+              fechaAtencion = String(row.fechaAtencion).split(' ')[0];
+            }
         }
       } else {
         fechaAtencion = ""; // Or some other default/error value
