@@ -126,9 +126,9 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             colesterolLDL: Number(mappedRow.colesterolLDL) || 0,
             trigliceridos: Number(mappedRow.trigliceridos) || 0,
             glicemia: Number(mappedRow.glicemia) || 0,
-            tabaquismo: !!mappedRow.tabaquismo && mappedRow.tabaquismo !== 'No',
-            hipertension: !!mappedRow.hipertension && mappedRow.hipertension !== 'No',
-            diabetes: !!mappedRow.diabetes && mappedRow.diabetes !== 'No',
+            tabaquismo: !!mappedRow.tabaquismo && mappedRow.tabaquismo !== 'No' && mappedRow.tabaquismo !== 'NO',
+            hipertension: !!mappedRow.hipertension && mappedRow.hipertension !== 'No' && mappedRow.hipertension !== 'NO',
+            diabetes: !!mappedRow.diabetes && mappedRow.diabetes !== 'No' && mappedRow.diabetes !== 'NO',
           };
           
           const docRef = doc(patientsCollection, docId);
@@ -155,6 +155,8 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         });
         onOpenChange(false);
         setFile(null);
+        // This will trigger a re-fetch in usePatients hook
+        window.dispatchEvent(new Event('storage'));
       } catch (error) {
         console.error("Error processing file:", error);
         toast({
