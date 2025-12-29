@@ -15,11 +15,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Upload, ChevronRight } from "lucide-react";
+import { ChevronRight, Trash2 } from "lucide-react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { toZonedTime } from 'date-fns-tz';
-import { UploadDialog } from "./upload-dialog";
+import { useRouter } from "next/navigation";
 
 type PatientsListClientProps = {
   patients: Patient[];
@@ -27,7 +27,21 @@ type PatientsListClientProps = {
 
 export function PatientsListClient({ patients: initialPatients }: PatientsListClientProps) {
   const [patients, setPatients] = React.useState(initialPatients);
-  const [isUploadDialogOpen, setIsUploadDialogOpen] = React.useState(false);
+  const router = useRouter();
+
+  React.useEffect(() => {
+    const uploadedData = localStorage.getItem("uploadedPatients");
+    if (uploadedData) {
+      try {
+        const newPatients = JSON.parse(uploadedData);
+        setPatients(prev => [...prev, ...newPatients]);
+        // Clear the storage after loading to prevent re-adding on refresh
+        localStorage.removeItem("uploadedPatients");
+      } catch (error) {
+        console.error("Error parsing uploaded patient data:", error);
+      }
+    }
+  }, []);
 
   const getRiskVariant = (
     risk: "Bajo" | "Medio" | "Alto"
@@ -42,17 +56,12 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
         return "default";
     }
   };
-  
-  const handleDataUploaded = (newPatients: Patient[]) => {
-    setPatients(prevPatients => [...prevPatients, ...newPatients]);
-  };
 
   const formatDate = (dateString: string) => {
     if (!dateString || typeof dateString !== 'string' || dateString.trim() === '') {
       return "N/A";
     }
     
-    // Handles 'YYYY-MM-DD' and common variations
     const date = new Date(`${dateString}T00:00:00Z`);
 
     if (isNaN(date.getTime())) {
@@ -77,6 +86,12 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
 
     return Math.max(0, score);
   }
+  
+  const handleClearUploads = () => {
+    // This is a temporary solution for the demo to clear non-persistent data.
+    // In a real app, you'd have a proper backend and data management.
+    setPatients(initialPatients);
+  }
 
   return (
     <>
@@ -84,10 +99,12 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
         title="Pacientes"
         description="Explore y gestione los registros de todos los pacientes."
       >
-        <Button onClick={() => setIsUploadDialogOpen(true)}>
-          <Upload className="mr-2 h-4 w-4" />
-          Subir Datos
-        </Button>
+        {patients.length > initialPatients.length && (
+            <Button variant="destructive" onClick={handleClearUploads}>
+                <Trash2 className="mr-2 h-4 w-4" />
+                Limpiar Datos Cargados
+            </Button>
+        )}
       </PageHeader>
       <Card>
         <CardContent className="p-0">
@@ -136,11 +153,6 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
           </Table>
         </CardContent>
       </Card>
-      <UploadDialog
-        isOpen={isUploadDialogOpen}
-        onOpenChange={setIsUploadDialogOpen}
-        onDataUploaded={handleDataUploaded}
-      />
     </>
   );
 }
