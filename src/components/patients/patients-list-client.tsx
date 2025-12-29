@@ -15,16 +15,19 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Upload } from "lucide-react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { toZonedTime } from 'date-fns-tz';
+import { UploadDialog } from "@/components/upload/upload-dialog";
+
 
 type PatientsListClientProps = {
   patients: Patient[];
 };
 
 export function PatientsListClient({ patients }: PatientsListClientProps) {
+  const [isUploadDialogOpen, setIsUploadDialogOpen] = React.useState(false);
 
   const getRiskVariant = (
     risk: "Bajo" | "Medio" | "Alto"
@@ -52,6 +55,17 @@ export function PatientsListClient({ patients }: PatientsListClientProps) {
 
     // Check if the created date is valid
     if (isNaN(date.getTime())) {
+        // Fallback for numeric dates like 1042025 for 01/04/2025
+        if (/^\d{7,8}$/.test(dateString)) {
+            const day = parseInt(dateString.substring(1, 3), 10);
+            const month = parseInt(dateString.substring(0, 1), 10) -1;
+            const year = parseInt(dateString.substring(3), 10);
+            const numericDate = new Date(year, month, day);
+             if (!isNaN(numericDate.getTime())) {
+                const zonedDate = toZonedTime(numericDate, 'UTC');
+                return format(zonedDate, "dd/MM/yyyy", { locale: es });
+            }
+        }
         return "Fecha Inválida";
     }
 
@@ -81,7 +95,12 @@ export function PatientsListClient({ patients }: PatientsListClientProps) {
       <PageHeader
         title="Pacientes"
         description="Explore y gestione los registros de todos los pacientes."
-      />
+      >
+        <Button onClick={() => setIsUploadDialogOpen(true)}>
+            <Upload className="mr-2 h-4 w-4" />
+            Subir Datos
+        </Button>
+      </PageHeader>
       <Card>
         <CardContent className="p-0">
           <Table>
@@ -129,6 +148,7 @@ export function PatientsListClient({ patients }: PatientsListClientProps) {
           </Table>
         </CardContent>
       </Card>
+      <UploadDialog isOpen={isUploadDialogOpen} onOpenChange={setIsUploadDialogOpen} />
     </>
   );
 }

@@ -1,0 +1,254 @@
+"use client";
+
+import * as React from "react";
+import * as XLSX from "xlsx";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useToast } from "@/hooks/use-toast";
+import { Loader2, Upload, File } from "lucide-react";
+import { useFirebase } from "@/firebase";
+import { collection, writeBatch } from "firebase/firestore";
+import { patientSchema } from "@/lib/schemas";
+import { ZodError } from "zod";
+
+type UploadDialogProps = {
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+};
+
+// Mapping from display names in Excel to schema keys
+const columnMapping: { [key: string]: string } = {
+  'ID': 'id',
+  'Nombre': 'nombre',
+  'Fecha atención': 'fechaAtencion',
+  'Sexo': 'sexo',
+  'Edad (años)': 'edadAnos',
+  'Diagnóstico 1': 'diagnostico1',
+  'Peso (kg)': 'pesoKg',
+  'Talla (cm)': 'tallaCm',
+  'IMC': 'imc',
+  'PA Sistólica': 'presionSistolica',
+  'PA Diastólica': 'presionDiastolica',
+  'Colesterol total': 'colesterolTotal',
+  'Colesterol HDL': 'colesterolHDL',
+  'Colesterol LDL': 'colesterolLDL',
+  'Trigliceridos': 'trigliceridos',
+  'Glicemia': 'glicemia',
+  'Riesgo cardiovascular': 'riesgoCardiovascular',
+  'Tabaquismo (0=no, 1=si)': 'tabaquismo',
+  'HTA (0=no, 1=si)': 'hipertension',
+  'DM (0=no, 1=si)': 'diabetes',
+  'Avatar ID': 'avatarId'
+};
+
+export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
+  const [file, setFile] = React.useState<File | null>(null);
+  const [isProcessing, setIsProcessing] = React.useState(false);
+  const { toast } = useToast();
+  const { firestore } = useFirebase();
+
+  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    if (event.target.files) {
+      setFile(event.target.files[0]);
+    }
+  };
+  
+  const excelSerialDateToJSDate = (serial: number) => {
+      if (typeof serial !== 'number' || isNaN(serial)) {
+        return null;
+      }
+      // Excel's epoch starts on 1900-01-01, but it incorrectly thinks 1900 was a leap year.
+      // The subtraction of 2 accounts for this and the 1-based vs 0-based day difference.
+      const utc_days  = Math.floor(serial - 25569);
+      const utc_value = utc_days * 86400;                                        
+      const date_info = new Date(utc_value * 1000);
+
+      const year = date_info.getUTCFullYear();
+      const month = date_info.getUTCMonth() + 1;
+      const day = date_info.getUTCDate();
+
+      // Format to YYYY-MM-DD
+      return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  }
+  
+  const parseNumericDate = (dateNumber: number): string | null => {
+      const dateString = String(dateNumber);
+      let day, month, year;
+      
+      // Format can be MMDDYYYY or MDYYYY
+      if (dateString.length === 8) { // MMDDYYYY
+          month = parseInt(dateString.substring(0, 2), 10);
+          day = parseInt(dateString.substring(2, 4), 10);
+          year = parseInt(dateString.substring(4, 8), 10);
+      } else if (dateString.length === 7) { // MDYYYY
+          month = parseInt(dateString.substring(0, 1), 10);
+          day = parseInt(dateString.substring(1, 3), 10);
+          year = parseInt(dateString.substring(3, 7), 10);
+      } else {
+        return null; // Invalid format
+      }
+
+      if (isNaN(day) || isNaN(month) || isNaN(year) || month < 1 || month > 12 || day < 1 || day > 31) {
+          return null;
+      }
+
+      // Format to YYYY-MM-DD
+      return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  }
+
+
+  const handleProcessFile = async () => {
+    if (!file) {
+      toast({
+        variant: "destructive",
+        title: "No se ha seleccionado ningún archivo",
+        description: "Por favor, elija un archivo .xlsx para continuar.",
+      });
+      return;
+    }
+
+    setIsProcessing(true);
+    const reader = new FileReader();
+
+    reader.onload = async (e) => {
+      try {
+        const data = new Uint8Array(e.target?.result as ArrayBuffer);
+        const workbook = XLSX.read(data, { type: "array" });
+        const sheetName = workbook.SheetNames[0];
+        const worksheet = workbook.Sheets[sheetName];
+        const json: any[] = XLSX.utils.sheet_to_json(worksheet);
+
+        const batch = writeBatch(firestore);
+        const patientsCollection = collection(firestore, "patients");
+        
+        let processedCount = 0;
+
+        for (const row of json) {
+          const mappedRow: { [key: string]: any } = {};
+          for (const excelHeader in columnMapping) {
+            if (row[excelHeader] !== undefined) {
+              const schemaKey = columnMapping[excelHeader];
+              let value = row[excelHeader];
+
+              // Handle boolean conversions
+              if (['tabaquismo', 'hipertension', 'diabetes'].includes(schemaKey)) {
+                  value = value === 1;
+              }
+
+              // Handle date conversion
+              if (schemaKey === 'fechaAtencion') {
+                if (typeof value === 'number') {
+                  const formattedDate = excelSerialDateToJSDate(value) || parseNumericDate(value);
+                  if(formattedDate) {
+                    value = formattedDate;
+                  } else {
+                     console.warn(`Invalid date value for row: ${JSON.stringify(row)}`);
+                     continue; // Skip this row or handle error
+                  }
+                }
+              }
+
+              mappedRow[schemaKey] = value;
+            }
+          }
+          
+           // Ensure there is an ID
+          if (!mappedRow.id) {
+            console.warn("Row skipped: Missing ID", row);
+            continue;
+          }
+
+          try {
+            // Validate data against schema before adding to batch
+            const validatedData = patientSchema.parse(mappedRow);
+            const docRef = doc(patientsCollection, String(validatedData.id));
+            batch.set(docRef, validatedData, { merge: true }); // Use set with merge to create or update
+            processedCount++;
+          } catch (error) {
+            if (error instanceof ZodError) {
+              console.warn(`Validation failed for row, skipping.`, {
+                id: mappedRow.id,
+                errors: error.flatten().fieldErrors,
+              });
+            } else {
+              console.warn(`An unknown error occurred during validation for row ${mappedRow.id}`, error)
+            }
+          }
+        }
+        
+        if (processedCount > 0) {
+            await batch.commit();
+        }
+
+        toast({
+          title: "Carga Exitosa",
+          description: `${processedCount} registros de pacientes han sido procesados y guardados.`,
+        });
+        onOpenChange(false);
+        setFile(null);
+      } catch (error) {
+        console.error("Error processing file:", error);
+        toast({
+          variant: "destructive",
+          title: "Error al procesar el archivo",
+          description: "Hubo un problema al leer o guardar los datos del archivo. Revise la consola para más detalles.",
+        });
+      } finally {
+        setIsProcessing(false);
+      }
+    };
+
+    reader.readAsArrayBuffer(file);
+  };
+
+  return (
+    <Dialog open={isOpen} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Subir Datos de Pacientes</DialogTitle>
+          <DialogDescription>
+            Seleccione un archivo .xlsx con los datos de los pacientes. Asegúrese de que las columnas coincidan con la plantilla.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4 py-4">
+          <div className="flex items-center gap-4">
+              <label htmlFor="file-upload" className="flex-1">
+                  <Button asChild variant="outline" className="w-full justify-start text-muted-foreground">
+                      <div>
+                          {file ? <File className="mr-2" /> : <Upload className="mr-2" />}
+                          {file ? file.name : "Seleccionar archivo"}
+                      </div>
+                  </Button>
+                  <Input 
+                      id="file-upload" 
+                      type="file" 
+                      className="hidden" 
+                      onChange={handleFileChange}
+                      accept=".xlsx"
+                  />
+              </label>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isProcessing}>
+            Cancelar
+          </Button>
+          <Button onClick={handleProcessFile} disabled={!file || isProcessing}>
+            {isProcessing ? (
+              <Loader2 className="mr-2 animate-spin" />
+            ) : null}
+            Procesar y Guardar
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
