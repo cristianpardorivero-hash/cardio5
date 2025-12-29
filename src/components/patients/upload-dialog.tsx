@@ -66,9 +66,24 @@ export function UploadDialog({
     const patients: Patient[] = jsonData.map((row: any, i: number) => {
       const imc = parseFloat(row.pesoKg) / Math.pow(parseFloat(row.tallaCm) / 100, 2);
       
-      const fechaAtencion = typeof row.fechaAtencion === 'number' 
-        ? excelSerialDateToJSDate(row.fechaAtencion)
-        : String(row.fechaAtencion).split(' ')[0]; // Handle cases where it's already a string 'YYYY-MM-DD HH:mm:ss'
+      let fechaAtencion;
+      if (typeof row.fechaAtencion === 'number') {
+        fechaAtencion = excelSerialDateToJSDate(row.fechaAtencion);
+      } else if (typeof row.fechaAtencion === 'string') {
+        // Handle cases where it's already a string 'YYYY-MM-DD HH:mm:ss' or 'DD/MM/YYYY' or other formats
+        // Attempt to parse it into a standard YYYY-MM-DD format.
+        // This is a simple approach, more complex date formats might need a more robust library.
+        const dateMatch = row.fechaAtencion.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+        if (dateMatch) {
+            fechaAtencion = `${dateMatch[1]}-${dateMatch[2].padStart(2, '0')}-${dateMatch[3].padStart(2, '0')}`;
+        } else {
+            // Fallback for other potential string formats or just take the date part
+            fechaAtencion = String(row.fechaAtencion).split(' ')[0];
+        }
+      } else {
+        fechaAtencion = ""; // Or some other default/error value
+      }
+
 
       return {
         id: `new-${Date.now()}-${i}`,
@@ -79,7 +94,7 @@ export function UploadDialog({
         diagnostico1: row.diagnostico1,
         pesoKg: parseFloat(row.pesoKg),
         tallaCm: parseFloat(row.tallaCm),
-        imc: imc,
+        imc: isNaN(imc) ? 0 : imc,
         presionSistolica: parseInt(row.presionSistolica, 10),
         presionDiastolica: parseInt(row.presionDiastolica, 10),
         colesterolTotal: parseInt(row.colesterolTotal, 10),

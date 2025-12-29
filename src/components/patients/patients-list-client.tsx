@@ -48,10 +48,21 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
   };
 
   const formatDate = (dateString: string) => {
+    // Prevent crashes if dateString is not valid
+    if (!dateString || typeof dateString !== 'string') {
+      return "Fecha no disponible";
+    }
+    
     // The date string from data is like '2024-05-10'.
     // new Date('2024-05-10') can be unreliable as it might be parsed as local time or UTC depending on the browser.
     // Appending 'T00:00:00Z' ensures it is parsed as UTC midnight.
     const date = new Date(`${dateString}T00:00:00Z`);
+
+    // Check if the created date is valid
+    if (isNaN(date.getTime())) {
+        return "Fecha inválida";
+    }
+
     const zonedDate = toZonedTime(date, 'UTC');
     return format(zonedDate, "dd 'de' LLLL, yyyy", { locale: es });
   };
