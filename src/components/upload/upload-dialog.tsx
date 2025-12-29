@@ -77,7 +77,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         const workbook = XLSX.read(data, { type: "array", cellDates: true });
         const sheetName = workbook.SheetNames[0];
         const worksheet = workbook.Sheets[sheetName];
-        const json: any[] = XLSX.utils.sheet_to_json(worksheet, {raw: true});
+        const json: any[] = XLSX.utils.sheet_to_json(worksheet, {raw: false});
         
         let batch = writeBatch(firestore);
         const patientsCollection = collection(firestore, "patients");
@@ -104,16 +104,17 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             continue;
           }
            
+          // Clean and create a valid Firestore document ID
           const docId = String(mappedRow.id).replace(/\./g, '').replace(/[^a-zA-Z0-9]/g, '');
           if (!docId) {
              console.warn("Row skipped: Invalid ID", mappedRow);
              continue;
           }
 
-          // Simple type conversions for compatibility, no complex logic
+          // Prepare data for upload without complex client-side calculations
           const dataToUpload = {
             ...mappedRow,
-            id: docId,
+            id: docId, // Ensure the clean ID is part of the document data
             edadAnos: Number(mappedRow.edadAnos) || 0,
             pesoKg: Number(mappedRow.pesoKg) || 0,
             tallaCm: Number(mappedRow.tallaCm) || 0,
