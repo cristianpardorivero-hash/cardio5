@@ -30,12 +30,14 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
   const router = useRouter();
 
   React.useEffect(() => {
+    // This effect runs only on the client side
     const uploadedData = localStorage.getItem("uploadedPatients");
     if (uploadedData) {
       try {
         const newPatients = JSON.parse(uploadedData);
+        // Combine initial server-rendered patients with new client-side patients
         setPatients(prev => [...prev, ...newPatients]);
-        // Clear the storage after loading to prevent re-adding on refresh
+        // Clear storage to prevent re-adding on refresh
         localStorage.removeItem("uploadedPatients");
       } catch (error) {
         console.error("Error parsing uploaded patient data:", error);
@@ -58,16 +60,22 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
   };
 
   const formatDate = (dateString: string) => {
+    // Check for invalid or empty date strings
     if (!dateString || typeof dateString !== 'string' || dateString.trim() === '') {
       return "N/A";
     }
     
+    // The string is expected to be in "YYYY-MM-DD" format.
+    // Adding T00:00:00Z ensures it's parsed as a UTC date, avoiding timezone shifts.
     const date = new Date(`${dateString}T00:00:00Z`);
 
+    // Check if the created date is valid
     if (isNaN(date.getTime())) {
-        return "Inválida";
+        return "Fecha Inválida";
     }
 
+    // toZonedTime is used to ensure formatting happens in the correct timezone context if needed,
+    // but since we start with UTC, it's consistent.
     const zonedDate = toZonedTime(date, 'UTC');
     return format(zonedDate, "dd/MM/yyyy", { locale: es });
   };

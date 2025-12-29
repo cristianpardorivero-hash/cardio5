@@ -72,19 +72,22 @@ export function UploadClient() {
             fechaAtencion = excelSerialDateToJSDate(row.fechaAtencion);
          }
       } else if (typeof row.fechaAtencion === 'string') {
-        const dateMatch = row.fechaAtencion.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
-        if (dateMatch) {
-            fechaAtencion = `${dateMatch[1]}-${dateMatch[2].padStart(2, '0')}-${dateMatch[3].padStart(2, '0')}`;
+        // Handles YYYY-MM-DD or YYYY/MM/DD
+        const isoDateMatch = row.fechaAtencion.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+        if (isoDateMatch) {
+            fechaAtencion = `${isoDateMatch[1]}-${isoDateMatch[2].padStart(2, '0')}-${isoDateMatch[3].padStart(2, '0')}`;
         } else {
+            // Handles DD/MM/YYYY
             const slashDateMatch = row.fechaAtencion.match(/(\d{1,2})[/](\d{1,2})[/](\d{4})/);
             if(slashDateMatch){
               fechaAtencion = `${slashDateMatch[3]}-${slashDateMatch[2].padStart(2, '0')}-${slashDateMatch[1].padStart(2, '0')}`;
             } else {
+              // Fallback for other string formats, might be just the date part
               fechaAtencion = String(row.fechaAtencion).split(' ')[0];
             }
         }
       } else {
-        fechaAtencion = "";
+        fechaAtencion = ""; // Handle cases where date is missing
       }
 
 
