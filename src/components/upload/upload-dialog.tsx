@@ -168,6 +168,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         });
         onOpenChange(false);
         setFile(null);
+        // This event tells the usePatients hook to refetch data
         window.dispatchEvent(new Event('storage'));
       } catch (error) {
         console.error("Error al procesar el archivo:", error);
