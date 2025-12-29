@@ -26,27 +26,28 @@ type UploadDialogProps = {
 
 // Mapping from display names in Excel to schema keys
 const columnMapping: { [key: string]: string } = {
-    'Benef.': 'id',
-    'Paciente': 'nombre',
-    'F.Atención': 'fechaAtencion',
-    'Sexo': 'sexo',
-    'Edad Expresada en Años': 'edadAnos',
-    'Diagnostico 1 (CIE10)': 'diagnostico1',
-    'Peso (kg)': 'pesoKg',
-    'Talla (cm)': 'tallaCm',
-    'IMC': 'imc',
-    'Presión Arterial Sistólica': 'presionSistolica',
-    'Presión Arterial Diastólica': 'presionDiastolica',
-    'Colesterol-Total': 'colesterolTotal',
-    'Colesterol HDL (mg/dl)': 'colesterolHDL',
-    'Colesterol LDL (mg/dl)': 'colesterolLDL',
-    'Triglicéridos mg/dL': 'trigliceridos',
-    'Glicemia mg/dL': 'glicemia',
-    'Riesgo Cardiovascular': 'riesgoCardiovascular',
-    'Tabaquismo': 'tabaquismo',
-    'Hipertensión': 'hipertension',
-    'Diabetes': 'diabetes'
+  'Benef.': 'id',
+  'Paciente': 'nombre',
+  'F.Atención': 'fechaAtencion',
+  'Sexo': 'sexo',
+  'Edad Expresada en Años': 'edadAnos',
+  'Diagnostico 1 (CIE10)': 'diagnostico1',
+  'Peso (kg)': 'pesoKg',
+  'Talla (cm)': 'tallaCm',
+  'IMC': 'imc',
+  'Presión Arterial Sistólica': 'presionSistolica',
+  'Presión Arterial Diastólica': 'presionDiastolica',
+  'Colesterol-Total': 'colesterolTotal',
+  'Colesterol HDL (mg/dl)': 'colesterolHDL',
+  'Colesterol LDL (mg/dl)': 'colesterolLDL',
+  'Triglicéridos mg/dL': 'trigliceridos',
+  'Glicemia mg/dL': 'glicemia',
+  'Riesgo Cardiovascular': 'riesgoCardiovascular',
+  'Tabaquismo': 'tabaquismo',
+  'Hipertensión': 'hipertension',
+  'Diabetes': 'diabetes'
 };
+
 
 export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
   const [file, setFile] = React.useState<File | null>(null);
@@ -86,9 +87,12 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
        if (dateString.includes('/')) {
         const parts = dateString.split(' ')[0].split('/');
         if (parts.length === 3) {
-            day = parseInt(parts[0], 10);
-            month = parseInt(parts[1], 10);
+            month = parseInt(parts[0], 10);
+            day = parseInt(parts[1], 10);
             year = parseInt(parts[2], 10);
+             if (year < 100) {
+              year += 2000;
+            }
         } else {
             return null;
         }
@@ -129,16 +133,17 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     reader.onload = async (e) => {
       try {
         const data = new Uint8Array(e.target?.result as ArrayBuffer);
-        const workbook = XLSX.read(data, { type: "array", cellDates: true });
+        const workbook = XLSX.read(data, { type: "array" });
         const sheetName = workbook.SheetNames[0];
         const worksheet = workbook.Sheets[sheetName];
         const json: any[] = XLSX.utils.sheet_to_json(worksheet, {raw: false});
-
-        const batch = writeBatch(firestore);
+        
+        let batch = writeBatch(firestore);
         const patientsCollection = collection(firestore, "patients");
         
         let processedCount = 0;
         let rowCount = 0;
+        let batchCount = 0;
 
         for (const row of json) {
           rowCount++;
@@ -147,18 +152,19 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
           };
 
           for (const excelHeader in columnMapping) {
-            if (row[excelHeader] !== undefined && row[excelHeader] !== null) {
+            if (row[excelHeader] !== undefined && row[excelHeader] !== null && row[excelHeader] !== ' ') {
               const schemaKey = columnMapping[excelHeader];
               let value = row[excelHeader];
 
+              // Convert boolean-like fields. Check for any truthy value other than 'No' or 0
               if (['tabaquismo', 'hipertension', 'diabetes'].includes(schemaKey)) {
-                  value = !!value; // If there's any value, consider it true.
+                  value = (value && value !== 'No' && value !== 0);
               }
 
               if (schemaKey === 'fechaAtencion') {
                 if (value instanceof Date) {
                     value = value.toISOString().split('T')[0];
-                } else if (typeof value === 'string') {
+                } else if (typeof value === 'string' && (value.includes('/') || value.includes('-'))) {
                     const date = new Date(value);
                     if (!isNaN(date.getTime())) {
                         value = date.toISOString().split('T')[0];
@@ -175,8 +181,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
               }
               
               if(schemaKey === 'id') {
-                // remove dots from ID
-                value = String(value).replace(/\./g, '');
+                value = String(value).replace(/\./g, '').replace(/[^a-zA-Z0-9]/g, '');
               }
 
               mappedRow[schemaKey] = value;
@@ -204,8 +209,8 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                 glicemia: parseInt(mappedRow.glicemia, 10) || 0,
                 // Fill missing required fields with defaults
                 diagnostico1: mappedRow.diagnostico1 || 'N/A',
-                sexo: ['Masculino', 'Femenino'].includes(mappedRow.sexo) ? mappedRow.sexo : 'Masculino',
-                riesgoCardiovascular: ['Bajo', 'Medio', 'Alto'].includes(mappedRow.riesgoCardiovascular) ? mappedRow.riesgoCardiovascular : 'Bajo',
+                sexo: ['Masculino', 'Femenino', 'F', 'M'].includes(mappedRow.sexo) ? (mappedRow.sexo === 'F' ? 'Femenino' : mappedRow.sexo === 'M' ? 'Masculino' : mappedRow.sexo) : 'Masculino',
+                riesgoCardiovascular: ['Bajo', 'Medio', 'Alto', 'Moderado'].includes(mappedRow.riesgoCardiovascular) ? (mappedRow.riesgoCardiovascular === 'Moderado' ? 'Medio' : mappedRow.riesgoCardiovascular) : 'Bajo',
                 fechaAtencion: mappedRow.fechaAtencion || new Date().toISOString().split('T')[0],
             };
 
@@ -213,6 +218,15 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             const docRef = doc(patientsCollection, String(validatedData.id));
             batch.set(docRef, validatedData, { merge: true }); 
             processedCount++;
+            batchCount++;
+
+            // Commit batch every 500 records
+            if (batchCount === 500) {
+              await batch.commit();
+              batch = writeBatch(firestore);
+              batchCount = 0;
+            }
+
           } catch (error) {
             if (error instanceof ZodError) {
               console.warn(`Validation failed for row, skipping.`, {
@@ -226,7 +240,8 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
           }
         }
         
-        if (processedCount > 0) {
+        // Commit any remaining records in the last batch
+        if (batchCount > 0) {
             await batch.commit();
         }
 
