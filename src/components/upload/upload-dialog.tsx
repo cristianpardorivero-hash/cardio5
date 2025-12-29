@@ -107,46 +107,55 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             id: docId,
             avatarId: `patient-${(processedCount % 6) + 1}`
           };
-
+          
           for (const excelHeader in columnMapping) {
-            const schemaKey = columnMapping[excelHeader];
-            const value = row[excelHeader];
-            
-            if (value !== undefined && value !== null) {
-                 mappedRow[schemaKey] = value;
+            if (Object.prototype.hasOwnProperty.call(row, excelHeader)) {
+              const schemaKey = columnMapping[excelHeader];
+              const value = row[excelHeader];
+               if (value !== undefined && value !== null && value !== '') {
+                   mappedRow[schemaKey] = value;
+              }
             }
           }
-          
+
+          const getBoolean = (value: any) => {
+              if (typeof value === 'string') {
+                  const lowerCaseValue = value.toLowerCase().trim();
+                  return lowerCaseValue === 'si' || lowerCaseValue === '1' || lowerCaseValue === 'true';
+              }
+              return value === 1 || value === true;
+          };
+
           const dataToUpload = {
             id: docId,
             nombre: mappedRow.nombre || patientIdentifier,
             fechaAtencion: mappedRow.fechaAtencion instanceof Date ? mappedRow.fechaAtencion.toISOString().split('T')[0] : String(mappedRow.fechaAtencion || ''),
             sexo: mappedRow.sexo === 'M' ? 'Masculino' : (mappedRow.sexo === 'F' ? 'Femenino' : 'No especificado'),
-            edadAnos: Number(mappedRow.edadAnos) || undefined,
-            diagnostico1: String(mappedRow.diagnostico1 || ''),
-            diagnostico2: String(mappedRow.diagnostico2 || ''),
-            diagnostico3: String(mappedRow.diagnostico3 || ''),
-            pesoKg: Number(mappedRow.pesoKg) || undefined,
-            tallaCm: Number(mappedRow.tallaCm) || undefined,
-            imc: Number(mappedRow.imc) || undefined,
-            presionSistolica: Number(mappedRow.presionSistolica) || undefined,
-            presionDiastolica: Number(mappedRow.presionDiastolica) || undefined,
-            colesterolTotal: Number(mappedRow.colesterolTotal) || undefined,
-            colesterolHDL: Number(mappedRow.colesterolHDL) || undefined,
-            colesterolLDL: Number(mappedRow.colesterolLDL) || undefined,
-trigliceridos: Number(mappedRow.trigliceridos) || undefined,
-            glicemia: Number(mappedRow.glicemia) || undefined,
+            edadAnos: mappedRow.edadAnos ? Number(mappedRow.edadAnos) : undefined,
+            diagnostico1: mappedRow.diagnostico1 ? String(mappedRow.diagnostico1) : undefined,
+            diagnostico2: mappedRow.diagnostico2 ? String(mappedRow.diagnostico2) : undefined,
+            diagnostico3: mappedRow.diagnostico3 ? String(mappedRow.diagnostico3) : undefined,
+            pesoKg: mappedRow.pesoKg ? Number(mappedRow.pesoKg) : undefined,
+            tallaCm: mappedRow.tallaCm ? Number(mappedRow.tallaCm) : undefined,
+            imc: mappedRow.imc ? Number(mappedRow.imc) : undefined,
+            presionSistolica: mappedRow.presionSistolica ? Number(mappedRow.presionSistolica) : undefined,
+            presionDiastolica: mappedRow.presionDiastolica ? Number(mappedRow.presionDiastolica) : undefined,
+            colesterolTotal: mappedRow.colesterolTotal ? Number(mappedRow.colesterolTotal) : undefined,
+            colesterolHDL: mappedRow.colesterolHDL ? Number(mappedRow.colesterolHDL) : undefined,
+            colesterolLDL: mappedRow.colesterolLDL ? Number(mappedRow.colesterolLDL) : undefined,
+            trigliceridos: mappedRow.trigliceridos ? Number(mappedRow.trigliceridos) : undefined,
+            glicemia: mappedRow.glicemia ? Number(mappedRow.glicemia) : undefined,
             riesgoCardiovascular: ['Bajo', 'Medio', 'Alto'].includes(mappedRow.riesgoCardiovascular) ? mappedRow.riesgoCardiovascular : 'Bajo',
-            tabaquismo: mappedRow.tabaquismo === 'SI' || mappedRow.tabaquismo === 'si' || mappedRow.tabaquismo === 1 || mappedRow.tabaquismo === true,
-            hipertension: mappedRow.hipertension === 'SI' || mappedRow.hipertension === 'si' || mappedRow.hipertension === 1 || mappedRow.hipertension === true,
-            diabetes: mappedRow.diabetes === 'SI' || mappedRow.diabetes === 'si' || mappedRow.diabetes === 1 || mappedRow.diabetes === true,
+            tabaquismo: getBoolean(mappedRow.tabaquismo),
+            hipertension: getBoolean(mappedRow.hipertension),
+            diabetes: getBoolean(mappedRow.diabetes),
             avatarId: mappedRow.avatarId,
           };
 
           const parseResult = patientSchema.safeParse(dataToUpload);
 
           if (!parseResult.success) {
-            console.warn(`Fila ${index + 2} omitida por error de validación:`, parseResult.error.flatten());
+            console.warn(`Fila ${index + 2} (${docId}) omitida por error de validación:`, parseResult.error.flatten());
             continue;
           }
           
