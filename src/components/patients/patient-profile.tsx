@@ -39,7 +39,7 @@ function InfoItem({
 }: {
   icon: React.ElementType;
   label: string;
-  value: string | number;
+  value?: string | number;
   unit?: string;
 }) {
   return (
@@ -48,7 +48,7 @@ function InfoItem({
       <div className="flex-1">
         <p className="text-sm text-muted-foreground">{label}</p>
         <p className="font-medium">
-          {value} {unit}
+          {value ?? 'N/A'} {value ? unit : ''}
         </p>
       </div>
     </div>
@@ -80,7 +80,7 @@ export function PatientProfile({ patient }: PatientProfileProps) {
               />
             )}
             <CardTitle className="text-2xl">{patient.nombre}</CardTitle>
-            <CardDescription>{patient.diagnostico1}</CardDescription>
+            <CardDescription>{patient.diagnostico1 || 'Sin diagnóstico principal'}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <InfoItem icon={User} label="Sexo" value={patient.sexo} />
@@ -122,11 +122,11 @@ export function PatientProfile({ patient }: PatientProfileProps) {
           <CardContent className="grid grid-cols-2 md:grid-cols-3 gap-6">
             <InfoItem icon={Weight} label="Peso" value={patient.pesoKg} unit="kg" />
             <InfoItem icon={Ruler} label="Talla" value={patient.tallaCm} unit="cm" />
-            <InfoItem icon={BarChart3} label="IMC" value={patient.imc.toFixed(1)} />
+            <InfoItem icon={BarChart3} label="IMC" value={patient.imc?.toFixed(1)} />
             <InfoItem
               icon={Heart}
               label="Presión Arterial"
-              value={`${patient.presionSistolica} / ${patient.presionDiastolica}`}
+              value={patient.presionSistolica && patient.presionDiastolica ? `${patient.presionSistolica} / ${patient.presionDiastolica}` : undefined}
               unit="mmHg"
             />
             <InfoItem
