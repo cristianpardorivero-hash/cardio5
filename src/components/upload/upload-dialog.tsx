@@ -93,7 +93,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
           };
 
           for (const excelHeader in row) {
-            const schemaKey = columnMapping[excelHeader];
+            const schemaKey = columnMapping[excelHeader.trim()];
             if (schemaKey) {
                  mappedRow[schemaKey] = row[excelHeader];
             }
@@ -111,10 +111,11 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
              continue;
           }
 
-          // Prepare data for upload without complex client-side calculations
+          // Convert values and prepare for upload
           const dataToUpload = {
             ...mappedRow,
-            id: docId, // Ensure the clean ID is part of the document data
+            id: docId,
+            fechaAtencion: mappedRow.fechaAtencion instanceof Date ? mappedRow.fechaAtencion.toLocaleDateString('es-CL') : String(mappedRow.fechaAtencion || ''),
             edadAnos: Number(mappedRow.edadAnos) || 0,
             pesoKg: Number(mappedRow.pesoKg) || 0,
             tallaCm: Number(mappedRow.tallaCm) || 0,
@@ -126,9 +127,13 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             colesterolLDL: Number(mappedRow.colesterolLDL) || 0,
             trigliceridos: Number(mappedRow.trigliceridos) || 0,
             glicemia: Number(mappedRow.glicemia) || 0,
-            tabaquismo: !!mappedRow.tabaquismo && mappedRow.tabaquismo !== 'No' && mappedRow.tabaquismo !== 'NO',
-            hipertension: !!mappedRow.hipertension && mappedRow.hipertension !== 'No' && mappedRow.hipertension !== 'NO',
-            diabetes: !!mappedRow.diabetes && mappedRow.diabetes !== 'No' && mappedRow.diabetes !== 'NO',
+            tabaquismo: mappedRow.tabaquismo ? true : false,
+            hipertension: mappedRow.hipertension ? true : false,
+            diabetes: mappedRow.diabetes ? true : false,
+            riesgoCardiovascular: mappedRow.riesgoCardiovascular || 'Bajo',
+            sexo: mappedRow.sexo === 'M' ? 'Masculino' : (mappedRow.sexo === 'F' ? 'Femenino' : 'No especificado'),
+            diagnostico1: mappedRow.diagnostico1 || 'Sin diagnóstico',
+            nombre: mappedRow.nombre || 'Sin nombre',
           };
           
           const docRef = doc(patientsCollection, docId);
