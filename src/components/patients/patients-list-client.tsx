@@ -15,35 +15,16 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { ChevronRight, Trash2 } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { toZonedTime } from 'date-fns-tz';
-import { useRouter } from "next/navigation";
 
 type PatientsListClientProps = {
   patients: Patient[];
 };
 
-export function PatientsListClient({ patients: initialPatients }: PatientsListClientProps) {
-  const [patients, setPatients] = React.useState(initialPatients);
-  const router = useRouter();
-
-  React.useEffect(() => {
-    // This effect runs only on the client side
-    const uploadedData = localStorage.getItem("uploadedPatients");
-    if (uploadedData) {
-      try {
-        const newPatients = JSON.parse(uploadedData);
-        // Combine initial server-rendered patients with new client-side patients
-        setPatients(prev => [...prev, ...newPatients]);
-        // Clear storage to prevent re-adding on refresh
-        localStorage.removeItem("uploadedPatients");
-      } catch (error) {
-        console.error("Error parsing uploaded patient data:", error);
-      }
-    }
-  }, []);
+export function PatientsListClient({ patients }: PatientsListClientProps) {
 
   const getRiskVariant = (
     risk: "Bajo" | "Medio" | "Alto"
@@ -94,26 +75,13 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
 
     return Math.max(0, score);
   }
-  
-  const handleClearUploads = () => {
-    // This is a temporary solution for the demo to clear non-persistent data.
-    // In a real app, you'd have a proper backend and data management.
-    setPatients(initialPatients);
-  }
 
   return (
     <>
       <PageHeader
         title="Pacientes"
         description="Explore y gestione los registros de todos los pacientes."
-      >
-        {patients.length > initialPatients.length && (
-            <Button variant="destructive" onClick={handleClearUploads}>
-                <Trash2 className="mr-2 h-4 w-4" />
-                Limpiar Datos Cargados
-            </Button>
-        )}
-      </PageHeader>
+      />
       <Card>
         <CardContent className="p-0">
           <Table>
