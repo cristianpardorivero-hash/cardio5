@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Upload, ChevronRight } from "lucide-react";
-import { format } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
 import { UploadDialog } from "./upload-dialog";
 
@@ -86,7 +86,7 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
                     {patient.edadAnos} años
                   </TableCell>
                   <TableCell className="hidden lg:table-cell">
-                    {format(new Date(patient.fechaAtencion), "dd 'de' LLLL, yyyy", { locale: es })}
+                    {format(parseISO(patient.fechaAtencion), "dd 'de' LLLL, yyyy", { locale: es })}
                   </TableCell>
                   <TableCell>
                     <Badge variant={getRiskVariant(patient.riesgoCardiovascular)}>
