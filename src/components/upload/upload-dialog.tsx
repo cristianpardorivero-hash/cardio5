@@ -99,15 +99,17 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             }
           }
           
-           if (!mappedRow.nombre) {
+          const patientIdentifier = String(mappedRow.nombre || '').trim();
+          if (!patientIdentifier) {
             console.warn("Row skipped: Missing 'Paciente' name", row);
             continue;
           }
-           
-          // Clean and create a valid Firestore document ID from patient name
-          const docId = String(mappedRow.nombre).trim().replace(/\s+/g, '-').toLowerCase();
+          
+          const idMatch = patientIdentifier.match(/^(\d+)/);
+          const docId = idMatch ? idMatch[1] : null;
+
           if (!docId) {
-             console.warn("Row skipped: Invalid ID generated from name", mappedRow);
+             console.warn("Row skipped: Could not extract numeric ID from name", patientIdentifier);
              continue;
           }
 
@@ -133,7 +135,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             riesgoCardiovascular: mappedRow.riesgoCardiovascular || 'Bajo',
             sexo: mappedRow.sexo === 'M' ? 'Masculino' : (mappedRow.sexo === 'F' ? 'Femenino' : 'No especificado'),
             diagnostico1: mappedRow.diagnostico1 || 'Sin diagnóstico',
-            nombre: mappedRow.nombre || 'Sin nombre',
+            nombre: patientIdentifier,
           };
           
           const docRef = doc(patientsCollection, docId);
