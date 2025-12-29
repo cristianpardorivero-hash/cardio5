@@ -99,15 +99,15 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             }
           }
           
-           if (!mappedRow.id) {
-            console.warn("Row skipped: Missing ID", row);
+           if (!mappedRow.nombre) {
+            console.warn("Row skipped: Missing 'Paciente' name", row);
             continue;
           }
            
-          // Clean and create a valid Firestore document ID
-          const docId = String(mappedRow.id).replace(/\./g, '').replace(/[^a-zA-Z0-9]/g, '');
+          // Clean and create a valid Firestore document ID from patient name
+          const docId = String(mappedRow.nombre).trim().replace(/\s+/g, '-').toLowerCase();
           if (!docId) {
-             console.warn("Row skipped: Invalid ID", mappedRow);
+             console.warn("Row skipped: Invalid ID generated from name", mappedRow);
              continue;
           }
 
