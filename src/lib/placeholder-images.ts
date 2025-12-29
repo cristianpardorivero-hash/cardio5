@@ -7,4 +7,8 @@ export type ImagePlaceholder = {
   imageHint: string;
 };
 
-export const PlaceHolderImages: ImagePlaceholder[] = data.placeholderImages;
+export const PatientAvatars: ImagePlaceholder[] = data.patientAvatars;
+
+export function getAvatarById(id: string): ImagePlaceholder | undefined {
+  return PatientAvatars.find((avatar) => avatar.id === id);
+}

@@ -1,0 +1,23 @@
+export type Patient = {
+  id: string;
+  nombre: string;
+  fechaAtencion: string;
+  sexo: 'Masculino' | 'Femenino';
+  edadAnos: number;
+  diagnostico1: string;
+  pesoKg: number;
+  tallaCm: number;
+  imc: number;
+  presionSistolica: number;
+  presionDiastolica: number;
+  colesterolTotal: number;
+  colesterolHDL: number;
+  colesterolLDL: number;
+  trigliceridos: number;
+  glicemia: number;
+  riesgoCardiovascular: 'Bajo' | 'Medio' | 'Alto';
+  tabaquismo: boolean;
+  hipertension: boolean;
+  diabetes: boolean;
+  avatarId: string;
+};
