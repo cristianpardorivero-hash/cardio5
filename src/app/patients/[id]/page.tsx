@@ -1,9 +1,11 @@
-import { getPatientById } from "@/lib/data";
+"use client";
+
+import { usePatient } from "@/hooks/use-patients";
 import { notFound } from "next/navigation";
 import { PatientProfile } from "@/components/patients/patient-profile";
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Loader2 } from 'lucide-react';
 import { PageHeader } from "@/components/shared/page-header";
 
 type PatientPageProps = {
@@ -12,8 +14,16 @@ type PatientPageProps = {
   };
 };
 
-export default async function PatientPage({ params }: PatientPageProps) {
-  const patient = await getPatientById(params.id);
+export default function PatientPage({ params }: PatientPageProps) {
+  const { patient, loading } = usePatient(params.id);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
 
   if (!patient) {
     notFound();

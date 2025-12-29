@@ -1,0 +1,25 @@
+import { z } from 'zod';
+
+export const patientSchema = z.object({
+  id: z.string(),
+  nombre: z.string(),
+  fechaAtencion: z.string(),
+  sexo: z.enum(['Masculino', 'Femenino']),
+  edadAnos: z.number(),
+  diagnostico1: z.string(),
+  pesoKg: z.number(),
+  tallaCm: z.number(),
+  imc: z.number(),
+  presionSistolica: z.number(),
+  presionDiastolica: z.number(),
+  colesterolTotal: z.number(),
+  colesterolHDL: z.number(),
+  colesterolLDL: z.number(),
+  trigliceridos: z.number(),
+  glicemia: z.number(),
+  riesgoCardiovascular: z.enum(['Bajo', 'Medio', 'Alto']),
+  tabaquismo: z.boolean(),
+  hipertension: z.boolean(),
+  diabetes: z.boolean(),
+  avatarId: z.string(),
+});

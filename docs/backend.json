@@ -1,0 +1,110 @@
+{
+  "entities": {
+    "PatientProfile": {
+      "title": "Patient Profile",
+      "description": "Represents a patient's profile in the system.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The unique identifier for the patient."
+        },
+        "nombre": {
+          "type": "string",
+          "description": "The full name of the patient."
+        },
+        "fechaAtencion": {
+          "type": "string",
+          "format": "date",
+          "description": "The date of the last appointment."
+        },
+        "sexo": {
+          "type": "string",
+          "enum": ["Masculino", "Femenino"],
+          "description": "The gender of the patient."
+        },
+        "edadAnos": {
+          "type": "number",
+          "description": "The age of the patient in years."
+        },
+        "diagnostico1": {
+          "type": "string",
+          "description": "The primary diagnosis for the patient."
+        },
+        "pesoKg": {
+          "type": "number",
+          "description": "The weight of the patient in kilograms."
+        },
+        "tallaCm": {
+          "type": "number",
+          "description": "The height of the patient in centimeters."
+        },
+        "imc": {
+          "type": "number",
+          "description": "The Body Mass Index of the patient."
+        },
+        "presionSistolica": {
+          "type": "number",
+          "description": "The systolic blood pressure."
+        },
+        "presionDiastolica": {
+          "type": "number",
+          "description": "The diastolic blood pressure."
+        },
+        "colesterolTotal": {
+          "type": "number",
+          "description": "The total cholesterol level."
+        },
+        "colesterolHDL": {
+          "type": "number",
+          "description": "The HDL cholesterol level."
+        },
+        "colesterolLDL": {
+          "type": "number",
+          "description": "The LDL cholesterol level."
+        },
+        "trigliceridos": {
+          "type": "number",
+          "description": "The triglycerides level."
+        },
+        "glicemia": {
+          "type": "number",
+          "description": "The glucose level."
+        },
+        "riesgoCardiovascular": {
+          "type": "string",
+          "enum": ["Bajo", "Medio", "Alto"],
+          "description": "The cardiovascular risk level."
+        },
+        "tabaquismo": {
+          "type": "boolean",
+          "description": "Whether the patient is a smoker."
+        },
+        "hipertension": {
+          "type": "boolean",
+          "description": "Whether the patient has hypertension."
+        },
+        "diabetes": {
+          "type": "boolean",
+          "description": "Whether the patient has diabetes."
+        },
+        "avatarId": {
+          "type": "string",
+          "description": "The ID for the patient's avatar image."
+        }
+      },
+      "required": ["id", "nombre", "fechaAtencion", "sexo", "edadAnos", "riesgoCardiovascular", "avatarId"]
+    }
+  },
+  "auth": {
+    "providers": []
+  },
+  "firestore": {
+    "/patients/{patientId}": {
+      "schema": {
+        "$ref": "#/entities/PatientProfile"
+      },
+      "description": "Stores individual patient profile documents."
+    }
+  }
+}
