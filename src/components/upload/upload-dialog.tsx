@@ -14,8 +14,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Upload, File } from "lucide-react";
-import { useFirebase } from "@/firebase";
-import { collection, writeBatch } from "firebase/firestore";
+import { useFirestore } from "@/firebase";
+import { collection, writeBatch, doc } from "firebase/firestore";
 import { patientSchema } from "@/lib/schemas";
 import { ZodError } from "zod";
 
@@ -53,7 +53,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
   const [file, setFile] = React.useState<File | null>(null);
   const [isProcessing, setIsProcessing] = React.useState(false);
   const { toast } = useToast();
-  const { firestore } = useFirebase();
+  const firestore = useFirestore();
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     if (event.target.files) {
@@ -106,7 +106,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
 
 
   const handleProcessFile = async () => {
-    if (!file) {
+    if (!file || !firestore) {
       toast({
         variant: "destructive",
         title: "No se ha seleccionado ningún archivo",
