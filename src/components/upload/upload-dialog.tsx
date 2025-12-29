@@ -24,26 +24,27 @@ type UploadDialogProps = {
 
 // Mapping from display names in Excel to schema keys
 const columnMapping: { [key: string]: string } = {
-  'Benef.': 'id',
-  'Paciente': 'nombre',
-  'F.Atención': 'fechaAtencion',
-  'Sexo': 'sexo',
-  'Edad Expresada en Años': 'edadAnos',
-  'Diagnostico 1 (CIE10)': 'diagnostico1',
-  'Peso (kg)': 'pesoKg',
-  'Talla (cm)': 'tallaCm',
-  'IMC': 'imc',
-  'Presión Arterial Sistólica': 'presionSistolica',
-  'Presión Arterial Diastólica': 'presionDiastolica',
-  'Colesterol-Total': 'colesterolTotal',
-  'Colesterol HDL (mg/dl)': 'colesterolHDL',
-  'Colesterol LDL (mg/dl)': 'colesterolLDL',
-  'Triglicéridos mg/dL': 'trigliceridos',
-  'Glicemia mg/dL': 'glicemia',
-  'Riesgo Cardiovascular': 'riesgoCardiovascular',
-  'Tabaquismo': 'tabaquismo',
-  'Hipertensión': 'hipertension',
-  'Diabetes': 'diabetes'
+    'F.Atención': 'fechaAtencion',
+    'Paciente': 'nombre',
+    'Sexo': 'sexo',
+    'Edad Expresada en Años': 'edadAnos',
+    'Diagnostico 1 (CIE10)': 'diagnostico1',
+    'Diagnostico 2 (CIE10)': 'diagnostico2',
+    'Diagnostico 3 (CIE10)': 'diagnostico3',
+    'Peso (kg)': 'pesoKg',
+    'Talla (cm)': 'tallaCm',
+    'IMC': 'imc',
+    'Presión Arterial Sistólica': 'presionSistolica',
+    'Presión Arterial Diastólica': 'presionDiastolica',
+    'Colesterol-Total': 'colesterolTotal',
+    'Colesterol HDL (mg/dl)': 'colesterolHDL',
+    'Colesterol LDL (mg/dl)': 'colesterolLDL',
+    'Triglicéridos mg/dL': 'trigliceridos',
+    'Glicemia mg/dL': 'glicemia',
+    'Riesgo Cardiovascular': 'riesgoCardiovascular',
+    'Tabaquismo': 'tabaquismo',
+    'Hipertensión': 'hipertension',
+    'Diabetes': 'diabetes'
 };
 
 export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
@@ -74,51 +75,58 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     reader.onload = async (e) => {
       try {
         const data = new Uint8Array(e.target?.result as ArrayBuffer);
-        const workbook = XLSX.read(data, { type: "array", cellDates: true });
+        const workbook = XLSX.read(data, { type: "array", cellDates: true, codepage: 65001 });
         const sheetName = workbook.SheetNames[0];
         const worksheet = workbook.Sheets[sheetName];
-        const json: any[] = XLSX.utils.sheet_to_json(worksheet, {raw: false});
+        const json: any[] = XLSX.utils.sheet_to_json(worksheet, {raw: true});
         
         let batch = writeBatch(firestore);
         const patientsCollection = collection(firestore, "patients");
         
         let processedCount = 0;
-        let rowCount = 0;
         let batchCount = 0;
+        let rowCount = 0;
 
         for (const row of json) {
           rowCount++;
-          const mappedRow: { [key: string]: any } = {
-            avatarId: `patient-${(rowCount % 6) + 1}`
-          };
-
-          for (const excelHeader in row) {
-            const schemaKey = columnMapping[excelHeader.trim()];
-            if (schemaKey) {
-                 mappedRow[schemaKey] = row[excelHeader];
-            }
-          }
+          const patientIdentifier = String(row['Paciente'] || '').trim();
           
-          const patientIdentifier = String(mappedRow.nombre || '').trim();
           if (!patientIdentifier) {
-            console.warn("Row skipped: Missing 'Paciente' name", row);
+            console.warn(`Fila ${rowCount} omitida: La columna 'Paciente' está vacía.`);
             continue;
           }
-          
+
           const idMatch = patientIdentifier.match(/^(\d+)/);
           const docId = idMatch ? idMatch[1] : null;
 
           if (!docId) {
-             console.warn("Row skipped: Could not extract numeric ID from name", patientIdentifier);
+             console.warn(`Fila ${rowCount} omitida: No se pudo extraer el ID numérico de '${patientIdentifier}'.`);
              continue;
           }
-
-          // Convert values and prepare for upload
-          const dataToUpload = {
-            ...mappedRow,
+          
+          const mappedRow: { [key: string]: any } = {
             id: docId,
-            fechaAtencion: mappedRow.fechaAtencion instanceof Date ? mappedRow.fechaAtencion.toLocaleDateString('es-CL') : String(mappedRow.fechaAtencion || ''),
+            avatarId: `patient-${(processedCount % 6) + 1}`
+          };
+
+          for (const excelHeader in columnMapping) {
+            const schemaKey = columnMapping[excelHeader];
+            const value = row[excelHeader];
+            
+            if (value !== undefined && value !== null) {
+                 mappedRow[schemaKey] = value;
+            }
+          }
+          
+          const dataToUpload = {
+            id: docId,
+            nombre: mappedRow.nombre || patientIdentifier,
+            fechaAtencion: mappedRow.fechaAtencion instanceof Date ? mappedRow.fechaAtencion.toISOString().split('T')[0] : String(mappedRow.fechaAtencion || ''),
+            sexo: mappedRow.sexo === 'M' ? 'Masculino' : (mappedRow.sexo === 'F' ? 'Femenino' : 'No especificado'),
             edadAnos: Number(mappedRow.edadAnos) || 0,
+            diagnostico1: String(mappedRow.diagnostico1 || ''),
+            diagnostico2: String(mappedRow.diagnostico2 || ''),
+            diagnostico3: String(mappedRow.diagnostico3 || ''),
             pesoKg: Number(mappedRow.pesoKg) || 0,
             tallaCm: Number(mappedRow.tallaCm) || 0,
             imc: Number(mappedRow.imc) || 0,
@@ -129,13 +137,11 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             colesterolLDL: Number(mappedRow.colesterolLDL) || 0,
             trigliceridos: Number(mappedRow.trigliceridos) || 0,
             glicemia: Number(mappedRow.glicemia) || 0,
-            tabaquismo: mappedRow.tabaquismo ? true : false,
-            hipertension: mappedRow.hipertension ? true : false,
-            diabetes: mappedRow.diabetes ? true : false,
-            riesgoCardiovascular: mappedRow.riesgoCardiovascular || 'Bajo',
-            sexo: mappedRow.sexo === 'M' ? 'Masculino' : (mappedRow.sexo === 'F' ? 'Femenino' : 'No especificado'),
-            diagnostico1: mappedRow.diagnostico1 || 'Sin diagnóstico',
-            nombre: patientIdentifier,
+            riesgoCardiovascular: ['Bajo', 'Medio', 'Alto'].includes(mappedRow.riesgoCardiovascular) ? mappedRow.riesgoCardiovascular : 'Bajo',
+            tabaquismo: !!mappedRow.tabaquismo,
+            hipertension: !!mappedRow.hipertension,
+            diabetes: !!mappedRow.diabetes,
+            avatarId: mappedRow.avatarId,
           };
           
           const docRef = doc(patientsCollection, docId);
@@ -143,17 +149,17 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
           processedCount++;
           batchCount++;
 
-          // Commit batch every 500 records
           if (batchCount === 500) {
             await batch.commit();
             batch = writeBatch(firestore);
             batchCount = 0;
+            console.log("Lote de 500 registros enviado.");
           }
         }
         
-        // Commit any remaining records in the last batch
         if (batchCount > 0) {
             await batch.commit();
+            console.log(`Lote final de ${batchCount} registros enviado.`);
         }
 
         toast({
@@ -162,14 +168,13 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         });
         onOpenChange(false);
         setFile(null);
-        // This will trigger a re-fetch in usePatients hook
         window.dispatchEvent(new Event('storage'));
       } catch (error) {
-        console.error("Error processing file:", error);
+        console.error("Error al procesar el archivo:", error);
         toast({
           variant: "destructive",
           title: "Error al procesar el archivo",
-          description: "Hubo un problema al leer o guardar los datos del archivo. Revise la consola para más detalles.",
+          description: "Hubo un problema al leer o guardar los datos. Revise la consola para más detalles.",
         });
       } finally {
         setIsProcessing(false);
@@ -202,7 +207,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                       type="file" 
                       className="hidden" 
                       onChange={handleFileChange}
-                      accept=".xlsx"
+                      accept=".xlsx, .xls"
                   />
               </label>
           </div>
