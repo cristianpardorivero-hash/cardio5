@@ -14,8 +14,8 @@ type PatientPageProps = {
   };
 };
 
-export default function PatientPage({ params }: PatientPageProps) {
-  const { patient, loading } = usePatient(params.id);
+export default function PatientPage({ params: { id } }: PatientPageProps) {
+  const { patient, loading } = usePatient(id);
 
   if (loading) {
     return (
