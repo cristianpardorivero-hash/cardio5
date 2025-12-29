@@ -43,11 +43,11 @@ const prompt = ai.definePrompt({
   name: 'identifyPatientRiskFactorsPrompt',
   input: {schema: IdentifyPatientRiskFactorsInputSchema},
   output: {schema: IdentifyPatientRiskFactorsOutputSchema},
-  prompt: `Analyze the following patient data to identify potential risk factors and predict possible disease progression:
+  prompt: `Analiza los siguientes datos del paciente para identificar posibles factores de riesgo y predecir una posible progresión de la enfermedad. La respuesta debe ser siempre en español.
 
-Patient Data: {{{patientData}}}
+Datos del Paciente: {{{patientData}}}
 
-Provide a detailed analysis of the identified risk factors and potential disease progression scenarios.
+Proporciona un análisis detallado de los factores de riesgo identificados y los posibles escenarios de progresión de la enfermedad.
 `,
 });
 
