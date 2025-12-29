@@ -18,7 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Upload, ChevronRight } from "lucide-react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
-import { zonedTimeToUtc } from 'date-fns-tz';
+import { toZonedTime } from 'date-fns-tz';
 import { UploadDialog } from "./upload-dialog";
 
 type PatientsListClientProps = {
@@ -48,7 +48,9 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
   };
 
   const formatDate = (dateString: string) => {
-    const utcDate = zonedTimeToUtc(dateString, 'UTC');
+    // The date string from data is like '2024-05-10'.
+    // We need to parse it as UTC to prevent timezone shifts during formatting.
+    const utcDate = toZonedTime(dateString, 'UTC');
     return format(utcDate, "dd 'de' LLLL, yyyy", { locale: es });
   };
 
