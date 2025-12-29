@@ -38,10 +38,23 @@ export function UploadDialog({
   };
 
   const excelSerialDateToJSDate = (serial: number) => {
+    // Excel's epoch starts on 1900-01-01. JavaScript's epoch is 1970-01-01.
+    // Excel's serial date is the number of days since the epoch.
+    // 25569 is the number of days between 1900-01-01 and 1970-01-01, with a correction for Excel's leap year bug.
     const utc_days = Math.floor(serial - 25569);
-    const utc_value = utc_days * 86400;                                        
+    const utc_value = utc_days * 86400; // seconds in a day
     const date_info = new Date(utc_value * 1000);
-    return new Date(date_info.getFullYear(), date_info.getMonth(), date_info.getDate());
+
+    // Get year, month, and day in UTC to avoid timezone shifts.
+    const year = date_info.getUTCFullYear();
+    const month = date_info.getUTCMonth() + 1; // getUTCMonth() is 0-indexed
+    const day = date_info.getUTCDate();
+
+    // Pad month and day with a leading zero if needed
+    const paddedMonth = month.toString().padStart(2, '0');
+    const paddedDay = day.toString().padStart(2, '0');
+
+    return `${year}-${paddedMonth}-${paddedDay}`;
   }
 
   const processExcel = (data: ArrayBuffer): Patient[] => {
@@ -53,10 +66,9 @@ export function UploadDialog({
     const patients: Patient[] = jsonData.map((row: any, i: number) => {
       const imc = parseFloat(row.pesoKg) / Math.pow(parseFloat(row.tallaCm) / 100, 2);
       
-      // Handle Excel date serial number
       const fechaAtencion = typeof row.fechaAtencion === 'number' 
-        ? excelSerialDateToJSDate(row.fechaAtencion).toISOString().split('T')[0]
-        : row.fechaAtencion;
+        ? excelSerialDateToJSDate(row.fechaAtencion)
+        : String(row.fechaAtencion).split(' ')[0]; // Handle cases where it's already a string 'YYYY-MM-DD HH:mm:ss'
 
       return {
         id: `new-${Date.now()}-${i}`,
