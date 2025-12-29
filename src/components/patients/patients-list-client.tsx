@@ -30,7 +30,7 @@ export function PatientsListClient({ patients }: PatientsListClientProps) {
   const [isUploadDialogOpen, setIsUploadDialogOpen] = React.useState(false);
 
   const getRiskVariant = (
-    risk: "Bajo" | "Medio" | "Alto"
+    risk?: "Bajo" | "Medio" | "Alto"
   ): "default" | "secondary" | "destructive" => {
     switch (risk) {
       case "Alto":
@@ -51,23 +51,22 @@ export function PatientsListClient({ patients }: PatientsListClientProps) {
     let date: Date;
 
     if (typeof dateValue === 'number') {
-      // Handle Excel serial date number
-      // Excel's epoch starts on 1900-01-01, but it incorrectly thinks 1900 is a leap year.
-      // JS epoch is 1970-01-01. The difference is 25569 days (for dates after 1900-02-28).
       const excelEpoch = new Date(Date.UTC(1899, 11, 30));
       date = new Date(excelEpoch.getTime() + dateValue * 24 * 60 * 60 * 1000);
     } else if (typeof dateValue === 'string') {
-       // Handle date strings like "DD/MM/YYYY" or "YYYY-MM-DD"
       const parts = dateValue.split(/[\/\-]/);
       if (parts.length === 3) {
-        const day = parseInt(parts[0], 10);
-        const month = parseInt(parts[1], 10) - 1;
-        const year = parseInt(parts[2], 10);
-        if (parts[2].length === 4) { // DD/MM/YYYY
-            date = new Date(year, month, day);
-        } else { // YYYY-MM-DD
-            date = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+        let day, month, year;
+        if (parts[0].length === 4) { // YYYY-MM-DD
+          year = parseInt(parts[0], 10);
+          month = parseInt(parts[1], 10) - 1;
+          day = parseInt(parts[2], 10);
+        } else { // DD/MM/YYYY
+          day = parseInt(parts[0], 10);
+          month = parseInt(parts[1], 10) - 1;
+          year = parseInt(parts[2], 10);
         }
+        date = new Date(year, month, day);
       } else {
         date = new Date(dateValue);
       }
@@ -76,27 +75,18 @@ export function PatientsListClient({ patients }: PatientsListClientProps) {
     }
 
     if (isNaN(date.getTime())) {
-      return "Fecha Inválida";
+      return String(dateValue);
     }
 
     const zonedDate = toZonedTime(date, 'UTC');
     return format(zonedDate, "dd/MM/yyyy", { locale: es });
   };
   
-  const calculateScore = (patient: Patient): number => {
-    // This is a simplified simulation of a score. 
-    // A real implementation would have a more complex algorithm.
-    let score = 100;
-    if (patient.riesgoCardiovascular === 'Alto') score -= 30;
-    if (patient.riesgoCardiovascular === 'Medio') score -= 15;
-    if (patient.diabetes) score -= 10;
-    if (patient.hipertension) score -= 10;
-    if (patient.tabaquismo) score -= 10;
-    if (patient.imc > 30) score -= 10;
-    if (patient.colesterolTotal > 240) score -= 5;
-
-    return Math.max(0, score);
+  const getDiagnoses = (patient: Patient) => {
+    const diagnoses = [patient.diagnostico1, patient.diagnostico2, patient.diagnostico3].filter(Boolean);
+    return diagnoses.length > 0 ? diagnoses.join(', ') : 'N/A';
   }
+
 
   return (
     <>
@@ -115,10 +105,11 @@ export function PatientsListClient({ patients }: PatientsListClientProps) {
             <TableHeader>
               <TableRow>
                 <TableHead>Nombre</TableHead>
-                <TableHead>Fecha Control</TableHead>
-                <TableHead className="hidden md:table-cell">Diagnóstico</TableHead>
+                <TableHead>Edad</TableHead>
+                <TableHead>Diagnóstico</TableHead>
+                <TableHead>IMC</TableHead>
+                <TableHead>P. Arterial</TableHead>
                 <TableHead>Riesgo</TableHead>
-                <TableHead>Score</TableHead>
                 <TableHead>
                   <span className="sr-only">Acciones</span>
                 </TableHead>
@@ -128,19 +119,20 @@ export function PatientsListClient({ patients }: PatientsListClientProps) {
               {patients.map((patient) => (
                 <TableRow key={patient.id}>
                   <TableCell className="font-medium">{patient.nombre}</TableCell>
-                  <TableCell>
-                    {formatDate(patient.fechaAtencion)}
-                  </TableCell>
+                   <TableCell>{patient.edadAnos}</TableCell>
                   <TableCell className="hidden md:table-cell truncate max-w-xs">
-                    {patient.diagnostico1}
+                    {getDiagnoses(patient)}
+                  </TableCell>
+                  <TableCell>{patient.imc?.toFixed(1) || 'N/A'}</TableCell>
+                  <TableCell>
+                    {patient.presionSistolica && patient.presionDiastolica
+                      ? `${patient.presionSistolica}/${patient.presionDiastolica}`
+                      : 'N/A'}
                   </TableCell>
                   <TableCell>
                     <Badge variant={getRiskVariant(patient.riesgoCardiovascular)}>
-                      {patient.riesgoCardiovascular}
+                      {patient.riesgoCardiovascular || 'N/A'}
                     </Badge>
-                  </TableCell>
-                  <TableCell className="font-medium">
-                    {calculateScore(patient)}
                   </TableCell>
                   <TableCell className="text-right">
                     <Button variant="ghost" size="icon" asChild>

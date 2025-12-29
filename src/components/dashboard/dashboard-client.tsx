@@ -31,8 +31,10 @@ export function DashboardClient({ patients }: DashboardClientProps) {
   const totalPatients = patients.length;
   const avgAge = React.useMemo(() => {
     if (totalPatients === 0) return 0;
-    const totalAge = patients.reduce((sum, p) => sum + p.edadAnos, 0);
-    return (totalAge / totalPatients).toFixed(1);
+    const patientsWithAge = patients.filter(p => typeof p.edadAnos === 'number');
+    if (patientsWithAge.length === 0) return 0;
+    const totalAge = patientsWithAge.reduce((sum, p) => sum + p.edadAnos!, 0);
+    return (totalAge / patientsWithAge.length).toFixed(1);
   }, [patients, totalPatients]);
 
   const highRiskPatients = React.useMemo(
@@ -42,8 +44,10 @@ export function DashboardClient({ patients }: DashboardClientProps) {
   
   const avgBmi = React.useMemo(() => {
     if (totalPatients === 0) return 0;
-    const totalBmi = patients.reduce((sum, p) => sum + p.imc, 0);
-    return (totalBmi / totalPatients).toFixed(1);
+    const patientsWithBmi = patients.filter(p => typeof p.imc === 'number');
+    if (patientsWithBmi.length === 0) return 0;
+    const totalBmi = patientsWithBmi.reduce((sum, p) => sum + p.imc!, 0);
+    return (totalBmi / patientsWithBmi.length).toFixed(1);
   }, [patients, totalPatients]);
 
 
