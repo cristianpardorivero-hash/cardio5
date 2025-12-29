@@ -50,7 +50,8 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
   const formatDate = (dateString: string) => {
     // The date string from data is like '2024-05-10'.
     // We need to parse it as UTC to prevent timezone shifts during formatting.
-    const utcDate = toZonedTime(dateString, 'UTC');
+    const date = new Date(dateString);
+    const utcDate = toZonedTime(date, 'UTC');
     return format(utcDate, "dd 'de' LLLL, yyyy", { locale: es });
   };
 
