@@ -48,25 +48,35 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
   };
 
   const formatDate = (dateString: string) => {
-    // Prevent crashes if dateString is not valid
-    if (!dateString || typeof dateString !== 'string') {
-      return "Fecha no disponible";
+    if (!dateString || typeof dateString !== 'string' || dateString.trim() === '') {
+      return "N/A";
     }
     
-    // The date string from data is like '2024-05-10'.
-    // new Date('2024-05-10') can be unreliable as it might be parsed as local time or UTC depending on the browser.
-    // Appending 'T00:00:00Z' ensures it is parsed as UTC midnight.
+    // Handles 'YYYY-MM-DD' and common variations
     const date = new Date(`${dateString}T00:00:00Z`);
 
-    // Check if the created date is valid
     if (isNaN(date.getTime())) {
-        return "Fecha inválida";
+        return "Inválida";
     }
 
     const zonedDate = toZonedTime(date, 'UTC');
-    return format(zonedDate, "dd 'de' LLLL, yyyy", { locale: es });
+    return format(zonedDate, "dd/MM/yyyy", { locale: es });
   };
+  
+  const calculateScore = (patient: Patient): number => {
+    // This is a simplified simulation of a score. 
+    // A real implementation would have a more complex algorithm.
+    let score = 100;
+    if (patient.riesgoCardiovascular === 'Alto') score -= 30;
+    if (patient.riesgoCardiovascular === 'Medio') score -= 15;
+    if (patient.diabetes) score -= 10;
+    if (patient.hipertension) score -= 10;
+    if (patient.tabaquismo) score -= 10;
+    if (patient.imc > 30) score -= 10;
+    if (patient.colesterolTotal > 240) score -= 5;
 
+    return Math.max(0, score);
+  }
 
   return (
     <>
@@ -85,14 +95,12 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
             <TableHeader>
               <TableRow>
                 <TableHead>Nombre</TableHead>
-                <TableHead className="hidden sm:table-cell">Sexo</TableHead>
-                <TableHead className="hidden md:table-cell">Edad</TableHead>
-                <TableHead className="hidden lg:table-cell">
-                  Última Atención
-                </TableHead>
-                <TableHead>Riesgo CV</TableHead>
+                <TableHead>Fecha Control</TableHead>
+                <TableHead className="hidden md:table-cell">Diagnóstico</TableHead>
+                <TableHead>Riesgo</TableHead>
+                <TableHead>Score</TableHead>
                 <TableHead>
-                  <span className="sr-only">Actions</span>
+                  <span className="sr-only">Acciones</span>
                 </TableHead>
               </TableRow>
             </TableHeader>
@@ -100,19 +108,19 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
               {patients.map((patient) => (
                 <TableRow key={patient.id}>
                   <TableCell className="font-medium">{patient.nombre}</TableCell>
-                  <TableCell className="hidden sm:table-cell">
-                    {patient.sexo}
-                  </TableCell>
-                  <TableCell className="hidden md:table-cell">
-                    {patient.edadAnos} años
-                  </TableCell>
-                  <TableCell className="hidden lg:table-cell">
+                  <TableCell>
                     {formatDate(patient.fechaAtencion)}
+                  </TableCell>
+                  <TableCell className="hidden md:table-cell truncate max-w-xs">
+                    {patient.diagnostico1}
                   </TableCell>
                   <TableCell>
                     <Badge variant={getRiskVariant(patient.riesgoCardiovascular)}>
                       {patient.riesgoCardiovascular}
                     </Badge>
+                  </TableCell>
+                  <TableCell className="font-medium">
+                    {calculateScore(patient)}
                   </TableCell>
                   <TableCell className="text-right">
                     <Button variant="ghost" size="icon" asChild>
