@@ -79,7 +79,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         const workbook = XLSX.read(data, { type: "array", cellDates: true, codepage: 65001 });
         const sheetName = workbook.SheetNames[0];
         const worksheet = workbook.Sheets[sheetName];
-        const json: any[] = XLSX.utils.sheet_to_json(worksheet, {raw: true});
+        const json: any[] = XLSX.utils.sheet_to_json(worksheet, {raw: false});
         
         let batch = writeBatch(firestore);
         const patientsCollection = collection(firestore, "patients");
@@ -125,32 +125,46 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
               }
               return value === 1 || value === true;
           };
+          
+          const getNumber = (value: any) => {
+            if (value === null || value === undefined || value === '') return undefined;
+            const num = Number(value);
+            return isNaN(num) ? undefined : num;
+          }
 
-          const dataToUpload = {
+          const dataToUpload: { [key: string]: any } = {
             id: docId,
             nombre: mappedRow.nombre || patientIdentifier,
             fechaAtencion: mappedRow.fechaAtencion instanceof Date ? mappedRow.fechaAtencion.toISOString().split('T')[0] : String(mappedRow.fechaAtencion || ''),
             sexo: mappedRow.sexo === 'M' ? 'Masculino' : (mappedRow.sexo === 'F' ? 'Femenino' : 'No especificado'),
-            edadAnos: mappedRow.edadAnos ? Number(mappedRow.edadAnos) : undefined,
+            edadAnos: getNumber(mappedRow.edadAnos),
             diagnostico1: mappedRow.diagnostico1 ? String(mappedRow.diagnostico1) : undefined,
             diagnostico2: mappedRow.diagnostico2 ? String(mappedRow.diagnostico2) : undefined,
             diagnostico3: mappedRow.diagnostico3 ? String(mappedRow.diagnostico3) : undefined,
-            pesoKg: mappedRow.pesoKg ? Number(mappedRow.pesoKg) : undefined,
-            tallaCm: mappedRow.tallaCm ? Number(mappedRow.tallaCm) : undefined,
-            imc: mappedRow.imc ? Number(mappedRow.imc) : undefined,
-            presionSistolica: mappedRow.presionSistolica ? Number(mappedRow.presionSistolica) : undefined,
-            presionDiastolica: mappedRow.presionDiastolica ? Number(mappedRow.presionDiastolica) : undefined,
-            colesterolTotal: mappedRow.colesterolTotal ? Number(mappedRow.colesterolTotal) : undefined,
-            colesterolHDL: mappedRow.colesterolHDL ? Number(mappedRow.colesterolHDL) : undefined,
-            colesterolLDL: mappedRow.colesterolLDL ? Number(mappedRow.colesterolLDL) : undefined,
-            trigliceridos: mappedRow.trigliceridos ? Number(mappedRow.trigliceridos) : undefined,
-            glicemia: mappedRow.glicemia ? Number(mappedRow.glicemia) : undefined,
+            pesoKg: getNumber(mappedRow.pesoKg),
+            tallaCm: getNumber(mappedRow.tallaCm),
+            imc: getNumber(mappedRow.imc),
+            presionSistolica: getNumber(mappedRow.presionSistolica),
+            presionDiastolica: getNumber(mappedRow.presionDiastolica),
+            colesterolTotal: getNumber(mappedRow.colesterolTotal),
+            colesterolHDL: getNumber(mappedRow.colesterolHDL),
+            colesterolLDL: getNumber(mappedRow.colesterolLDL),
+            trigliceridos: getNumber(mappedRow.trigliceridos),
+            glicemia: getNumber(mappedRow.glicemia),
             riesgoCardiovascular: ['Bajo', 'Medio', 'Alto'].includes(mappedRow.riesgoCardiovascular) ? mappedRow.riesgoCardiovascular : 'Bajo',
             tabaquismo: getBoolean(mappedRow.tabaquismo),
             hipertension: getBoolean(mappedRow.hipertension),
             diabetes: getBoolean(mappedRow.diabetes),
             avatarId: mappedRow.avatarId,
           };
+          
+          // CRITICAL FIX: Remove undefined values before sending to Firestore
+          Object.keys(dataToUpload).forEach(key => {
+            if (dataToUpload[key] === undefined) {
+              delete dataToUpload[key];
+            }
+          });
+
 
           const parseResult = patientSchema.safeParse(dataToUpload);
 
