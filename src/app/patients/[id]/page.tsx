@@ -1,5 +1,6 @@
 "use client";
 
+import * as React from 'react';
 import { usePatient } from "@/hooks/use-patients";
 import { notFound } from "next/navigation";
 import { PatientProfile } from "@/components/patients/patient-profile";
@@ -15,7 +16,9 @@ type PatientPageProps = {
 };
 
 export default function PatientPage({ params }: PatientPageProps) {
-  const { patient, loading } = usePatient(params.id);
+  // `params` is a Promise, so we use `React.use()` to unwrap it.
+  const resolvedParams = React.use(params);
+  const { patient, loading } = usePatient(resolvedParams.id);
 
   if (loading) {
     return (
