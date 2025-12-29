@@ -18,12 +18,16 @@ import { Badge } from "@/components/ui/badge";
 import { Upload, ChevronRight } from "lucide-react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
+import { UploadDialog } from "./upload-dialog";
 
 type PatientsListClientProps = {
   patients: Patient[];
 };
 
-export function PatientsListClient({ patients }: PatientsListClientProps) {
+export function PatientsListClient({ patients: initialPatients }: PatientsListClientProps) {
+  const [patients, setPatients] = React.useState(initialPatients);
+  const [isUploadDialogOpen, setIsUploadDialogOpen] = React.useState(false);
+
   const getRiskVariant = (
     risk: "Bajo" | "Medio" | "Alto"
   ): "default" | "secondary" | "destructive" => {
@@ -37,6 +41,11 @@ export function PatientsListClient({ patients }: PatientsListClientProps) {
         return "default";
     }
   };
+  
+  const handleDataUploaded = (newPatients: Patient[]) => {
+    setPatients(prevPatients => [...prevPatients, ...newPatients]);
+  };
+
 
   return (
     <>
@@ -44,7 +53,7 @@ export function PatientsListClient({ patients }: PatientsListClientProps) {
         title="Pacientes"
         description="Explore y gestione los registros de todos los pacientes."
       >
-        <Button>
+        <Button onClick={() => setIsUploadDialogOpen(true)}>
           <Upload className="mr-2 h-4 w-4" />
           Subir Datos
         </Button>
@@ -98,6 +107,11 @@ export function PatientsListClient({ patients }: PatientsListClientProps) {
           </Table>
         </CardContent>
       </Card>
+      <UploadDialog
+        isOpen={isUploadDialogOpen}
+        onOpenChange={setIsUploadDialogOpen}
+        onDataUploaded={handleDataUploaded}
+      />
     </>
   );
 }
