@@ -43,34 +43,42 @@ export function PatientsListClient({ patients }: PatientsListClientProps) {
     }
   };
 
-  const formatDate = (dateString: string) => {
-    // Check for invalid or empty date strings
-    if (!dateString || typeof dateString !== 'string' || dateString.trim() === '') {
+  const formatDate = (dateValue: string | number) => {
+    if (!dateValue) {
       return "N/A";
     }
-    
-    // The string is expected to be in "YYYY-MM-DD" format.
-    // Adding T00:00:00Z ensures it's parsed as a UTC date, avoiding timezone shifts.
-    const date = new Date(`${dateString}T00:00:00Z`);
 
-    // Check if the created date is valid
-    if (isNaN(date.getTime())) {
-        // Fallback for numeric dates like 1042025 for 01/04/2025
-        if (/^\d{7,8}$/.test(dateString)) {
-            const day = parseInt(dateString.substring(1, 3), 10);
-            const month = parseInt(dateString.substring(0, 1), 10) -1;
-            const year = parseInt(dateString.substring(3), 10);
-            const numericDate = new Date(year, month, day);
-             if (!isNaN(numericDate.getTime())) {
-                const zonedDate = toZonedTime(numericDate, 'UTC');
-                return format(zonedDate, "dd/MM/yyyy", { locale: es });
-            }
+    let date: Date;
+
+    if (typeof dateValue === 'number') {
+      // Handle Excel serial date number
+      // Excel's epoch starts on 1900-01-01, but it incorrectly thinks 1900 is a leap year.
+      // JS epoch is 1970-01-01. The difference is 25569 days (for dates after 1900-02-28).
+      const excelEpoch = new Date(Date.UTC(1899, 11, 30));
+      date = new Date(excelEpoch.getTime() + dateValue * 24 * 60 * 60 * 1000);
+    } else if (typeof dateValue === 'string') {
+       // Handle date strings like "DD/MM/YYYY" or "YYYY-MM-DD"
+      const parts = dateValue.split(/[\/\-]/);
+      if (parts.length === 3) {
+        const day = parseInt(parts[0], 10);
+        const month = parseInt(parts[1], 10) - 1;
+        const year = parseInt(parts[2], 10);
+        if (parts[2].length === 4) { // DD/MM/YYYY
+            date = new Date(year, month, day);
+        } else { // YYYY-MM-DD
+            date = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
         }
-        return "Fecha Inválida";
+      } else {
+        date = new Date(dateValue);
+      }
+    } else {
+        date = new Date(dateValue);
     }
 
-    // toZonedTime is used to ensure formatting happens in the correct timezone context if needed,
-    // but since we start with UTC, it's consistent.
+    if (isNaN(date.getTime())) {
+      return "Fecha Inválida";
+    }
+
     const zonedDate = toZonedTime(date, 'UTC');
     return format(zonedDate, "dd/MM/yyyy", { locale: es });
   };
