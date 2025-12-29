@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import * as XLSX from "xlsx";
 import {
   Dialog,
   DialogContent,
@@ -36,47 +37,53 @@ export function UploadDialog({
     }
   };
 
-  const processCSV = (csvText: string): Patient[] => {
-    const lines = csvText.split('\n').filter(line => line.trim() !== '');
-    const headers = lines[0].split(',').map(h => h.trim());
-    const patients: Patient[] = [];
+  const excelSerialDateToJSDate = (serial: number) => {
+    const utc_days = Math.floor(serial - 25569);
+    const utc_value = utc_days * 86400;                                        
+    const date_info = new Date(utc_value * 1000);
+    return new Date(date_info.getFullYear(), date_info.getMonth(), date_info.getDate());
+  }
 
-    for (let i = 1; i < lines.length; i++) {
-        const data = lines[i].split(',').map(d => d.trim());
-        const patientData: any = {};
-        headers.forEach((header, index) => {
-            patientData[header] = data[index];
-        });
-        
-        const imc = parseFloat(patientData.pesoKg) / Math.pow(parseFloat(patientData.tallaCm) / 100, 2);
+  const processExcel = (data: ArrayBuffer): Patient[] => {
+    const workbook = XLSX.read(data, { type: 'array' });
+    const sheetName = workbook.SheetNames[0];
+    const worksheet = workbook.Sheets[sheetName];
+    const jsonData = XLSX.utils.sheet_to_json<any>(worksheet);
 
-        const newPatient: Patient = {
-            id: `new-${Date.now()}-${i}`,
-            nombre: patientData.nombre,
-            fechaAtencion: patientData.fechaAtencion,
-            sexo: patientData.sexo as 'Masculino' | 'Femenino',
-            edadAnos: parseInt(patientData.edadAnos, 10),
-            diagnostico1: patientData.diagnostico1,
-            pesoKg: parseFloat(patientData.pesoKg),
-            tallaCm: parseFloat(patientData.tallaCm),
-            imc: imc,
-            presionSistolica: parseInt(patientData.presionSistolica, 10),
-            presionDiastolica: parseInt(patientData.presionDiastolica, 10),
-            colesterolTotal: parseInt(patientData.colesterolTotal, 10),
-            colesterolHDL: parseInt(patientData.colesterolHDL, 10),
-            colesterolLDL: parseInt(patientData.colesterolLDL, 10),
-            trigliceridos: parseInt(patientData.trigliceridos, 10),
-            glicemia: parseInt(patientData.glicemia, 10),
-            riesgoCardiovascular: patientData.riesgoCardiovascular as 'Bajo' | 'Medio' | 'Alto',
-            tabaquismo: patientData.tabaquismo.toLowerCase() === 'true',
-            hipertension: patientData.hipertension.toLowerCase() === 'true',
-            diabetes: patientData.diabetes.toLowerCase() === 'true',
-            avatarId: `patient-new-${Math.floor(Math.random() * 100)}`,
-        };
-        patients.push(newPatient);
-    }
+    const patients: Patient[] = jsonData.map((row: any, i: number) => {
+      const imc = parseFloat(row.pesoKg) / Math.pow(parseFloat(row.tallaCm) / 100, 2);
+      
+      // Handle Excel date serial number
+      const fechaAtencion = typeof row.fechaAtencion === 'number' 
+        ? excelSerialDateToJSDate(row.fechaAtencion).toISOString().split('T')[0]
+        : row.fechaAtencion;
+
+      return {
+        id: `new-${Date.now()}-${i}`,
+        nombre: row.nombre,
+        fechaAtencion: fechaAtencion,
+        sexo: row.sexo as 'Masculino' | 'Femenino',
+        edadAnos: parseInt(row.edadAnos, 10),
+        diagnostico1: row.diagnostico1,
+        pesoKg: parseFloat(row.pesoKg),
+        tallaCm: parseFloat(row.tallaCm),
+        imc: imc,
+        presionSistolica: parseInt(row.presionSistolica, 10),
+        presionDiastolica: parseInt(row.presionDiastolica, 10),
+        colesterolTotal: parseInt(row.colesterolTotal, 10),
+        colesterolHDL: parseInt(row.colesterolHDL, 10),
+        colesterolLDL: parseInt(row.colesterolLDL, 10),
+        trigliceridos: parseInt(row.trigliceridos, 10),
+        glicemia: parseInt(row.glicemia, 10),
+        riesgoCardiovascular: row.riesgoCardiovascular as 'Bajo' | 'Medio' | 'Alto',
+        tabaquismo: String(row.tabaquismo).toLowerCase() === 'true',
+        hipertension: String(row.hipertension).toLowerCase() === 'true',
+        diabetes: String(row.diabetes).toLowerCase() === 'true',
+        avatarId: `patient-new-${Math.floor(Math.random() * 100)}`,
+      };
+    });
     return patients;
-};
+  };
 
 
   const handleUpload = async () => {
@@ -84,7 +91,7 @@ export function UploadDialog({
       toast({
         variant: "destructive",
         title: "No se ha seleccionado ningún archivo",
-        description: "Por favor, seleccione un archivo CSV para subir.",
+        description: "Por favor, seleccione un archivo .xlsx para subir.",
       });
       return;
     }
@@ -94,8 +101,8 @@ export function UploadDialog({
     const reader = new FileReader();
     reader.onload = (e) => {
       try {
-        const text = e.target?.result as string;
-        const newPatients = processCSV(text);
+        const data = e.target?.result as ArrayBuffer;
+        const newPatients = processExcel(data);
         onDataUploaded(newPatients);
         toast({
           title: "Carga Exitosa",
@@ -107,9 +114,9 @@ export function UploadDialog({
         toast({
           variant: "destructive",
           title: "Error al Procesar el Archivo",
-          description: "Hubo un problema al leer o procesar el archivo CSV. Asegúrese de que el formato sea correcto.",
+          description: "Hubo un problema al leer o procesar el archivo .xlsx. Asegúrese de que el formato sea correcto.",
         });
-        console.error("Error processing CSV:", error);
+        console.error("Error processing .xlsx:", error);
       } finally {
         setIsUploading(false);
       }
@@ -122,7 +129,7 @@ export function UploadDialog({
         });
         setIsUploading(false);
     };
-    reader.readAsText(file);
+    reader.readAsArrayBuffer(file);
   };
 
   return (
@@ -131,7 +138,7 @@ export function UploadDialog({
         <DialogHeader>
           <DialogTitle>Subir Datos de Pacientes</DialogTitle>
           <DialogDescription>
-            Seleccione un archivo CSV con los datos de los pacientes. Asegúrese de que las columnas coincidan con el formato esperado.
+            Seleccione un archivo .xlsx con los datos de los pacientes. Asegúrese de que las columnas coincidan con el formato esperado.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-4">
@@ -140,7 +147,7 @@ export function UploadDialog({
                 <Input
                     id="patient-data-file"
                     type="file"
-                    accept=".csv"
+                    accept=".xlsx"
                     onChange={handleFileChange}
                     className="flex-1"
                 />

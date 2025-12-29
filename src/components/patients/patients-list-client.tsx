@@ -16,8 +16,9 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Upload, ChevronRight } from "lucide-react";
-import { format, parseISO } from "date-fns";
+import { format } from "date-fns";
 import { es } from "date-fns/locale";
+import { zonedTimeToUtc } from 'date-fns-tz';
 import { UploadDialog } from "./upload-dialog";
 
 type PatientsListClientProps = {
@@ -44,6 +45,11 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
   
   const handleDataUploaded = (newPatients: Patient[]) => {
     setPatients(prevPatients => [...prevPatients, ...newPatients]);
+  };
+
+  const formatDate = (dateString: string) => {
+    const utcDate = zonedTimeToUtc(dateString, 'UTC');
+    return format(utcDate, "dd 'de' LLLL, yyyy", { locale: es });
   };
 
 
@@ -86,7 +92,7 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
                     {patient.edadAnos} años
                   </TableCell>
                   <TableCell className="hidden lg:table-cell">
-                    {format(parseISO(patient.fechaAtencion), "dd 'de' LLLL, yyyy", { locale: es })}
+                    {formatDate(patient.fechaAtencion)}
                   </TableCell>
                   <TableCell>
                     <Badge variant={getRiskVariant(patient.riesgoCardiovascular)}>
