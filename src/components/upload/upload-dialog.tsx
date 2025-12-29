@@ -26,27 +26,26 @@ type UploadDialogProps = {
 
 // Mapping from display names in Excel to schema keys
 const columnMapping: { [key: string]: string } = {
-  'ID': 'id',
-  'Nombre': 'nombre',
-  'Fecha atención': 'fechaAtencion',
-  'Sexo': 'sexo',
-  'Edad (años)': 'edadAnos',
-  'Diagnóstico 1': 'diagnostico1',
-  'Peso (kg)': 'pesoKg',
-  'Talla (cm)': 'tallaCm',
-  'IMC': 'imc',
-  'PA Sistólica': 'presionSistolica',
-  'PA Diastólica': 'presionDiastolica',
-  'Colesterol total': 'colesterolTotal',
-  'Colesterol HDL': 'colesterolHDL',
-  'Colesterol LDL': 'colesterolLDL',
-  'Trigliceridos': 'trigliceridos',
-  'Glicemia': 'glicemia',
-  'Riesgo cardiovascular': 'riesgoCardiovascular',
-  'Tabaquismo (0=no, 1=si)': 'tabaquismo',
-  'HTA (0=no, 1=si)': 'hipertension',
-  'DM (0=no, 1=si)': 'diabetes',
-  'Avatar ID': 'avatarId'
+    'Benef.': 'id',
+    'Paciente': 'nombre',
+    'F.Atención': 'fechaAtencion',
+    'Sexo': 'sexo',
+    'Edad Expresada en Años': 'edadAnos',
+    'Diagnostico 1 (CIE10)': 'diagnostico1',
+    'Peso (kg)': 'pesoKg',
+    'Talla (cm)': 'tallaCm',
+    'IMC': 'imc',
+    'Presión Arterial Sistólica': 'presionSistolica',
+    'Presión Arterial Diastólica': 'presionDiastolica',
+    'Colesterol-Total': 'colesterolTotal',
+    'Colesterol HDL (mg/dl)': 'colesterolHDL',
+    'Colesterol LDL (mg/dl)': 'colesterolLDL',
+    'Triglicéridos mg/dL': 'trigliceridos',
+    'Glicemia mg/dL': 'glicemia',
+    'Riesgo Cardiovascular': 'riesgoCardiovascular',
+    'Tabaquismo': 'tabaquismo',
+    'Hipertensión': 'hipertension',
+    'Diabetes': 'diabetes'
 };
 
 export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
@@ -83,15 +82,24 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
       const dateString = String(dateNumber);
       let day, month, year;
       
-      // Format can be MMDDYYYY or MDYYYY
-      if (dateString.length === 8) { // MMDDYYYY
+      // Format can be MMDDYYYY or MDYYYY or even M/D/YYYY
+       if (dateString.includes('/')) {
+        const parts = dateString.split(' ')[0].split('/');
+        if (parts.length === 3) {
+            day = parseInt(parts[0], 10);
+            month = parseInt(parts[1], 10);
+            year = parseInt(parts[2], 10);
+        } else {
+            return null;
+        }
+    } else if (dateString.length === 8) { // MMDDYYYY
           month = parseInt(dateString.substring(0, 2), 10);
           day = parseInt(dateString.substring(2, 4), 10);
           year = parseInt(dateString.substring(4, 8), 10);
-      } else if (dateString.length === 7) { // MDYYYY
+      } else if (dateString.length <= 7) { // MDYYYY or similar
           month = parseInt(dateString.substring(0, 1), 10);
           day = parseInt(dateString.substring(1, 3), 10);
-          year = parseInt(dateString.substring(3, 7), 10);
+          year = parseInt(dateString.substring(3), 10);
       } else {
         return null; // Invalid format
       }
@@ -121,61 +129,95 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     reader.onload = async (e) => {
       try {
         const data = new Uint8Array(e.target?.result as ArrayBuffer);
-        const workbook = XLSX.read(data, { type: "array" });
+        const workbook = XLSX.read(data, { type: "array", cellDates: true });
         const sheetName = workbook.SheetNames[0];
         const worksheet = workbook.Sheets[sheetName];
-        const json: any[] = XLSX.utils.sheet_to_json(worksheet);
+        const json: any[] = XLSX.utils.sheet_to_json(worksheet, {raw: false});
 
         const batch = writeBatch(firestore);
         const patientsCollection = collection(firestore, "patients");
         
         let processedCount = 0;
+        let rowCount = 0;
 
         for (const row of json) {
-          const mappedRow: { [key: string]: any } = {};
+          rowCount++;
+          const mappedRow: { [key: string]: any } = {
+            avatarId: `patient-${(rowCount % 6) + 1}`
+          };
+
           for (const excelHeader in columnMapping) {
-            if (row[excelHeader] !== undefined) {
+            if (row[excelHeader] !== undefined && row[excelHeader] !== null) {
               const schemaKey = columnMapping[excelHeader];
               let value = row[excelHeader];
 
-              // Handle boolean conversions
               if (['tabaquismo', 'hipertension', 'diabetes'].includes(schemaKey)) {
-                  value = value === 1;
+                  value = !!value; // If there's any value, consider it true.
               }
 
-              // Handle date conversion
               if (schemaKey === 'fechaAtencion') {
-                if (typeof value === 'number') {
+                if (value instanceof Date) {
+                    value = value.toISOString().split('T')[0];
+                } else if (typeof value === 'string') {
+                    const date = new Date(value);
+                    if (!isNaN(date.getTime())) {
+                        value = date.toISOString().split('T')[0];
+                    }
+                } else if (typeof value === 'number') {
                   const formattedDate = excelSerialDateToJSDate(value) || parseNumericDate(value);
                   if(formattedDate) {
                     value = formattedDate;
                   } else {
                      console.warn(`Invalid date value for row: ${JSON.stringify(row)}`);
-                     continue; // Skip this row or handle error
+                     continue; 
                   }
                 }
+              }
+              
+              if(schemaKey === 'id') {
+                // remove dots from ID
+                value = String(value).replace(/\./g, '');
               }
 
               mappedRow[schemaKey] = value;
             }
           }
           
-           // Ensure there is an ID
-          if (!mappedRow.id) {
+           if (!mappedRow.id) {
             console.warn("Row skipped: Missing ID", row);
             continue;
           }
 
           try {
-            // Validate data against schema before adding to batch
-            const validatedData = patientSchema.parse(mappedRow);
+            const parsedData = {
+                ...mappedRow,
+                edadAnos: parseInt(mappedRow.edadAnos, 10),
+                pesoKg: parseFloat(mappedRow.pesoKg) || 0,
+                tallaCm: parseFloat(mappedRow.tallaCm) || 0,
+                imc: parseFloat(mappedRow.imc) || 0,
+                presionSistolica: parseInt(mappedRow.presionSistolica, 10) || 0,
+                presionDiastolica: parseInt(mappedRow.presionDiastolica, 10) || 0,
+                colesterolTotal: parseInt(mappedRow.colesterolTotal, 10) || 0,
+                colesterolHDL: parseInt(mappedRow.colesterolHDL, 10) || 0,
+                colesterolLDL: parseInt(mappedRow.colesterolLDL, 10) || 0,
+                trigliceridos: parseInt(mappedRow.trigliceridos, 10) || 0,
+                glicemia: parseInt(mappedRow.glicemia, 10) || 0,
+                // Fill missing required fields with defaults
+                diagnostico1: mappedRow.diagnostico1 || 'N/A',
+                sexo: ['Masculino', 'Femenino'].includes(mappedRow.sexo) ? mappedRow.sexo : 'Masculino',
+                riesgoCardiovascular: ['Bajo', 'Medio', 'Alto'].includes(mappedRow.riesgoCardiovascular) ? mappedRow.riesgoCardiovascular : 'Bajo',
+                fechaAtencion: mappedRow.fechaAtencion || new Date().toISOString().split('T')[0],
+            };
+
+            const validatedData = patientSchema.parse(parsedData);
             const docRef = doc(patientsCollection, String(validatedData.id));
-            batch.set(docRef, validatedData, { merge: true }); // Use set with merge to create or update
+            batch.set(docRef, validatedData, { merge: true }); 
             processedCount++;
           } catch (error) {
             if (error instanceof ZodError) {
               console.warn(`Validation failed for row, skipping.`, {
                 id: mappedRow.id,
+                data: mappedRow,
                 errors: error.flatten().fieldErrors,
               });
             } else {
@@ -190,7 +232,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
 
         toast({
           title: "Carga Exitosa",
-          description: `${processedCount} registros de pacientes han sido procesados y guardados.`,
+          description: `${processedCount} de ${json.length} registros de pacientes han sido procesados y guardados.`,
         });
         onOpenChange(false);
         setFile(null);
