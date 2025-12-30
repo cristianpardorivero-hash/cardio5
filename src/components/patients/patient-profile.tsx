@@ -24,6 +24,9 @@ import {
   Biohazard,
   Cigarette,
   AlertTriangle,
+  Sofa,
+  PersonStanding,
+  FlaskConical,
 } from "lucide-react";
 import { RiskAnalysis } from "./risk-analysis";
 
@@ -62,6 +65,9 @@ export function PatientProfile({ patient }: PatientProfileProps) {
     { condition: patient.diabetes, label: 'Diabetes', icon: Biohazard },
     { condition: patient.hipertension, label: 'Hipertensión', icon: Activity },
     { condition: patient.tabaquismo, label: 'Tabaquismo', icon: Cigarette },
+    { condition: patient.sedentarismo, label: 'Sedentarismo', icon: Sofa },
+    { condition: patient.obesidad, label: 'Obesidad', icon: PersonStanding },
+    { condition: patient.dislipidemia, label: 'Dislipidemia', icon: FlaskConical },
   ];
 
   return (
@@ -178,3 +184,5 @@ export function PatientProfile({ patient }: PatientProfileProps) {
     </div>
   );
 }
+
+    

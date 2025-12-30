@@ -23,5 +23,10 @@ export const patientSchema = z.object({
   tabaquismo: z.boolean().optional(),
   hipertension: z.boolean().optional(),
   diabetes: z.boolean().optional(),
+  sedentarismo: z.boolean().optional(),
+  obesidad: z.boolean().optional(),
+  dislipidemia: z.boolean().optional(),
   avatarId: z.string(),
 });
+
+    

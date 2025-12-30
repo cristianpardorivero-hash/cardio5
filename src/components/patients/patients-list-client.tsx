@@ -16,9 +16,8 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { ChevronRight, Upload } from "lucide-react";
-import { format } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
-import { toZonedTime } from 'date-fns-tz';
 import { UploadDialog } from "@/components/upload/upload-dialog";
 
 
@@ -43,43 +42,22 @@ export function PatientsListClient({ patients }: PatientsListClientProps) {
     }
   };
 
-  const formatDate = (dateValue: string | number) => {
+  const formatDate = (dateValue?: string | number) => {
     if (!dateValue) {
       return "N/A";
     }
-
-    let date: Date;
-
-    if (typeof dateValue === 'number') {
-      const excelEpoch = new Date(Date.UTC(1899, 11, 30));
-      date = new Date(excelEpoch.getTime() + dateValue * 24 * 60 * 60 * 1000);
-    } else if (typeof dateValue === 'string') {
-      const parts = dateValue.split(/[\/\-]/);
-      if (parts.length === 3) {
-        let day, month, year;
-        if (parts[0].length === 4) { // YYYY-MM-DD
-          year = parseInt(parts[0], 10);
-          month = parseInt(parts[1], 10) - 1;
-          day = parseInt(parts[2], 10);
-        } else { // DD/MM/YYYY
-          day = parseInt(parts[0], 10);
-          month = parseInt(parts[1], 10) - 1;
-          year = parseInt(parts[2], 10);
-        }
-        date = new Date(year, month, day);
-      } else {
-        date = new Date(dateValue);
+    try {
+      if (typeof dateValue === 'number') {
+        const excelEpoch = new Date(Date.UTC(1899, 11, 30));
+        const date = new Date(excelEpoch.getTime() + dateValue * 24 * 60 * 60 * 1000);
+        return format(date, "dd/MM/yyyy", { locale: es });
       }
-    } else {
-        date = new Date(dateValue);
-    }
-
-    if (isNaN(date.getTime())) {
+      // Asumimos formato YYYY-MM-DD
+      const date = parseISO(String(dateValue));
+      return format(date, "dd/MM/yyyy", { locale: es });
+    } catch {
       return String(dateValue);
     }
-
-    const zonedDate = toZonedTime(date, 'UTC');
-    return format(zonedDate, "dd/MM/yyyy", { locale: es });
   };
   
   const getDiagnoses = (patient: Patient) => {
@@ -105,10 +83,8 @@ export function PatientsListClient({ patients }: PatientsListClientProps) {
             <TableHeader>
               <TableRow>
                 <TableHead>Nombre</TableHead>
-                <TableHead>Edad</TableHead>
+                <TableHead className="hidden sm:table-cell">F. Atención</TableHead>
                 <TableHead>Diagnóstico</TableHead>
-                <TableHead>IMC</TableHead>
-                <TableHead>P. Arterial</TableHead>
                 <TableHead>Riesgo</TableHead>
                 <TableHead>
                   <span className="sr-only">Acciones</span>
@@ -118,16 +94,17 @@ export function PatientsListClient({ patients }: PatientsListClientProps) {
             <TableBody>
               {patients.map((patient) => (
                 <TableRow key={patient.id}>
-                  <TableCell className="font-medium">{patient.nombre}</TableCell>
-                   <TableCell>{patient.edadAnos}</TableCell>
+                  <TableCell className="font-medium">
+                    <div className="flex flex-col">
+                      <span>{patient.nombre}</span>
+                      <span className="text-xs text-muted-foreground md:hidden">
+                        {formatDate(patient.fechaAtencion)}
+                      </span>
+                    </div>
+                  </TableCell>
+                  <TableCell className="hidden sm:table-cell">{formatDate(patient.fechaAtencion)}</TableCell>
                   <TableCell className="hidden md:table-cell truncate max-w-xs">
                     {getDiagnoses(patient)}
-                  </TableCell>
-                  <TableCell>{patient.imc?.toFixed(1) || 'N/A'}</TableCell>
-                  <TableCell>
-                    {patient.presionSistolica && patient.presionDiastolica
-                      ? `${patient.presionSistolica}/${patient.presionDiastolica}`
-                      : 'N/A'}
                   </TableCell>
                   <TableCell>
                     <Badge variant={getRiskVariant(patient.riesgoCardiovascular)}>
@@ -152,3 +129,5 @@ export function PatientsListClient({ patients }: PatientsListClientProps) {
     </>
   );
 }
+
+    
