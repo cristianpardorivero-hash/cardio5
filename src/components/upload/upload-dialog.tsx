@@ -258,8 +258,8 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             try {
                 addLog(`Enviando ${opsInBatch} registros a la nube...`, "warning"); // Amarillo = en proceso
                 
-                // Usamos el timeout Wrapper. Si tarda más de 15s, lanza error.
-                await timeoutPromise(15000, batch.commit());
+                // Usamos el timeout Wrapper. Si tarda más de 45s, lanza error.
+                await timeoutPromise(45000, batch.commit());
                 
                 successCount += opsInBatch;
                 addLog(`✓ Lote ${currentBatchNum} guardado OK.`, "success");
