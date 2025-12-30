@@ -15,7 +15,7 @@ export function useFetchPatients() {
     if (!firestore) return;
     setLoading(true);
     try {
-      const q = query(collection(firestore, 'patients'), orderBy('nombre'));
+      const q = query(collection(firestore, 'basedatos'), orderBy('nombre'));
       const querySnapshot = await getDocs(q);
       const patientsData = querySnapshot.docs.map(doc => {
         const data = doc.data();
@@ -53,7 +53,7 @@ export function usePatient(id: string) {
         return;
     };
     
-    const docRef = doc(firestore, 'patients', id);
+    const docRef = doc(firestore, 'basedatos', id);
     const unsubscribe = onSnapshot(docRef, 
       (docSnap) => {
         if (docSnap.exists()) {

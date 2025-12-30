@@ -100,7 +100,7 @@
     "providers": []
   },
   "firestore": {
-    "/patients/{patientId}": {
+    "/basedatos/{patientId}": {
       "schema": {
         "$ref": "#/entities/PatientProfile"
       },

@@ -12,17 +12,15 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea"; // Asegúrate de tener este componente
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"; // Asegúrate de tener este componente
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Upload, File as FileIcon, CheckCircle2, Terminal, ClipboardPaste } from "lucide-react";
+import { Loader2, Upload, File as FileIcon, CheckCircle2, Terminal } from "lucide-react";
 import { useFirestore } from "@/firebase";
 import { collection, writeBatch, doc } from "firebase/firestore";
 import { patientSchema } from "@/lib/schemas";
 import { usePatientsContext } from "@/contexts/patients-context";
 
-// --- TIPOS ---
 type LogType = "info" | "success" | "warning" | "error";
+
 interface LogEntry {
   id: string;
   timestamp: string;
@@ -35,7 +33,7 @@ type UploadDialogProps = {
   onOpenChange: (isOpen: boolean) => void;
 };
 
-// --- MAPEO DE COLUMNAS ---
+// Mapeo de columnas (Igual que antes)
 const columnMapping: { [key: string]: string } = {
     'F.Atención': 'fechaAtencion',
     'Paciente': 'nombre',
@@ -65,18 +63,15 @@ const columnMapping: { [key: string]: string } = {
 
 export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
   const [file, setFile] = React.useState<File | null>(null);
-  const [pastedText, setPastedText] = React.useState("");
   const [isProcessing, setIsProcessing] = React.useState(false);
   const [progress, setProgress] = React.useState(0);
   const [logs, setLogs] = React.useState<LogEntry[]>([]);
-  const [activeTab, setActiveTab] = React.useState("file");
   
   const { toast } = useToast();
   const firestore = useFirestore();
   const { refetchPatients } = usePatientsContext();
   const logsEndRef = React.useRef<HTMLDivElement>(null);
 
-  // Auto-scroll logs
   React.useEffect(() => {
     logsEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [logs]);
@@ -99,54 +94,62 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     }
   };
 
-  // Helper de Timeout
+  // Función Helper para timeout en promesas (Evita que se quede pegado infinito)
   const timeoutPromise = (ms: number, promise: Promise<any>) => {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
-        reject(new Error("Timeout: Firebase tardó demasiado."));
+        reject(new Error("Tiempo de espera agotado (posible conexión lenta)"));
       }, ms);
       promise
-        .then((value) => { clearTimeout(timer); resolve(value); })
-        .catch((reason) => { clearTimeout(timer); reject(reason); });
+        .then((value) => {
+          clearTimeout(timer);
+          resolve(value);
+        })
+        .catch((reason) => {
+          clearTimeout(timer);
+          reject(reason);
+        });
     });
   };
 
-  // --- LÓGICA PRINCIPAL DE PROCESAMIENTO ---
   const processAndUpload = async (jsonData: any[]) => {
     if (!firestore) {
       addLog("No hay conexión con Firebase.", "error");
-      setIsProcessing(false);
       return;
     }
 
     setIsProcessing(true);
-    addLog("Iniciando validación...", "info");
+    addLog("Filtrando filas vacías...", "info");
 
+    // 1. Limpieza (Esto ya vimos que funciona bien)
     const cleanData = jsonData.filter((row) => {
-        // Buscamos la columna Paciente (ya sea que venga del Excel o del Paste)
-        const rawName = row['Paciente']; 
+        const rawName = row['Paciente'];
         return rawName && String(rawName).trim().length > 0;
     });
 
     if (cleanData.length === 0) {
-        addLog("Error: No se encontraron datos válidos. Revisa los encabezados.", "error");
+        addLog("Error: No se encontraron pacientes válidos.", "error");
         setIsProcessing(false);
         return;
     }
 
-    addLog(`Datos válidos: ${cleanData.length} filas listas.`, "success");
+    addLog(`Datos limpios: ${cleanData.length} pacientes listos.`, "success");
 
-    const patientsCollection = collection(firestore, "patients");
-    const BATCH_SIZE = 20; 
+    const patientsCollection = collection(firestore, "basedatos");
+    
+    // CAMBIO CLAVE: Lote pequeño de 50 para evitar bloqueos
+    const BATCH_SIZE = 50; 
     let successCount = 0;
     let errorCount = 0;
 
     for (let i = 0; i < cleanData.length; i += BATCH_SIZE) {
-        await new Promise(resolve => setTimeout(resolve, 50)); // Pausa UI
+        // Pausa para que el navegador respire
+        await new Promise(resolve => setTimeout(resolve, 50));
 
         const currentBatchNum = Math.floor(i / BATCH_SIZE) + 1;
         const totalBatches = Math.ceil(cleanData.length / BATCH_SIZE);
         
+        // Actualizamos UI antes de procesar
         setProgress(Math.round((i / cleanData.length) * 100));
         addLog(`--- Lote ${currentBatchNum}/${totalBatches} ---`, "info");
 
@@ -154,40 +157,37 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         const chunk = cleanData.slice(i, i + BATCH_SIZE);
         let opsInBatch = 0;
 
-        chunk.forEach((row) => {
+        addLog(`Preparando datos (${chunk.length} filas)...`, "info");
+
+        // Procesamiento de datos (síncrono)
+        chunk.forEach((row, idx) => {
             try {
                 const patientStr = String(row['Paciente'] || '').trim();
                 const idMatch = patientStr.match(/^(\d+)/); 
                 const docId = idMatch ? idMatch[1] : null;
 
-                if (!docId) { errorCount++; return; }
+                if (!docId) {
+                    errorCount++;
+                    return;
+                }
 
                 const mappedRow: any = {
                     id: docId,
                     avatarId: `patient-${(parseInt(docId) % 6) + 1}`
                 };
 
-                // Mapear columnas dinámicamente
-                for (const [headerName, schemaKey] of Object.entries(columnMapping)) {
-                    // Nota: row[headerName] busca la columna tal cual viene del Excel/Pegado
-                    if (row[headerName] !== undefined) {
-                        mappedRow[schemaKey] = row[headerName];
+                for (const [excelHeader, schemaKey] of Object.entries(columnMapping)) {
+                    if (row[excelHeader] !== undefined) {
+                        mappedRow[schemaKey] = row[excelHeader];
                     }
                 }
 
-                // Parsers
+                // Parsers (Lógica de transformación)
                 const parseDate = (val: any) => {
                     if (!val) return undefined;
                     let date;
-                    // Si viene de Excel numérico
                     if (typeof val === 'number') date = new Date(Math.round((val - 25569) * 864e5));
-                    // Si viene de texto (Pegado o CSV) con formato DD/MM/YYYY o YYYY-MM-DD
-                    else if (typeof val === 'string') {
-                        // Intento básico de parseo
-                         date = new Date(val);
-                    }
                     else date = new Date(val);
-                    
                     return !isNaN(date.getTime()) ? date.toISOString().split('T')[0] : undefined;
                 };
 
@@ -199,7 +199,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
 
                 const parseNumber = (val: any) => {
                     if (val === null || val === undefined || String(val).trim() === '') return undefined;
-                    // Reemplazar comas por puntos (común al pegar desde Excel español)
                     const num = Number(String(val).replace(',', '.'));
                     return isNaN(num) ? undefined : num;
                 };
@@ -237,7 +236,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                     avatarId: mappedRow.avatarId,
                 };
 
-                // Limpiar undefined
                 Object.keys(finalData).forEach(key => (finalData as any)[key] === undefined && delete (finalData as any)[key]);
 
                 const result = patientSchema.safeParse(finalData);
@@ -247,212 +245,151 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                     batch.set(docRef, result.data, { merge: true });
                     opsInBatch++;
                 } else {
+                    addLog(`Error validación ID ${docId}`, "warning");
                     errorCount++;
                 }
-            } catch (err) { errorCount++; }
+            } catch (err: any) {
+                errorCount++;
+            }
         });
 
-        // Subida con Reintentos
+        // SUBIDA A FIREBASE
         if (opsInBatch > 0) {
-            let attempts = 0;
-            const maxAttempts = 3;
-            let saved = false;
-
-            while (attempts < maxAttempts && !saved) {
-                try {
-                    addLog(attempts === 0 ? `Subiendo...` : `Reintento ${attempts + 1}...`, "warning");
-                    await timeoutPromise(60000, batch.commit());
-                    successCount += opsInBatch;
-                    addLog(`✓ Guardado.`, "success");
-                    saved = true;
-                } catch (e: any) {
-                    attempts++;
-                    if (attempts >= maxAttempts) addLog(`Fallo Lote: ${e.message}`, "error");
-                    else await new Promise(r => setTimeout(r, 3000));
-                }
+            try {
+                addLog(`Enviando ${opsInBatch} registros a la nube...`, "warning"); // Amarillo = en proceso
+                
+                // Usamos el timeout Wrapper. Si tarda más de 45s, lanza error.
+                await timeoutPromise(45000, batch.commit());
+                
+                successCount += opsInBatch;
+                addLog(`✓ Lote ${currentBatchNum} guardado OK.`, "success");
+            } catch (batchError: any) {
+                console.error(batchError);
+                addLog(`ERROR AL SUBIR LOTE: ${batchError.message}`, "error");
+                // No detenemos todo el proceso, intentamos el siguiente lote
             }
+        } else {
+            addLog("Lote vacío (sin filas válidas).", "info");
         }
     }
 
     setProgress(100);
-    const finalMsg = `FIN. Subidos: ${successCount}. Omitidos/Errores: ${errorCount}`;
+    const finalMsg = `FIN. Exitosos: ${successCount}. Fallidos/Omitidos: ${errorCount}`;
     addLog(finalMsg, successCount > 0 ? "success" : "error");
     
     if (successCount > 0) {
         toast({ title: "Carga Finalizada", description: finalMsg });
         refetchPatients();
     }
+    
     setIsProcessing(false);
   };
 
-  // --- HANDLER PARA ARCHIVO ---
   const handleProcessFile = () => {
     if (!file) return;
     setIsProcessing(true);
     setLogs([]);
-    addLog("Leyendo Excel...", "info");
+    addLog("Leyendo archivo...", "info");
     
     const reader = new FileReader();
+    
     reader.onload = (e) => {
         try {
             const data = new Uint8Array(e.target?.result as ArrayBuffer);
             const workbook = XLSX.read(data, { type: "array" });
             const sheet = workbook.Sheets[workbook.SheetNames[0]];
             const jsonData = XLSX.utils.sheet_to_json(sheet);
+            addLog(`Lectura completa. ${jsonData.length} filas brutas.`, "info");
             processAndUpload(jsonData);
         } catch (error: any) {
-            addLog(`Error lectura: ${error.message}`, "error");
+            addLog(`Error crítico leyendo Excel: ${error.message}`, "error");
             setIsProcessing(false);
         }
     };
+    
     reader.readAsArrayBuffer(file);
-  };
-
-  // --- HANDLER PARA TEXTO PEGADO (NUEVO) ---
-  const handleProcessPaste = () => {
-      if (!pastedText.trim()) {
-          toast({ variant: "destructive", title: "Vacío", description: "Pega los datos del Excel primero." });
-          return;
-      }
-      setIsProcessing(true);
-      setLogs([]);
-      addLog("Procesando texto pegado...", "info");
-
-      try {
-          // 1. Convertir texto tabulado a JSON
-          const rows = pastedText.trim().split('\n');
-          if (rows.length < 2) throw new Error("Se necesitan al menos encabezados y una fila de datos.");
-
-          const headers = rows[0].split('\t').map(h => h.trim());
-          const jsonData = rows.slice(1).map(rowStr => {
-              const values = rowStr.split('\t');
-              const obj: any = {};
-              headers.forEach((header, index) => {
-                  // Mapeamos encabezado -> valor. Eliminamos \r que a veces queda al copiar
-                  obj[header] = values[index]?.replace('\r', '').trim();
-              });
-              return obj;
-          });
-
-          addLog(`Se detectaron ${jsonData.length} filas.`, "info");
-          processAndUpload(jsonData);
-
-      } catch (e: any) {
-          addLog(`Error al procesar texto: ${e.message}`, "error");
-          setIsProcessing(false);
-      }
-  };
-
-  const handleReset = () => {
-      setFile(null);
-      setPastedText("");
-      setLogs([]);
-      setProgress(0);
-      setIsProcessing(false);
   };
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !isProcessing && onOpenChange(open)}>
-      <DialogContent className="sm:max-w-3xl h-[85vh] flex flex-col">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Importar Pacientes</DialogTitle>
+          <DialogTitle>Importador de Pacientes</DialogTitle>
           <DialogDescription>
-            Elige subir el archivo completo o copiar y pegar los datos directamente.
+            Carga de datos por lotes pequeños para asegurar estabilidad.
           </DialogDescription>
         </DialogHeader>
 
-        <Tabs defaultValue="file" className="flex-1 flex flex-col" onValueChange={setActiveTab}>
-            <TabsList className="grid w-full grid-cols-2">
-                <TabsTrigger value="file">Subir Archivo Excel</TabsTrigger>
-                <TabsTrigger value="paste">Copiar y Pegar Texto</TabsTrigger>
-            </TabsList>
-
-            {/* PESTAÑA ARCHIVO */}
-            <TabsContent value="file" className="flex-1 space-y-4 py-4">
-                {!file ? (
-                    <label className="flex flex-col items-center justify-center w-full h-40 border-2 border-dashed rounded-lg cursor-pointer hover:bg-slate-50 border-slate-300 transition-colors">
-                        <div className="flex flex-col items-center justify-center">
-                            <Upload className="w-10 h-10 text-slate-400 mb-2" />
-                            <p className="text-sm text-slate-500 font-medium">Click para seleccionar Excel (.xlsx)</p>
-                        </div>
-                        <Input type="file" className="hidden" onChange={handleFileChange} accept=".xlsx, .xls" />
-                    </label>
-                ) : (
-                    <div className="flex items-center justify-between border p-4 rounded-md bg-green-50 border-green-200">
-                        <div className="flex items-center gap-3">
-                            <FileIcon className="h-6 w-6 text-green-600" />
-                            <div>
-                                <p className="text-sm font-bold text-green-800">{file.name}</p>
-                                <p className="text-xs text-green-600">{(file.size / 1024).toFixed(1)} KB</p>
-                            </div>
-                        </div>
-                        {!isProcessing && (
-                            <Button variant="ghost" size="sm" onClick={() => setFile(null)} className="text-red-500 hover:text-red-700 hover:bg-red-50">
-                                Quitar
-                            </Button>
-                        )}
+        <div className="py-4 space-y-4">
+            {!file ? (
+                 <label className="flex flex-col items-center justify-center w-full h-24 border-2 border-dashed rounded-lg cursor-pointer hover:bg-slate-50 border-slate-300 transition-colors">
+                    <div className="flex flex-col items-center justify-center">
+                        <Upload className="w-8 h-8 text-slate-400 mb-2" />
+                        <p className="text-sm text-slate-500 font-medium text-center px-4">
+                            Seleccionar Excel
+                        </p>
                     </div>
-                )}
-            </TabsContent>
-
-            {/* PESTAÑA PEGAR */}
-            <TabsContent value="paste" className="flex-1 space-y-4 py-4 h-full">
-                <div className="flex flex-col h-full gap-2">
-                    <p className="text-xs text-muted-foreground">
-                        Abre tu Excel, selecciona las celdas (incluyendo los títulos), copia (Ctrl+C) y pega aquí (Ctrl+V).
-                    </p>
-                    <Textarea 
-                        placeholder="Pega aquí los datos... Ejemplo:
-Paciente    Edad    Diabetes
-12345678    34      No"
-                        className="flex-1 font-mono text-xs resize-none p-4"
-                        value={pastedText}
-                        onChange={(e) => setPastedText(e.target.value)}
-                        disabled={isProcessing}
-                    />
+                    <Input type="file" className="hidden" onChange={handleFileChange} accept=".xlsx, .xls" />
+                </label>
+            ) : (
+                <div className="flex items-center justify-between border p-3 rounded-md bg-slate-50">
+                    <div className="flex items-center gap-3">
+                        <FileIcon className="h-5 w-5 text-blue-600" />
+                        <span className="text-sm font-medium truncate max-w-[200px]">{file.name}</span>
+                    </div>
+                    {!isProcessing && (
+                        <Button variant="ghost" size="sm" onClick={() => setFile(null)} className="h-8 text-red-500 hover:text-red-700">
+                            Cambiar
+                        </Button>
+                    )}
                 </div>
-            </TabsContent>
-        </Tabs>
+            )}
 
-        {/* LOGS COMPARTIDOS */}
-        <div className="border rounded-md bg-slate-950 text-slate-50 p-3 h-40 font-mono text-xs flex flex-col shadow-inner mt-2">
-            <div className="flex items-center gap-2 border-b border-slate-800 pb-2 mb-2">
-                <Terminal className="h-3 w-3 text-slate-400" />
-                <span className="text-slate-400 font-bold">Consola</span>
-                {isProcessing && <span className="ml-auto text-blue-400">{progress}%</span>}
-            </div>
-            <div className="flex-1 overflow-y-auto space-y-1 pr-2">
-                {logs.length === 0 && <span className="text-slate-600 italic">Esperando acción...</span>}
-                {logs.map((log) => (
-                    <div key={log.id} className="flex gap-2">
-                        <span className="text-slate-500 shrink-0">[{log.timestamp}]</span>
-                        <span className={
-                            log.type === 'error' ? 'text-red-400' :
-                            log.type === 'success' ? 'text-green-400' :
-                            log.type === 'warning' ? 'text-yellow-400' : 'text-blue-300'
-                        }>{log.message}</span>
+            {isProcessing && (
+                <div className="space-y-1">
+                    <div className="flex justify-between text-xs text-slate-500">
+                        <span>Progreso</span>
+                        <span>{progress}%</span>
                     </div>
-                ))}
-                <div ref={logsEndRef} />
+                    <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                        <div 
+                            className="h-full bg-blue-600 transition-all duration-300"
+                            style={{ width: `${progress}%` }}
+                        />
+                    </div>
+                </div>
+            )}
+
+            <div className="border rounded-md bg-slate-950 text-slate-50 p-3 h-64 font-mono text-xs flex flex-col shadow-inner">
+                <div className="flex items-center gap-2 border-b border-slate-800 pb-2 mb-2">
+                    <Terminal className="h-3 w-3 text-slate-400" />
+                    <span className="text-slate-400 font-bold">Consola de Estado</span>
+                </div>
+                <div className="flex-1 overflow-y-auto space-y-1 pr-2">
+                    {logs.map((log) => (
+                        <div key={log.id} className="flex gap-2">
+                            <span className="text-slate-500 shrink-0">[{log.timestamp}]</span>
+                            <span className={
+                                log.type === 'error' ? 'text-red-400' :
+                                log.type === 'success' ? 'text-green-400' :
+                                log.type === 'warning' ? 'text-yellow-400' :
+                                'text-blue-300'
+                            }>{log.message}</span>
+                        </div>
+                    ))}
+                    <div ref={logsEndRef} />
+                </div>
             </div>
         </div>
 
-        <DialogFooter className="mt-4">
+        <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isProcessing}>
             Cerrar
           </Button>
-          
-          {activeTab === "file" ? (
-             <Button onClick={handleProcessFile} disabled={!file || isProcessing}>
-                {isProcessing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}
-                {isProcessing ? "Procesando Archivo..." : "Cargar Excel"}
-             </Button>
-          ) : (
-             <Button onClick={handleProcessPaste} disabled={!pastedText || isProcessing}>
-                {isProcessing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ClipboardPaste className="mr-2 h-4 w-4" />}
-                {isProcessing ? "Procesando Texto..." : "Cargar Texto Pegado"}
-             </Button>
-          )}
+          <Button onClick={handleProcessFile} disabled={!file || isProcessing}>
+            {isProcessing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}
+            {isProcessing ? "Procesando..." : "Iniciar Carga"}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
