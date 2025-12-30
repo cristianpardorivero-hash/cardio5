@@ -19,8 +19,8 @@ import { collection, writeBatch, doc } from "firebase/firestore";
 import { patientSchema } from "@/lib/schemas";
 import { usePatientsContext } from "@/contexts/patients-context";
 
-// Tipos para el Log
 type LogType = "info" | "success" | "warning" | "error";
+
 interface LogEntry {
   id: string;
   timestamp: string;
@@ -33,40 +33,104 @@ type UploadDialogProps = {
   onOpenChange: (isOpen: boolean) => void;
 };
 
-// Mapeo de columnas (Igual que antes)
-const columnMapping: { [key: string]: string } = {
-    'F.Atención': 'fechaAtencion',
-    'Paciente': 'nombre',
-    'Sexo': 'sexo',
-    'Edad Expresada en Años': 'edadAnos',
-    'Diagnostico 1 (CIE10)': 'diagnostico1',
-    'Diagnostico 2 (CIE10)': 'diagnostico2',
-    'Diagnostico 3 (CIE10)': 'diagnostico3',
-    'Peso (kg)': 'pesoKg',
-    'Talla (cm)': 'tallaCm',
-    'IMC': 'imc',
-    'Presión Arterial Sistólica': 'presionSistolica',
-    'Presión Arterial Diastólica': 'presionDiastolica',
-    'Colesterol-Total': 'colesterolTotal',
-    'Colesterol HDL (mg/dl)': 'colesterolHDL',
-    'Colesterol LDL (mg/dl)': 'colesterolLDL',
-    'Triglicéridos mg/dL': 'trigliceridos',
-    'Glicemia mg/dL': 'glicemia',
-    'Riesgo Cardiovascular': 'riesgoCardiovascular',
-    'Tabaquismo': 'tabaquismo',
-    'Hipertensión': 'hipertension',
-    'Diabetes': 'diabetes',
-    'Sedentarismo': 'sedentarismo',
-    'Obesidad': 'obesidad',
-    'Dislipidemia': 'dislipidemia'
+// Mapeo de columnas (Excel -> objeto)
+const columnMapping: Record<string, string> = {
+  "F.Atención": "fechaAtencion",
+  "Paciente": "pacienteRaw", // "20169399 NAVARRO ROJAS ..."
+  "Sexo": "sexo",
+  "Edad Expresada en Años": "edadAnos",
+  "Diagnostico 1 (CIE10)": "diagnostico1",
+  "Diagnostico 2 (CIE10)": "diagnostico2",
+  "Diagnostico 3 (CIE10)": "diagnostico3",
+  "Peso (kg)": "pesoKg",
+  "Talla (cm)": "tallaCm",
+  "IMC": "imc",
+  "Presión Arterial Sistólica": "presionSistolica",
+  "Presión Arterial Diastólica": "presionDiastolica",
+  "Colesterol-Total": "colesterolTotal",
+  "Colesterol HDL (mg/dl)": "colesterolHDL",
+  "Colesterol LDL (mg/dl)": "colesterolLDL",
+  "Triglicéridos mg/dL": "trigliceridos",
+  "Glicemia mg/dL": "glicemia",
+  "Riesgo Cardiovascular": "riesgoCardiovascular",
+  "Tabaquismo": "tabaquismo",
+  "Hipertensión": "hipertension",
+  "Diabetes": "diabetes",
+  "Sedentarismo": "sedentarismo",
+  "Obesidad": "obesidad",
+  "Dislipidemia": "dislipidemia",
 };
 
+// ---------- Helpers ----------
+const normText = (v: any) =>
+  String(v ?? "")
+    .replace(/\u00A0/g, " ") // NBSP
+    .replace(/\s+/g, " ")
+    .trim();
+
+const findKeyInsensitive = (obj: Record<string, any>, desired: string) => {
+  const target = normText(desired).toLowerCase();
+  return Object.keys(obj).find((k) => normText(k).toLowerCase() === target);
+};
+
+// Extrae ID numérico al inicio: "20169399 NOMBRE..." -> "20169399"
+const extractNumericId = (s: string) => {
+  const str = normText(s);
+  const m = str.match(/^(\d{5,12})\b/); // ajustable; 5-12 por seguridad
+  return m ? m[1] : null;
+};
+
+// Extrae nombre sin el ID inicial
+const extractNombre = (s: string) => {
+  const str = normText(s);
+  const out = str.replace(/^(\d{5,12})\b\s*/i, "");
+  return normText(out) || undefined;
+};
+
+const parseDate = (val: any) => {
+  if (!val) return undefined;
+
+  let date: Date;
+  if (val instanceof Date) date = val;
+  else if (typeof val === "number") date = new Date(Math.round((val - 25569) * 864e5));
+  else date = new Date(String(val));
+
+  if (isNaN(date.getTime())) return undefined;
+  return date.toISOString().split("T")[0];
+};
+
+const parseNumber = (val: any) => {
+  if (val === null || val === undefined || normText(val) === "") return undefined;
+  const num = Number(String(val).replace(",", "."));
+  return isNaN(num) ? undefined : num;
+};
+
+const parseBoolean = (val: any) => {
+  const s = normText(val).toLowerCase();
+  if (!s) return false;
+  if (["no", "0", "false", "n"].includes(s)) return false;
+  if (["si", "sí", "1", "true", "x"].includes(s)) return true;
+  return true; // si trae texto tipo "diabetes" -> true
+};
+
+const safePreview = (s: string, max = 36) => (s.length <= max ? s : `${s.slice(0, max)}...`);
+
+function hashCode(str: string) {
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash = (hash << 5) - hash + str.charCodeAt(i);
+    hash |= 0;
+  }
+  return hash;
+}
+
+// ---------- Componente ----------
 export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
   const [file, setFile] = React.useState<File | null>(null);
   const [isProcessing, setIsProcessing] = React.useState(false);
   const [progress, setProgress] = React.useState(0);
   const [logs, setLogs] = React.useState<LogEntry[]>([]);
-  
+
   const { toast } = useToast();
   const firestore = useFirestore();
   const { refetchPatients } = usePatientsContext();
@@ -78,235 +142,237 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
 
   const addLog = (message: string, type: LogType = "info") => {
     const entry: LogEntry = {
-      id: Math.random().toString(36).substring(7),
+      id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
       timestamp: new Date().toLocaleTimeString(),
       type,
-      message
+      message,
     };
-    setLogs(prev => [...prev, entry]);
+    setLogs((prev) => [...prev, entry]);
   };
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    if (event.target.files) {
+    if (event.target.files?.[0]) {
       setFile(event.target.files[0]);
       setProgress(0);
       setLogs([]);
     }
   };
 
-  // Función Helper para timeout en promesas (Evita que se quede pegado infinito)
-  const timeoutPromise = (ms: number, promise: Promise<any>) => {
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        reject(new Error("Tiempo de espera agotado (posible conexión lenta)"));
-      }, ms);
-      promise
-        .then((value) => {
-          clearTimeout(timer);
-          resolve(value);
-        })
-        .catch((reason) => {
-          clearTimeout(timer);
-          reject(reason);
-        });
-    });
-  };
-
   const processAndUpload = async (jsonData: any[]) => {
     if (!firestore) {
       addLog("No hay conexión con Firebase.", "error");
+      toast({ variant: "destructive", title: "Error", description: "No hay conexión con Firebase." });
       return;
     }
 
     setIsProcessing(true);
-    addLog("Filtrando filas vacías...", "info");
+    setProgress(0);
+    addLog("Iniciando análisis de datos...", "info");
 
-    // 1. Limpieza (Esto ya vimos que funciona bien)
+    // Filtrar filas donde Paciente exista
     const cleanData = jsonData.filter((row) => {
-        const rawName = row['Paciente'];
-        return rawName && String(rawName).trim().length > 0;
+      const k = findKeyInsensitive(row, "Paciente") ?? "Paciente";
+      return normText(row?.[k]).length > 0;
     });
 
+    addLog(`Archivo: ${jsonData.length} filas leídas. Válidas: ${cleanData.length}.`, "info");
+
     if (cleanData.length === 0) {
-        addLog("Error: No se encontraron pacientes válidos.", "error");
-        setIsProcessing(false);
-        return;
+      addLog("Error: No hay filas válidas o no existe la columna 'Paciente'.", "error");
+      setIsProcessing(false);
+      return;
     }
 
-    addLog(`Datos limpios: ${cleanData.length} pacientes listos.`, "success");
-
     const patientsCollection = collection(firestore, "patients");
-    
-    // CAMBIO CLAVE: Lote pequeño de 50 para evitar bloqueos
-    const BATCH_SIZE = 50; 
+    const BATCH_SIZE = 350; // margen bajo el límite de 500
+    const totalBatches = Math.ceil(cleanData.length / BATCH_SIZE);
+
     let successCount = 0;
     let errorCount = 0;
+    let shownErrors = 0; // para no saturar el log
 
     for (let i = 0; i < cleanData.length; i += BATCH_SIZE) {
-        // Pausa para que el navegador respire
-        await new Promise(resolve => setTimeout(resolve, 50));
+      await new Promise((resolve) => setTimeout(resolve, 30));
 
-        const currentBatchNum = Math.floor(i / BATCH_SIZE) + 1;
-        const totalBatches = Math.ceil(cleanData.length / BATCH_SIZE);
-        
-        // Actualizamos UI antes de procesar
-        setProgress(Math.round((i / cleanData.length) * 100));
-        addLog(`--- Lote ${currentBatchNum}/${totalBatches} ---`, "info");
+      const currentBatchNum = Math.floor(i / BATCH_SIZE) + 1;
+      const chunk = cleanData.slice(i, i + BATCH_SIZE);
 
-        const batch = writeBatch(firestore);
-        const chunk = cleanData.slice(i, i + BATCH_SIZE);
-        let opsInBatch = 0;
+      addLog(`Procesando lote ${currentBatchNum}/${totalBatches} (${chunk.length} filas)...`, "info");
 
-        addLog(`Preparando datos (${chunk.length} filas)...`, "info");
+      const batch = writeBatch(firestore);
+      let opsInBatch = 0;
 
-        // Procesamiento de datos (síncrono)
-        chunk.forEach((row, idx) => {
-            try {
-                const patientStr = String(row['Paciente'] || '').trim();
-                const idMatch = patientStr.match(/^(\d+)/); 
-                const docId = idMatch ? idMatch[1] : null;
+      for (let idx = 0; idx < chunk.length; idx++) {
+        const row = chunk[idx];
+        const rowIndex = i + idx + 2; // aproximación fila Excel
 
-                if (!docId) {
-                    errorCount++;
-                    return;
-                }
+        try {
+          const pacienteKey = findKeyInsensitive(row, "Paciente") ?? "Paciente";
+          const pacienteStr = normText(row[pacienteKey]);
 
-                const mappedRow: any = {
-                    id: docId,
-                    avatarId: `patient-${(parseInt(docId) % 6) + 1}`
-                };
-
-                for (const [excelHeader, schemaKey] of Object.entries(columnMapping)) {
-                    if (row[excelHeader] !== undefined) {
-                        mappedRow[schemaKey] = row[excelHeader];
-                    }
-                }
-
-                // Parsers (Lógica de transformación)
-                const parseDate = (val: any) => {
-                    if (!val) return undefined;
-                    let date;
-                    if (typeof val === 'number') date = new Date(Math.round((val - 25569) * 864e5));
-                    else date = new Date(val);
-                    return !isNaN(date.getTime()) ? date.toISOString().split('T')[0] : undefined;
-                };
-
-                const parseBoolean = (val: any) => {
-                    if (!val) return false;
-                    const s = String(val).toLowerCase().trim();
-                    return !(s === 'no' || s === '0' || s === 'false');
-                };
-
-                const parseNumber = (val: any) => {
-                    if (val === null || val === undefined || String(val).trim() === '') return undefined;
-                    const num = Number(String(val).replace(',', '.'));
-                    return isNaN(num) ? undefined : num;
-                };
-
-                let riesgo = mappedRow.riesgoCardiovascular;
-                if (riesgo === 'Moderado') riesgo = 'Medio';
-                if (!['Bajo', 'Medio', 'Alto'].includes(riesgo)) riesgo = 'Bajo';
-
-                const finalData = {
-                    id: docId,
-                    nombre: mappedRow.nombre,
-                    fechaAtencion: parseDate(mappedRow.fechaAtencion),
-                    sexo: mappedRow.sexo === 'M' ? 'Masculino' : (mappedRow.sexo === 'F' ? 'Femenino' : 'No especificado'),
-                    edadAnos: parseNumber(mappedRow.edadAnos),
-                    diagnostico1: mappedRow.diagnostico1 ? String(mappedRow.diagnostico1) : undefined,
-                    diagnostico2: mappedRow.diagnostico2 ? String(mappedRow.diagnostico2) : undefined,
-                    diagnostico3: mappedRow.diagnostico3 ? String(mappedRow.diagnostico3) : undefined,
-                    pesoKg: parseNumber(mappedRow.pesoKg),
-                    tallaCm: parseNumber(mappedRow.tallaCm),
-                    imc: parseNumber(mappedRow.imc),
-                    presionSistolica: parseNumber(mappedRow.presionSistolica),
-                    presionDiastolica: parseNumber(mappedRow.presionDiastolica),
-                    colesterolTotal: parseNumber(mappedRow.colesterolTotal),
-                    colesterolHDL: parseNumber(mappedRow.colesterolHDL),
-                    colesterolLDL: parseNumber(mappedRow.colesterolLDL),
-                    trigliceridos: parseNumber(mappedRow.trigliceridos),
-                    glicemia: parseNumber(mappedRow.glicemia),
-                    riesgoCardiovascular: riesgo,
-                    tabaquismo: parseBoolean(mappedRow.tabaquismo),
-                    hipertension: parseBoolean(mappedRow.hipertension),
-                    diabetes: parseBoolean(mappedRow.diabetes),
-                    sedentarismo: parseBoolean(mappedRow.sedentarismo),
-                    obesidad: parseBoolean(mappedRow.obesidad),
-                    dislipidemia: parseBoolean(mappedRow.dislipidemia),
-                    avatarId: mappedRow.avatarId,
-                };
-
-                Object.keys(finalData).forEach(key => (finalData as any)[key] === undefined && delete (finalData as any)[key]);
-
-                const result = patientSchema.safeParse(finalData);
-                
-                if (result.success) {
-                    const docRef = doc(patientsCollection, docId);
-                    batch.set(docRef, result.data, { merge: true });
-                    opsInBatch++;
-                } else {
-                    addLog(`Error validación ID ${docId}`, "warning");
-                    errorCount++;
-                }
-            } catch (err: any) {
-                errorCount++;
+          // ✅ ID numérica desde inicio del string
+          const docId = extractNumericId(pacienteStr);
+          if (!docId) {
+            errorCount++;
+            if (shownErrors < 30) {
+              addLog(
+                `Fila ${rowIndex}: OMITIDA. No se detectó ID numérica en "${safePreview(pacienteStr)}"`,
+                "warning"
+              );
+              shownErrors++;
             }
-        });
+            continue;
+          }
 
-        // SUBIDA A FIREBASE
-        if (opsInBatch > 0) {
-            try {
-                addLog(`Enviando ${opsInBatch} registros a la nube...`, "warning"); // Amarillo = en proceso
-                
-                // Usamos el timeout Wrapper. Si tarda más de 45s, lanza error.
-                await timeoutPromise(45000, batch.commit());
-                
-                successCount += opsInBatch;
-                addLog(`✓ Lote ${currentBatchNum} guardado OK.`, "success");
-            } catch (batchError: any) {
-                console.error(batchError);
-                addLog(`ERROR AL SUBIR LOTE: ${batchError.message}`, "error");
-                // No detenemos todo el proceso, intentamos el siguiente lote
+          const nombreLimpio = extractNombre(pacienteStr);
+
+          // Mapeo tolerante a headers
+          const mappedRow: any = {};
+          for (const [excelHeader, schemaKey] of Object.entries(columnMapping)) {
+            const rk = findKeyInsensitive(row, excelHeader);
+            const value = rk ? row[rk] : row[excelHeader];
+            if (value !== undefined) mappedRow[schemaKey] = value;
+          }
+
+          // Normalización de riesgo
+          let riesgo = normText(mappedRow.riesgoCardiovascular);
+          if (riesgo) {
+            riesgo = riesgo.charAt(0).toUpperCase() + riesgo.slice(1).toLowerCase();
+          }
+          if (riesgo === "Moderado") riesgo = "Medio";
+          if (!["Bajo", "Medio", "Alto"].includes(riesgo)) riesgo = "Bajo";
+
+          // Sexo
+          const sexoRaw = normText(mappedRow.sexo).toUpperCase();
+          const sexo =
+            sexoRaw === "M" ? "Masculino" : sexoRaw === "F" ? "Femenino" : "No especificado";
+
+          // Datos finales
+          const finalData: any = {
+            id: docId, // Corregido: 'id' es un string
+            nombre: nombreLimpio,
+            fechaAtencion: parseDate(mappedRow.fechaAtencion),
+            sexo,
+            edadAnos: parseNumber(mappedRow.edadAnos),
+            diagnostico1: mappedRow.diagnostico1 ? String(mappedRow.diagnostico1) : undefined,
+            diagnostico2: mappedRow.diagnostico2 ? String(mappedRow.diagnostico2) : undefined,
+            diagnostico3: mappedRow.diagnostico3 ? String(mappedRow.diagnostico3) : undefined,
+            pesoKg: parseNumber(mappedRow.pesoKg),
+            tallaCm: parseNumber(mappedRow.tallaCm),
+            imc: parseNumber(mappedRow.imc),
+            presionSistolica: parseNumber(mappedRow.presionSistolica),
+            presionDiastolica: parseNumber(mappedRow.presionDiastolica),
+            colesterolTotal: parseNumber(mappedRow.colesterolTotal),
+            colesterolHDL: parseNumber(mappedRow.colesterolHDL),
+            colesterolLDL: parseNumber(mappedRow.colesterolLDL),
+            trigliceridos: parseNumber(mappedRow.trigliceridos),
+            glicemia: parseNumber(mappedRow.glicemia),
+            riesgoCardiovascular: riesgo,
+            tabaquismo: parseBoolean(mappedRow.tabaquismo),
+            hipertension: parseBoolean(mappedRow.hipertension),
+            diabetes: parseBoolean(mappedRow.diabetes),
+            sedentarismo: parseBoolean(mappedRow.sedentarismo),
+            obesidad: parseBoolean(mappedRow.obesidad),
+            dislipidemia: parseBoolean(mappedRow.dislipidemia),
+            avatarId: `patient-${(Math.abs(hashCode(docId)) % 6) + 1}`,
+          };
+
+          // eliminar undefined
+          Object.keys(finalData).forEach((k) => finalData[k] === undefined && delete finalData[k]);
+
+          // Validación
+          const result = patientSchema.safeParse(finalData);
+          if (!result.success) {
+            errorCount++;
+            if (shownErrors < 30) {
+              const errorMsg = result.error.issues
+                .map((iss) => `${iss.path.join(".") || "campo"}: ${iss.message}`)
+                .join(" | ");
+              addLog(`Fila ${rowIndex} (ID: ${docId}): ${errorMsg}`, "error");
+              shownErrors++;
             }
-        } else {
-            addLog("Lote vacío (sin filas válidas).", "info");
+            continue;
+          }
+
+          const docRef = doc(patientsCollection, docId); // DocId string, OK
+          batch.set(docRef, result.data, { merge: true });
+          opsInBatch++;
+        } catch (err: any) {
+          errorCount++;
+          if (shownErrors < 30) {
+            addLog(`Excepción fila ${rowIndex}: ${err?.message ?? String(err)}`, "error");
+            shownErrors++;
+          }
         }
+      }
+
+      // Commit
+      if (opsInBatch > 0) {
+        try {
+          await batch.commit();
+          successCount += opsInBatch;
+          addLog(`Lote ${currentBatchNum}/${totalBatches} guardado (${opsInBatch} registros).`, "success");
+        } catch (batchError: any) {
+          addLog(
+            `ERROR al guardar lote ${currentBatchNum}/${totalBatches}: ${batchError?.message ?? String(batchError)}`,
+            "error"
+          );
+        }
+      } else {
+        addLog(`Lote ${currentBatchNum}/${totalBatches} sin registros válidos para guardar.`, "warning");
+      }
+
+      const done = Math.min(100, Math.round(((i + chunk.length) / cleanData.length) * 100));
+      setProgress(done);
     }
 
     setProgress(100);
-    const finalMsg = `FIN. Exitosos: ${successCount}. Fallidos/Omitidos: ${errorCount}`;
-    addLog(finalMsg, successCount > 0 ? "success" : "error");
-    
+
+    const finalMsg = `Proceso finalizado. Subidos: ${successCount}. Errores/Omitidos: ${errorCount}.`;
+    addLog(finalMsg, errorCount > 0 ? "warning" : "success");
+
     if (successCount > 0) {
-        toast({ title: "Carga Finalizada", description: finalMsg });
-        refetchPatients();
+      toast({ title: "Carga Completa", description: finalMsg });
+      refetchPatients();
+    } else {
+      toast({ variant: "destructive", title: "Fallo", description: "No se cargaron pacientes." });
     }
-    
+
     setIsProcessing(false);
   };
 
   const handleProcessFile = () => {
     if (!file) return;
+
     setIsProcessing(true);
+    setProgress(0);
     setLogs([]);
     addLog("Leyendo archivo...", "info");
-    
+
     const reader = new FileReader();
-    
+
     reader.onload = (e) => {
-        try {
-            const data = new Uint8Array(e.target?.result as ArrayBuffer);
-            const workbook = XLSX.read(data, { type: "array" });
-            const sheet = workbook.Sheets[workbook.SheetNames[0]];
-            const jsonData = XLSX.utils.sheet_to_json(sheet);
-            addLog(`Lectura completa. ${jsonData.length} filas brutas.`, "info");
-            processAndUpload(jsonData);
-        } catch (error: any) {
-            addLog(`Error crítico leyendo Excel: ${error.message}`, "error");
-            setIsProcessing(false);
-        }
+      try {
+        const data = new Uint8Array(e.target?.result as ArrayBuffer);
+        const workbook = XLSX.read(data, { type: "array" });
+        const sheet = workbook.Sheets[workbook.SheetNames[0]];
+
+        // robusto
+        const jsonData = XLSX.utils.sheet_to_json(sheet, { defval: "", raw: true }) as any[];
+
+        addLog(`Archivo leído. ${jsonData.length} filas detectadas.`, "info");
+        processAndUpload(jsonData);
+      } catch (error: any) {
+        addLog(`Error al parsear Excel: ${error?.message ?? String(error)}`, "error");
+        setIsProcessing(false);
+      }
     };
-    
+
+    reader.onerror = () => {
+      addLog("Error de lectura de archivo (I/O).", "error");
+      setIsProcessing(false);
+    };
+
     reader.readAsArrayBuffer(file);
   };
 
@@ -314,74 +380,80 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     <Dialog open={isOpen} onOpenChange={(open) => !isProcessing && onOpenChange(open)}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Importador de Pacientes</DialogTitle>
-          <DialogDescription>
-            Carga de datos por lotes pequeños para asegurar estabilidad.
-          </DialogDescription>
+          <DialogTitle>Importar Pacientes</DialogTitle>
+          <DialogDescription>Sube el archivo Excel. Revisa el log inferior para ver el estado del proceso.</DialogDescription>
         </DialogHeader>
 
         <div className="py-4 space-y-4">
-            {!file ? (
-                 <label className="flex flex-col items-center justify-center w-full h-24 border-2 border-dashed rounded-lg cursor-pointer hover:bg-slate-50 border-slate-300 transition-colors">
-                    <div className="flex flex-col items-center justify-center">
-                        <Upload className="w-8 h-8 text-slate-400 mb-2" />
-                        <p className="text-sm text-slate-500 font-medium text-center px-4">
-                            Seleccionar Excel
-                        </p>
-                    </div>
-                    <Input type="file" className="hidden" onChange={handleFileChange} accept=".xlsx, .xls" />
-                </label>
-            ) : (
-                <div className="flex items-center justify-between border p-3 rounded-md bg-slate-50">
-                    <div className="flex items-center gap-3">
-                        <FileIcon className="h-5 w-5 text-blue-600" />
-                        <span className="text-sm font-medium truncate max-w-[200px]">{file.name}</span>
-                    </div>
-                    {!isProcessing && (
-                        <Button variant="ghost" size="sm" onClick={() => setFile(null)} className="h-8 text-red-500 hover:text-red-700">
-                            Cambiar
-                        </Button>
-                    )}
-                </div>
-            )}
-
-            {isProcessing && (
-                <div className="space-y-1">
-                    <div className="flex justify-between text-xs text-slate-500">
-                        <span>Progreso</span>
-                        <span>{progress}%</span>
-                    </div>
-                    <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
-                        <div 
-                            className="h-full bg-blue-600 transition-all duration-300"
-                            style={{ width: `${progress}%` }}
-                        />
-                    </div>
-                </div>
-            )}
-
-            <div className="border rounded-md bg-slate-950 text-slate-50 p-3 h-64 font-mono text-xs flex flex-col shadow-inner">
-                <div className="flex items-center gap-2 border-b border-slate-800 pb-2 mb-2">
-                    <Terminal className="h-3 w-3 text-slate-400" />
-                    <span className="text-slate-400 font-bold">Consola de Estado</span>
-                </div>
-                <div className="flex-1 overflow-y-auto space-y-1 pr-2">
-                    {logs.map((log) => (
-                        <div key={log.id} className="flex gap-2">
-                            <span className="text-slate-500 shrink-0">[{log.timestamp}]</span>
-                            <span className={
-                                log.type === 'error' ? 'text-red-400' :
-                                log.type === 'success' ? 'text-green-400' :
-                                log.type === 'warning' ? 'text-yellow-400' :
-                                'text-blue-300'
-                            }>
-                                {log.message}
-                            </span>
-                        </div>
-                    ))}
-                    <div ref={logsEndRef} />
-                </div>
+          {!file ? (
+            <label className="flex flex-col items-center justify-center w-full h-24 border-2 border-dashed rounded-lg cursor-pointer hover:bg-slate-50 border-slate-300 transition-colors">
+              <div className="flex flex-col items-center justify-center">
+                <Upload className="w-8 h-8 text-slate-400 mb-2" />
+                <p className="text-sm text-slate-500 font-medium text-center px-4">
+                  Click para seleccionar Excel
+                </p>
+              </div>
+              <Input type="file" className="hidden" onChange={handleFileChange} accept=".xlsx, .xls" />
+            </label>
+          ) : (
+            <div className="flex items-center justify-between border p-3 rounded-md bg-slate-50">
+              <div className="flex items-center gap-3">
+                <FileIcon className="h-5 w-5 text-blue-600" />
+                <span className="text-sm font-medium truncate max-w-[240px]">{file.name}</span>
+              </div>
+              {!isProcessing && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setFile(null)}
+                  className="h-8 text-red-500 hover:text-red-700"
+                >
+                  Cambiar
+                </Button>
+              )}
             </div>
+          )}
+
+          {isProcessing && (
+            <div className="space-y-1">
+              <div className="flex justify-between text-xs text-slate-500">
+                <span>Progreso global</span>
+                <span>{progress}%</span>
+              </div>
+              <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                <div className="h-full bg-blue-600 transition-all duration-300" style={{ width: `${progress}%` }} />
+              </div>
+            </div>
+          )}
+
+          <div className="border rounded-md bg-slate-950 text-slate-50 p-3 h-64 font-mono text-xs flex flex-col shadow-inner">
+            <div className="flex items-center gap-2 border-b border-slate-800 pb-2 mb-2">
+              <Terminal className="h-3 w-3 text-slate-400" />
+              <span className="text-slate-400 font-bold">Log de Operaciones</span>
+            </div>
+            <div className="flex-1 overflow-y-auto space-y-1 pr-2">
+              {logs.length === 0 && <span className="text-slate-600 italic">Esperando archivo...</span>}
+              {logs.map((log) => (
+                <div key={log.id} className="flex gap-2">
+                  <span className="text-slate-500 shrink-0">[{log.timestamp}]</span>
+                  <span
+                    className={
+                      log.type === "error"
+                        ? "text-red-400"
+                        : log.type === "success"
+                        ? "text-green-400"
+                        : log.type === "warning"
+                        ? "text-yellow-400"
+                        : "text-blue-300"
+                    }
+                  >
+                    {log.message}
+                  </span>
+                </div>
+              ))}
+              <div ref={logsEndRef} />
+            </div>
+          </div>
         </div>
 
         <DialogFooter>
@@ -390,7 +462,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
           </Button>
           <Button onClick={handleProcessFile} disabled={!file || isProcessing}>
             {isProcessing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}
-            {isProcessing ? "Procesando..." : "Iniciar Carga"}
+            {isProcessing ? "Procesando..." : "Comenzar Carga"}
           </Button>
         </DialogFooter>
       </DialogContent>
