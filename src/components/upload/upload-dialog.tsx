@@ -63,8 +63,141 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     }
   };
 
-  const handleProcessFile = async () => {
-    if (!file || !firestore) {
+  const processAndUpload = async (jsonData: any[]) => {
+    if (!firestore) return;
+
+    const patientsCollection = collection(firestore, "patients");
+    const batches: any[] = [];
+    let batch = writeBatch(firestore);
+    let batchCount = 0;
+    let processedCount = 0;
+
+    jsonData.forEach((row, index) => {
+        const patientIdentifier = String(row['Paciente'] || '').trim();
+          
+        if (!patientIdentifier) {
+          console.warn(`Fila ${index + 2} omitida: La columna 'Paciente' está vacía.`);
+          return;
+        }
+
+        const idMatch = patientIdentifier.match(/^(\d+)/);
+        const docId = idMatch ? idMatch[1] : null;
+
+        if (!docId) {
+           console.warn(`Fila ${index + 2} omitida: No se pudo extraer el ID numérico de '${patientIdentifier}'.`);
+           return;
+        }
+        
+        const mappedRow: { [key: string]: any } = {
+          id: docId,
+          avatarId: `patient-${(index % 6) + 1}`
+        };
+        
+        for (const excelHeader in columnMapping) {
+          if (Object.prototype.hasOwnProperty.call(row, excelHeader)) {
+            const schemaKey = columnMapping[excelHeader];
+            const value = row[excelHeader];
+             if (value !== undefined && value !== null && value !== '') {
+                 mappedRow[schemaKey] = value;
+            }
+          }
+        }
+
+        const getBoolean = (value: any) => {
+          if (typeof value === 'string') {
+            const lowerCaseValue = value.toLowerCase().trim();
+            if (lowerCaseValue === 'si' || lowerCaseValue === '1' || lowerCaseValue === 'true') {
+              return true;
+            }
+            if (lowerCaseValue === 'no' || lowerCaseValue === '0' || lowerCaseValue === 'false') {
+              return false;
+            }
+          }
+          if (typeof value === 'number') {
+            return value === 1;
+          }
+          return value === true;
+        };
+        
+        const getNumber = (value: any) => {
+          if (value === null || value === undefined || String(value).trim() === '') return undefined;
+          const num = Number(String(value).replace(',', '.'));
+          return isNaN(num) ? undefined : num;
+        }
+
+        const dataToUpload: { [key: string]: any } = {
+          id: docId,
+          nombre: mappedRow.nombre || patientIdentifier,
+          fechaAtencion: mappedRow.fechaAtencion instanceof Date ? mappedRow.fechaAtencion.toISOString().split('T')[0] : String(mappedRow.fechaAtencion || ''),
+          sexo: mappedRow.sexo === 'M' ? 'Masculino' : (mappedRow.sexo === 'F' ? 'Femenino' : 'No especificado'),
+          edadAnos: getNumber(mappedRow.edadAnos),
+          diagnostico1: mappedRow.diagnostico1 ? String(mappedRow.diagnostico1) : undefined,
+          diagnostico2: mappedRow.diagnostico2 ? String(mappedRow.diagnostico2) : undefined,
+          diagnostico3: mappedRow.diagnostico3 ? String(mappedRow.diagnostico3) : undefined,
+          pesoKg: getNumber(mappedRow.pesoKg),
+          tallaCm: getNumber(mappedRow.tallaCm),
+          imc: getNumber(mappedRow.imc),
+          presionSistolica: getNumber(mappedRow.presionSistolica),
+          presionDiastolica: getNumber(mappedRow.presionDiastolica),
+          colesterolTotal: getNumber(mappedRow.colesterolTotal),
+          colesterolHDL: getNumber(mappedRow.colesterolHDL),
+          colesterolLDL: getNumber(mappedRow.colesterolLDL),
+          trigliceridos: getNumber(mappedRow.trigliceridos),
+          glicemia: getNumber(mappedRow.glicemia),
+          riesgoCardiovascular: ['Bajo', 'Medio', 'Alto'].includes(mappedRow.riesgoCardiovascular) ? mappedRow.riesgoCardiovascular : 'Bajo',
+          tabaquismo: getBoolean(mappedRow.tabaquismo),
+          hipertension: getBoolean(mappedRow.hipertension),
+          diabetes: getBoolean(mappedRow.diabetes),
+          avatarId: mappedRow.avatarId,
+        };
+        
+        // Remove undefined fields before validation and upload
+        Object.keys(dataToUpload).forEach(key => {
+          if (dataToUpload[key] === undefined) {
+            delete dataToUpload[key];
+          }
+        });
+
+
+        const parseResult = patientSchema.safeParse(dataToUpload);
+
+        if (!parseResult.success) {
+          console.warn(`Fila ${index + 2} (${docId}) omitida por error de validación:`, parseResult.error.flatten());
+          return;
+        }
+        
+        const docRef = doc(patientsCollection, docId);
+        batch.set(docRef, parseResult.data, { merge: true }); 
+        processedCount++;
+        batchCount++;
+
+        if (batchCount === 500) {
+          batches.push(batch);
+          batch = writeBatch(firestore);
+          batchCount = 0;
+        }
+      });
+      
+    if (batchCount > 0) {
+        batches.push(batch);
+    }
+
+    for (const b of batches) {
+        await b.commit();
+    }
+
+    toast({
+      title: "Carga Exitosa",
+      description: `${processedCount} de ${jsonData.length} registros de pacientes han sido procesados y guardados.`,
+    });
+    
+    refetchPatients();
+    onOpenChange(false);
+    setFile(null);
+  }
+
+  const handleProcessFile = () => {
+    if (!file) {
       toast({
         variant: "destructive",
         title: "No se ha seleccionado ningún archivo",
@@ -77,154 +210,36 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     const reader = new FileReader();
 
     reader.onload = async (e) => {
-      try {
-        const data = new Uint8Array(e.target?.result as ArrayBuffer);
-        const workbook = XLSX.read(data, { type: "array", cellDates: true, codepage: 65001 });
-        const sheetName = workbook.SheetNames[0];
-        const worksheet = workbook.Sheets[sheetName];
-        const json: any[] = XLSX.utils.sheet_to_json(worksheet, {raw: false});
-        
-        let batch = writeBatch(firestore);
-        const patientsCollection = collection(firestore, "patients");
-        
-        let processedCount = 0;
-        let batchCount = 0;
-        const batches = [];
+        try {
+            const data = new Uint8Array(e.target?.result as ArrayBuffer);
+            const workbook = XLSX.read(data, { type: "array", cellDates: true, codepage: 65001 });
+            const sheetName = workbook.SheetNames[0];
+            const worksheet = workbook.Sheets[sheetName];
+            const jsonData: any[] = XLSX.utils.sheet_to_json(worksheet, {raw: false});
+            
+            await processAndUpload(jsonData);
 
-        json.forEach((row, index) => {
-          const patientIdentifier = String(row['Paciente'] || '').trim();
-          
-          if (!patientIdentifier) {
-            console.warn(`Fila ${index + 2} omitida: La columna 'Paciente' está vacía.`);
-            return;
-          }
-
-          const idMatch = patientIdentifier.match(/^(\d+)/);
-          const docId = idMatch ? idMatch[1] : null;
-
-          if (!docId) {
-             console.warn(`Fila ${index + 2} omitida: No se pudo extraer el ID numérico de '${patientIdentifier}'.`);
-             return;
-          }
-          
-          const mappedRow: { [key: string]: any } = {
-            id: docId,
-            avatarId: `patient-${(processedCount % 6) + 1}`
-          };
-          
-          for (const excelHeader in columnMapping) {
-            if (Object.prototype.hasOwnProperty.call(row, excelHeader)) {
-              const schemaKey = columnMapping[excelHeader];
-              const value = row[excelHeader];
-               if (value !== undefined && value !== null && value !== '') {
-                   mappedRow[schemaKey] = value;
-              }
-            }
-          }
-
-          const getBoolean = (value: any) => {
-            if (typeof value === 'string') {
-              const lowerCaseValue = value.toLowerCase().trim();
-              if (lowerCaseValue === 'si' || lowerCaseValue === '1' || lowerCaseValue === 'true') {
-                return true;
-              }
-              if (lowerCaseValue === 'no' || lowerCaseValue === '0' || lowerCaseValue === 'false') {
-                return false;
-              }
-            }
-            if (typeof value === 'number') {
-              return value === 1;
-            }
-            return value === true;
-          };
-          
-          const getNumber = (value: any) => {
-            if (value === null || value === undefined || String(value).trim() === '') return undefined;
-            const num = Number(String(value).replace(',', '.'));
-            return isNaN(num) ? undefined : num;
-          }
-
-          const dataToUpload: { [key: string]: any } = {
-            id: docId,
-            nombre: mappedRow.nombre || patientIdentifier,
-            fechaAtencion: mappedRow.fechaAtencion instanceof Date ? mappedRow.fechaAtencion.toISOString().split('T')[0] : String(mappedRow.fechaAtencion || ''),
-            sexo: mappedRow.sexo === 'M' ? 'Masculino' : (mappedRow.sexo === 'F' ? 'Femenino' : 'No especificado'),
-            edadAnos: getNumber(mappedRow.edadAnos),
-            diagnostico1: mappedRow.diagnostico1 ? String(mappedRow.diagnostico1) : undefined,
-            diagnostico2: mappedRow.diagnostico2 ? String(mappedRow.diagnostico2) : undefined,
-            diagnostico3: mappedRow.diagnostico3 ? String(mappedRow.diagnostico3) : undefined,
-            pesoKg: getNumber(mappedRow.pesoKg),
-            tallaCm: getNumber(mappedRow.tallaCm),
-            imc: getNumber(mappedRow.imc),
-            presionSistolica: getNumber(mappedRow.presionSistolica),
-            presionDiastolica: getNumber(mappedRow.presionDiastolica),
-            colesterolTotal: getNumber(mappedRow.colesterolTotal),
-            colesterolHDL: getNumber(mappedRow.colesterolHDL),
-            colesterolLDL: getNumber(mappedRow.colesterolLDL),
-            trigliceridos: getNumber(mappedRow.trigliceridos),
-            glicemia: getNumber(mappedRow.glicemia),
-            riesgoCardiovascular: ['Bajo', 'Medio', 'Alto'].includes(mappedRow.riesgoCardiovascular) ? mappedRow.riesgoCardiovascular : 'Bajo',
-            tabaquismo: getBoolean(mappedRow.tabaquismo),
-            hipertension: getBoolean(mappedRow.hipertension),
-            diabetes: getBoolean(mappedRow.diabetes),
-            avatarId: mappedRow.avatarId,
-          };
-          
-          // Remove undefined fields before validation and upload
-          Object.keys(dataToUpload).forEach(key => {
-            if (dataToUpload[key] === undefined) {
-              delete dataToUpload[key];
-            }
-          });
-
-
-          const parseResult = patientSchema.safeParse(dataToUpload);
-
-          if (!parseResult.success) {
-            console.warn(`Fila ${index + 2} (${docId}) omitida por error de validación:`, parseResult.error.flatten());
-            return;
-          }
-          
-          const docRef = doc(patientsCollection, docId);
-          batch.set(docRef, parseResult.data, { merge: true }); 
-          processedCount++;
-          batchCount++;
-
-          if (batchCount === 500) {
-            batches.push(batch);
-            batch = writeBatch(firestore);
-            batchCount = 0;
-          }
-        });
-        
-        if (batchCount > 0) {
-            batches.push(batch);
+        } catch (error) {
+            console.error("Error al procesar el archivo:", error);
+            toast({
+                variant: "destructive",
+                title: "Error al procesar el archivo",
+                description: "Hubo un problema al leer o guardar los datos. Revise la consola para más detalles.",
+            });
+        } finally {
+            setIsProcessing(false);
         }
-
-        for (const b of batches) {
-            await b.commit();
-        }
-
-        toast({
-          title: "Carga Exitosa",
-          description: `${processedCount} de ${json.length} registros de pacientes han sido procesados y guardados.`,
-        });
-        
-        refetchPatients();
-        onOpenChange(false);
-        setFile(null);
-        
-      } catch (error) {
-        console.error("Error al procesar el archivo:", error);
-        toast({
-          variant: "destructive",
-          title: "Error al procesar el archivo",
-          description: "Hubo un problema al leer o guardar los datos. Revise la consola para más detalles.",
-        });
-      } finally {
-        setIsProcessing(false);
-      }
     };
+    
+    reader.onerror = () => {
+        console.error("Error al leer el archivo.");
+        toast({
+            variant: "destructive",
+            title: "Error al leer el archivo",
+            description: "No se pudo leer el archivo seleccionado.",
+        });
+        setIsProcessing(false);
+    }
 
     reader.readAsArrayBuffer(file);
   };
@@ -233,6 +248,9 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     <Dialog open={isOpen} onOpenChange={(open) => {
         if (!isProcessing) {
             onOpenChange(open);
+            if (!open) {
+                setFile(null);
+            }
         }
     }}>
       <DialogContent>
