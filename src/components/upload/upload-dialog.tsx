@@ -19,13 +19,12 @@ import { collection, writeBatch, doc } from "firebase/firestore";
 import { patientSchema } from "@/lib/schemas";
 import { usePatientsContext } from "@/contexts/patients-context";
 
-
 type UploadDialogProps = {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
 };
 
-// Mapping from display names in Excel to schema keys
+// Mapping: Asegúrate que las claves coincidan EXACTAMENTE con los encabezados del CSV/Excel
 const columnMapping: { [key: string]: string } = {
     'F.Atención': 'fechaAtencion',
     'Paciente': 'nombre',
@@ -84,22 +83,23 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         const patientIdentifier = String(row['Paciente'] || '').trim();
           
         if (!patientIdentifier) {
-          console.warn(`Fila ${index + 2} omitida: La columna 'Paciente' está vacía.`);
           skippedCount++;
           return;
         }
 
+        // Extraer RUT/ID del inicio de la cadena (ej: "12345678 NOMBRE...")
         const idMatch = patientIdentifier.match(/^(\d+)/);
         const docId = idMatch ? idMatch[1] : null;
 
         if (!docId) {
-           console.warn(`Fila ${index + 2} omitida: No se pudo extraer el ID numérico de '${patientIdentifier}'.`);
+           console.warn(`Fila ${index + 2} omitida: No ID en '${patientIdentifier}'`);
            skippedCount++;
            return;
         }
         
         const mappedRow: { [key: string]: any } = {
           id: docId,
+          // Generar avatar aleatorio pero consistente basado en el ID
           avatarId: `patient-${(parseInt(docId, 10) % 6) + 1}`
         };
         
@@ -113,12 +113,14 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
           }
         }
 
+        // CORRECCIÓN 1: Lógica booleana mejorada para detectar texto como "Diabetes"
         const getBoolean = (value: any) => {
+          if (value === null || value === undefined || value === '') return false;
           if (typeof value === 'string') {
-            const lowerCaseValue = value.toLowerCase().trim();
-            if (lowerCaseValue === 'si' || lowerCaseValue === '1' || lowerCaseValue === 'true') {
-              return true;
-            }
+            const lower = value.toLowerCase().trim();
+            // Si dice "no" explícitamente es falso, cualquier otro texto (ej: "Diabetes", "Si") es verdadero
+            if (lower === 'no' || lower === 'false' || lower === '0') return false;
+            return true; 
           }
           if (typeof value === 'number') {
             return value === 1;
@@ -128,6 +130,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         
         const getNumber = (value: any) => {
           if (value === null || value === undefined || String(value).trim() === '') return undefined;
+          // Reemplazar comas por puntos para decimales
           const num = Number(String(value).replace(',', '.'));
           return isNaN(num) ? undefined : num;
         }
@@ -136,13 +139,11 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             if (!dateValue) return undefined;
             let date;
             if (typeof dateValue === 'number') {
-                // Excel date (serial number)
                 const excelEpoch = new Date(Date.UTC(1899, 11, 30));
                 date = new Date(excelEpoch.getTime() + dateValue * 24 * 60 * 60 * 1000);
             } else if (dateValue instanceof Date) {
                 date = dateValue;
             } else if (typeof dateValue === 'string') {
-                // Attempt to parse string dates
                 date = new Date(dateValue);
             }
             if (date && !isNaN(date.getTime())) {
@@ -153,6 +154,11 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             }
             return undefined;
         };
+
+        // CORRECCIÓN 2: Normalizar Riesgo Cardiovascular
+        let riesgoCV = mappedRow.riesgoCardiovascular;
+        if (riesgoCV === 'Moderado') riesgoCV = 'Medio'; // Mapear Moderado a Medio
+        if (!['Bajo', 'Medio', 'Alto'].includes(riesgoCV)) riesgoCV = 'Bajo'; // Default
 
         const dataToUpload: { [key: string]: any } = {
           id: docId,
@@ -173,25 +179,24 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
           colesterolLDL: getNumber(mappedRow.colesterolLDL),
           trigliceridos: getNumber(mappedRow.trigliceridos),
           glicemia: getNumber(mappedRow.glicemia),
-          riesgoCardiovascular: ['Bajo', 'Medio', 'Alto'].includes(mappedRow.riesgoCardiovascular) ? mappedRow.riesgoCardiovascular : 'Bajo',
+          riesgoCardiovascular: riesgoCV,
           tabaquismo: getBoolean(mappedRow.tabaquismo),
           hipertension: getBoolean(mappedRow.hipertension),
           diabetes: getBoolean(mappedRow.diabetes),
           avatarId: mappedRow.avatarId,
         };
         
-        // Remove undefined fields before validation and upload
+        // Limpiar undefined
         Object.keys(dataToUpload).forEach(key => {
           if (dataToUpload[key] === undefined) {
             delete dataToUpload[key];
           }
         });
 
-
         const parseResult = patientSchema.safeParse(dataToUpload);
 
         if (!parseResult.success) {
-          console.warn(`Fila ${index + 2} (${docId}) omitida por error de validación:`, parseResult.error.flatten());
+          console.warn(`Error validación ID ${docId}:`, parseResult.error.flatten());
           skippedCount++;
           return;
         }
@@ -212,21 +217,28 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         batches.push(batch);
     }
 
-    for (const b of batches) {
-        await b.commit();
-    }
-    
-    if (processedCount > 0) {
+    try {
+        await Promise.all(batches.map(b => b.commit()));
+        
+        if (processedCount > 0) {
+            toast({
+              title: "Carga Exitosa",
+              description: `${processedCount} pacientes guardados. ${skippedCount > 0 ? `${skippedCount} omitidos.` : ''}`,
+            });
+            refetchPatients();
+        } else {
+            toast({
+              variant: "destructive",
+              title: "Atención",
+              description: "No se guardaron registros. Verifica el formato del archivo.",
+            });
+        }
+    } catch (error) {
+        console.error("Error al guardar en Firebase:", error);
         toast({
-          title: "Carga Exitosa",
-          description: `${processedCount} registros de pacientes han sido guardados. ${skippedCount > 0 ? `${skippedCount} filas omitidas.` : ''}`,
-        });
-        refetchPatients();
-    } else {
-        toast({
-          variant: "destructive",
-          title: "Carga Fallida",
-          description: `No se pudo guardar ningún registro. Se omitieron ${skippedCount} de ${jsonData.length} filas. Revise la consola para más detalles.`,
+            variant: "destructive",
+            title: "Error de Guardado",
+            description: "Hubo un error al escribir en la base de datos.",
         });
     }
 
@@ -235,14 +247,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
   }
 
   const handleProcessFile = () => {
-    if (!file) {
-      toast({
-        variant: "destructive",
-        title: "No se ha seleccionado ningún archivo",
-        description: "Por favor, elija un archivo .xlsx para continuar.",
-      });
-      return;
-    }
+    if (!file) return;
 
     setIsProcessing(true);
     const reader = new FileReader();
@@ -250,63 +255,53 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     reader.onload = async (e) => {
         try {
             const data = new Uint8Array(e.target?.result as ArrayBuffer);
-            const workbook = XLSX.read(data, { type: "array", cellDates: true, codepage: 65001 });
+            const workbook = XLSX.read(data, { type: "array", cellDates: true }); // codepage no siempre es necesario en navegadores modernos
             const sheetName = workbook.SheetNames[0];
             const worksheet = workbook.Sheets[sheetName];
-            const jsonData: any[] = XLSX.utils.sheet_to_json(worksheet, {raw: false});
+            const jsonData: any[] = XLSX.utils.sheet_to_json(worksheet);
             
             await processAndUpload(jsonData);
 
         } catch (error: any) {
-            console.error("Error al procesar el archivo:", error);
+            console.error("Error procesando:", error);
             toast({
                 variant: "destructive",
-                title: "Error Crítico al Procesar",
-                description: error.message || "Hubo un problema al leer el archivo. Revise la consola para más detalles.",
+                title: "Error",
+                description: "No se pudo procesar el archivo Excel.",
             });
         } finally {
             setIsProcessing(false);
         }
     };
     
-    reader.onerror = () => {
-        console.error("Error al leer el archivo.");
-        toast({
-            variant: "destructive",
-            title: "Error al leer el archivo",
-            description: "No se pudo leer el archivo seleccionado.",
-        });
-        setIsProcessing(false);
-    }
-
     reader.readAsArrayBuffer(file);
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => {
-        if (!isProcessing) {
-            onOpenChange(open);
-            if (!open) {
-                setFile(null);
-            }
-        }
-    }}>
+    <Dialog open={isOpen} onOpenChange={(open) => !isProcessing && onOpenChange(open)}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Subir Datos de Pacientes</DialogTitle>
           <DialogDescription>
-            Seleccione un archivo .xlsx con los datos de los pacientes. Asegúrese de que las columnas coincidan con la plantilla.
+            Sube el archivo Excel (.xlsx). Asegúrate de que las columnas coincidan.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-4">
           <div className="flex items-center gap-4">
-              <label htmlFor="file-upload" className="flex-1">
-                  <Button asChild variant="outline" className="w-full justify-start text-muted-foreground cursor-pointer">
-                      <div>
-                          {file ? <File className="mr-2" /> : <Upload className="mr-2" />}
-                          {file ? file.name : "Seleccionar archivo"}
-                      </div>
-                  </Button>
+              <label htmlFor="file-upload" className="flex-1 cursor-pointer">
+                  <div className="flex items-center justify-center w-full border border-dashed rounded-md p-6 hover:bg-accent/50 transition-colors">
+                      {file ? (
+                          <div className="flex items-center text-sm">
+                              <File className="mr-2 h-4 w-4" />
+                              {file.name}
+                          </div>
+                      ) : (
+                          <div className="flex flex-col items-center text-muted-foreground">
+                              <Upload className="h-8 w-8 mb-2" />
+                              <span>Click para seleccionar archivo</span>
+                          </div>
+                      )}
+                  </div>
                   <Input 
                       id="file-upload" 
                       type="file" 
@@ -323,9 +318,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             Cancelar
           </Button>
           <Button onClick={handleProcessFile} disabled={!file || isProcessing}>
-            {isProcessing ? (
-              <Loader2 className="mr-2 animate-spin" />
-            ) : null}
+            {isProcessing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Procesar y Guardar
           </Button>
         </DialogFooter>
