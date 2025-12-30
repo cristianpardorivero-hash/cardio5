@@ -94,62 +94,53 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     }
   };
 
-  // Función Helper para timeout en promesas (Evita que se quede pegado infinito)
+  // Helper de Timeout
   const timeoutPromise = (ms: number, promise: Promise<any>) => {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
-        reject(new Error("Tiempo de espera agotado (posible conexión lenta)"));
+        reject(new Error("Timeout: Firebase tardó demasiado."));
       }, ms);
       promise
-        .then((value) => {
-          clearTimeout(timer);
-          resolve(value);
-        })
-        .catch((reason) => {
-          clearTimeout(timer);
-          reject(reason);
-        });
+        .then((value) => { clearTimeout(timer); resolve(value); })
+        .catch((reason) => { clearTimeout(timer); reject(reason); });
     });
   };
 
+  // --- LÓGICA PRINCIPAL DE PROCESAMIENTO ---
   const processAndUpload = async (jsonData: any[]) => {
     if (!firestore) {
       addLog("No hay conexión con Firebase.", "error");
+      setIsProcessing(false);
       return;
     }
 
     setIsProcessing(true);
-    addLog("Filtrando filas vacías...", "info");
+    addLog("Iniciando validación...", "info");
 
-    // 1. Limpieza (Esto ya vimos que funciona bien)
     const cleanData = jsonData.filter((row) => {
         const rawName = row['Paciente'];
         return rawName && String(rawName).trim().length > 0;
     });
 
     if (cleanData.length === 0) {
-        addLog("Error: No se encontraron pacientes válidos.", "error");
+        addLog("Error: No se encontraron datos válidos. Revisa los encabezados.", "error");
         setIsProcessing(false);
         return;
     }
 
-    addLog(`Datos limpios: ${cleanData.length} pacientes listos.`, "success");
+    addLog(`Datos válidos: ${cleanData.length} filas listas.`, "success");
 
     const patientsCollection = collection(firestore, "basedatos");
-    
-    // CAMBIO CLAVE: Lote pequeño de 50 para evitar bloqueos
-    const BATCH_SIZE = 50; 
+    const BATCH_SIZE = 20; 
     let successCount = 0;
     let errorCount = 0;
 
     for (let i = 0; i < cleanData.length; i += BATCH_SIZE) {
-        // Pausa para que el navegador respire
-        await new Promise(resolve => setTimeout(resolve, 50));
+        await new Promise(resolve => setTimeout(resolve, 50)); // Pausa UI
 
         const currentBatchNum = Math.floor(i / BATCH_SIZE) + 1;
         const totalBatches = Math.ceil(cleanData.length / BATCH_SIZE);
         
-        // Actualizamos UI antes de procesar
         setProgress(Math.round((i / cleanData.length) * 100));
         addLog(`--- Lote ${currentBatchNum}/${totalBatches} ---`, "info");
 
@@ -157,19 +148,13 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         const chunk = cleanData.slice(i, i + BATCH_SIZE);
         let opsInBatch = 0;
 
-        addLog(`Preparando datos (${chunk.length} filas)...`, "info");
-
-        // Procesamiento de datos (síncrono)
-        chunk.forEach((row, idx) => {
+        chunk.forEach((row) => {
             try {
                 const patientStr = String(row['Paciente'] || '').trim();
                 const idMatch = patientStr.match(/^(\d+)/); 
                 const docId = idMatch ? idMatch[1] : null;
 
-                if (!docId) {
-                    errorCount++;
-                    return;
-                }
+                if (!docId) { errorCount++; return; }
 
                 const mappedRow: any = {
                     id: docId,
@@ -182,7 +167,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                     }
                 }
 
-                // Parsers (Lógica de transformación)
+                // Parsers
                 const parseDate = (val: any) => {
                     if (!val) return undefined;
                     let date;
@@ -245,68 +230,64 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                     batch.set(docRef, result.data, { merge: true });
                     opsInBatch++;
                 } else {
-                    addLog(`Error validación ID ${docId}`, "warning");
                     errorCount++;
                 }
-            } catch (err: any) {
-                errorCount++;
-            }
+            } catch (err) { errorCount++; }
         });
 
-        // SUBIDA A FIREBASE
+        // Subida con Reintentos
         if (opsInBatch > 0) {
-            try {
-                addLog(`Enviando ${opsInBatch} registros a la nube...`, "warning"); // Amarillo = en proceso
-                
-                // Usamos el timeout Wrapper. Si tarda más de 45s, lanza error.
-                await timeoutPromise(45000, batch.commit());
-                
-                successCount += opsInBatch;
-                addLog(`✓ Lote ${currentBatchNum} guardado OK.`, "success");
-            } catch (batchError: any) {
-                console.error(batchError);
-                addLog(`ERROR AL SUBIR LOTE: ${batchError.message}`, "error");
-                // No detenemos todo el proceso, intentamos el siguiente lote
+            let attempts = 0;
+            const maxAttempts = 3;
+            let saved = false;
+
+            while (attempts < maxAttempts && !saved) {
+                try {
+                    addLog(attempts === 0 ? `Subiendo...` : `Reintento ${attempts + 1}...`, "warning");
+                    await timeoutPromise(60000, batch.commit()); // Timeout de 60 segundos
+                    successCount += opsInBatch;
+                    addLog(`✓ Guardado.`, "success");
+                    saved = true;
+                } catch (e: any) {
+                    attempts++;
+                    if (attempts >= maxAttempts) addLog(`Fallo Lote: ${e.message}`, "error");
+                    else await new Promise(r => setTimeout(r, 3000));
+                }
             }
-        } else {
-            addLog("Lote vacío (sin filas válidas).", "info");
         }
     }
 
     setProgress(100);
-    const finalMsg = `FIN. Exitosos: ${successCount}. Fallidos/Omitidos: ${errorCount}`;
+    const finalMsg = `FIN. Subidos: ${successCount}. Omitidos/Errores: ${errorCount}`;
     addLog(finalMsg, successCount > 0 ? "success" : "error");
     
     if (successCount > 0) {
         toast({ title: "Carga Finalizada", description: finalMsg });
         refetchPatients();
     }
-    
     setIsProcessing(false);
   };
 
+  // --- HANDLER PARA ARCHIVO ---
   const handleProcessFile = () => {
     if (!file) return;
     setIsProcessing(true);
     setLogs([]);
-    addLog("Leyendo archivo...", "info");
+    addLog("Leyendo Excel...", "info");
     
     const reader = new FileReader();
-    
     reader.onload = (e) => {
         try {
             const data = new Uint8Array(e.target?.result as ArrayBuffer);
             const workbook = XLSX.read(data, { type: "array" });
             const sheet = workbook.Sheets[workbook.SheetNames[0]];
             const jsonData = XLSX.utils.sheet_to_json(sheet);
-            addLog(`Lectura completa. ${jsonData.length} filas brutas.`, "info");
             processAndUpload(jsonData);
         } catch (error: any) {
-            addLog(`Error crítico leyendo Excel: ${error.message}`, "error");
+            addLog(`Error lectura: ${error.message}`, "error");
             setIsProcessing(false);
         }
     };
-    
     reader.readAsArrayBuffer(file);
   };
 
@@ -374,7 +355,9 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                                 log.type === 'success' ? 'text-green-400' :
                                 log.type === 'warning' ? 'text-yellow-400' :
                                 'text-blue-300'
-                            }>{log.message}</span>
+                            }>
+                                {log.message}
+                            </span>
                         </div>
                     ))}
                     <div ref={logsEndRef} />
