@@ -89,13 +89,14 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         
         let processedCount = 0;
         let batchCount = 0;
+        const batches = [];
 
-        for (const [index, row] of json.entries()) {
+        json.forEach((row, index) => {
           const patientIdentifier = String(row['Paciente'] || '').trim();
           
           if (!patientIdentifier) {
             console.warn(`Fila ${index + 2} omitida: La columna 'Paciente' está vacía.`);
-            continue;
+            return;
           }
 
           const idMatch = patientIdentifier.match(/^(\d+)/);
@@ -103,7 +104,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
 
           if (!docId) {
              console.warn(`Fila ${index + 2} omitida: No se pudo extraer el ID numérico de '${patientIdentifier}'.`);
-             continue;
+             return;
           }
           
           const mappedRow: { [key: string]: any } = {
@@ -122,15 +123,23 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
           }
 
           const getBoolean = (value: any) => {
-              if (typeof value === 'string') {
-                  const lowerCaseValue = value.toLowerCase().trim();
-                  return lowerCaseValue === 'si' || lowerCaseValue === '1' || lowerCaseValue === 'true';
+            if (typeof value === 'string') {
+              const lowerCaseValue = value.toLowerCase().trim();
+              if (lowerCaseValue === 'si' || lowerCaseValue === '1' || lowerCaseValue === 'true') {
+                return true;
               }
-              return value === 1 || value === true;
+              if (lowerCaseValue === 'no' || lowerCaseValue === '0' || lowerCaseValue === 'false') {
+                return false;
+              }
+            }
+            if (typeof value === 'number') {
+              return value === 1;
+            }
+            return value === true;
           };
           
           const getNumber = (value: any) => {
-            if (value === null || value === undefined || value === '') return undefined;
+            if (value === null || value === undefined || String(value).trim() === '') return undefined;
             const num = Number(String(value).replace(',', '.'));
             return isNaN(num) ? undefined : num;
           }
@@ -161,6 +170,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             avatarId: mappedRow.avatarId,
           };
           
+          // Remove undefined fields before validation and upload
           Object.keys(dataToUpload).forEach(key => {
             if (dataToUpload[key] === undefined) {
               delete dataToUpload[key];
@@ -172,7 +182,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
 
           if (!parseResult.success) {
             console.warn(`Fila ${index + 2} (${docId}) omitida por error de validación:`, parseResult.error.flatten());
-            continue;
+            return;
           }
           
           const docRef = doc(patientsCollection, docId);
@@ -181,14 +191,18 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
           batchCount++;
 
           if (batchCount === 500) {
-            await batch.commit();
+            batches.push(batch);
             batch = writeBatch(firestore);
             batchCount = 0;
           }
-        }
+        });
         
         if (batchCount > 0) {
-            await batch.commit();
+            batches.push(batch);
+        }
+
+        for (const b of batches) {
+            await b.commit();
         }
 
         toast({
@@ -216,7 +230,11 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={onOpenChange}>
+    <Dialog open={isOpen} onOpenChange={(open) => {
+        if (!isProcessing) {
+            onOpenChange(open);
+        }
+    }}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Subir Datos de Pacientes</DialogTitle>
@@ -227,7 +245,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         <div className="space-y-4 py-4">
           <div className="flex items-center gap-4">
               <label htmlFor="file-upload" className="flex-1">
-                  <Button asChild variant="outline" className="w-full justify-start text-muted-foreground">
+                  <Button asChild variant="outline" className="w-full justify-start text-muted-foreground cursor-pointer">
                       <div>
                           {file ? <File className="mr-2" /> : <Upload className="mr-2" />}
                           {file ? file.name : "Seleccionar archivo"}
@@ -239,6 +257,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                       className="hidden" 
                       onChange={handleFileChange}
                       accept=".xlsx, .xls"
+                      disabled={isProcessing}
                   />
               </label>
           </div>
