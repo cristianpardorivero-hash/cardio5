@@ -1,11 +1,11 @@
 "use client";
 
-import { usePatients } from "@/hooks/use-patients";
 import { DashboardClient } from "@/components/dashboard/dashboard-client";
 import { Skeleton } from "@/components/ui/skeleton";
+import { usePatientsContext } from "@/contexts/patients-context";
 
 export default function DashboardPage() {
-  const { patients, loading } = usePatients();
+  const { patients, loading } = usePatientsContext();
 
   if (loading) {
     return (

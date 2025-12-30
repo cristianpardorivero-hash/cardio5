@@ -17,6 +17,8 @@ import { Loader2, Upload, File } from "lucide-react";
 import { useFirestore } from "@/firebase";
 import { collection, writeBatch, doc } from "firebase/firestore";
 import { patientSchema } from "@/lib/schemas";
+import { usePatientsContext } from "@/contexts/patients-context";
+
 
 type UploadDialogProps = {
   isOpen: boolean;
@@ -53,6 +55,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
   const [isProcessing, setIsProcessing] = React.useState(false);
   const { toast } = useToast();
   const firestore = useFirestore();
+  const { refetchPatients } = usePatientsContext();
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     if (event.target.files) {
@@ -128,7 +131,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
           
           const getNumber = (value: any) => {
             if (value === null || value === undefined || value === '') return undefined;
-            const num = Number(value);
+            const num = Number(String(value).replace(',', '.'));
             return isNaN(num) ? undefined : num;
           }
 
@@ -158,7 +161,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             avatarId: mappedRow.avatarId,
           };
           
-          // CRITICAL FIX: Remove undefined values before sending to Firestore
           Object.keys(dataToUpload).forEach(key => {
             if (dataToUpload[key] === undefined) {
               delete dataToUpload[key];
@@ -193,10 +195,11 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
           title: "Carga Exitosa",
           description: `${processedCount} de ${json.length} registros de pacientes han sido procesados y guardados.`,
         });
+        
+        refetchPatients();
         onOpenChange(false);
         setFile(null);
-        // This event tells the usePatients hook to refetch data
-        window.dispatchEvent(new Event('storage'));
+        
       } catch (error) {
         console.error("Error al procesar el archivo:", error);
         toast({

@@ -1,61 +1,46 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { collection, onSnapshot, doc } from 'firebase/firestore';
+import { collection, onSnapshot, doc, getDocs, query, orderBy } from 'firebase/firestore';
 import { useFirestore } from '@/firebase';
 import type { Patient } from '@/lib/types';
 import { patientSchema } from '@/lib/schemas';
 
-export function usePatients() {
+export function useFetchPatients() {
   const firestore = useFirestore();
   const [patients, setPatients] = useState<Patient[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const fetchPatients = useCallback(() => {
+  const fetchPatients = useCallback(async () => {
+    if (!firestore) return;
     setLoading(true);
-    const unsubscribe = onSnapshot(collection(firestore, 'patients'), 
-      (querySnapshot) => {
-        const patientsData = querySnapshot.docs.map(doc => {
-          const data = doc.data();
-          // The document ID from firestore is the source of truth
-          const parseResult = patientSchema.safeParse({ ...data, id: doc.id });
-          if (parseResult.success) {
-            return parseResult.data;
-          }
-          console.warn('Invalid patient data from Firestore:', parseResult.error.flatten());
-          return null;
-        });
-        setPatients(patientsData.filter((p): p is Patient => p !== null));
-        setLoading(false);
-      },
-      (error) => {
-        console.error("Error fetching patients:", error);
-        setLoading(false);
-      }
-    );
-     return unsubscribe;
+    try {
+      const q = query(collection(firestore, 'patients'), orderBy('nombre'));
+      const querySnapshot = await getDocs(q);
+      const patientsData = querySnapshot.docs.map(doc => {
+        const data = doc.data();
+        const parseResult = patientSchema.safeParse({ ...data, id: doc.id });
+        if (parseResult.success) {
+          return parseResult.data;
+        }
+        console.warn(`Invalid patient data from Firestore (ID: ${doc.id}):`, parseResult.error.flatten());
+        return null;
+      });
+      setPatients(patientsData.filter((p): p is Patient => p !== null));
+    } catch (error) {
+      console.error("Error fetching patients:", error);
+    } finally {
+      setLoading(false);
+    }
   }, [firestore]);
 
-
   useEffect(() => {
-    const unsubscribe = fetchPatients();
-    
-    const handleStorageChange = () => {
-      fetchPatients();
-    };
-
-    window.addEventListener('storage', handleStorageChange);
-
-    return () => {
-      if (unsubscribe) {
-        unsubscribe();
-      }
-      window.removeEventListener('storage', handleStorageChange);
-    };
+    fetchPatients();
   }, [fetchPatients]);
 
-  return { patients, loading };
+  return { patients, loading, refetch: fetchPatients };
 }
+
 
 export function usePatient(id: string) {
   const firestore = useFirestore();
@@ -63,7 +48,7 @@ export function usePatient(id: string) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!id) {
+    if (!id || !firestore) {
         setLoading(false);
         return;
     };

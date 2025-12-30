@@ -1,11 +1,11 @@
 "use client";
 
-import { usePatients } from "@/hooks/use-patients";
 import { PatientsListClient } from "@/components/patients/patients-list-client";
 import { Skeleton } from "@/components/ui/skeleton";
+import { usePatientsContext } from "@/contexts/patients-context";
 
 export default function PatientsPage() {
-  const { patients, loading } = usePatients();
+  const { patients, loading } = usePatientsContext();
 
   if (loading) {
     return (

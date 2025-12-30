@@ -5,6 +5,7 @@ import { AppShell } from "@/components/layout/app-shell";
 import { Toaster } from "@/components/ui/toaster";
 import { cn } from "@/lib/utils";
 import { FirebaseClientProvider } from "@/firebase/client-provider";
+import { PatientsProvider } from "@/contexts/patients-context";
 
 const fontInter = Inter({
   subsets: ["latin"],
@@ -25,7 +26,9 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <body className={cn("font-body antialiased", fontInter.variable)}>
         <FirebaseClientProvider>
-          <AppShell>{children}</AppShell>
+          <PatientsProvider>
+            <AppShell>{children}</AppShell>
+          </PatientsProvider>
         </FirebaseClientProvider>
         <Toaster />
       </body>
