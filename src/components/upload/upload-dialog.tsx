@@ -64,19 +64,28 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
   };
 
   const processAndUpload = async (jsonData: any[]) => {
-    if (!firestore) return;
+    if (!firestore) {
+      toast({
+        variant: "destructive",
+        title: "Error de Conexión",
+        description: "No se pudo conectar a la base de datos.",
+      });
+      return;
+    }
 
     const patientsCollection = collection(firestore, "patients");
     const batches: any[] = [];
     let batch = writeBatch(firestore);
     let batchCount = 0;
     let processedCount = 0;
+    let skippedCount = 0;
 
     jsonData.forEach((row, index) => {
         const patientIdentifier = String(row['Paciente'] || '').trim();
           
         if (!patientIdentifier) {
           console.warn(`Fila ${index + 2} omitida: La columna 'Paciente' está vacía.`);
+          skippedCount++;
           return;
         }
 
@@ -85,12 +94,13 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
 
         if (!docId) {
            console.warn(`Fila ${index + 2} omitida: No se pudo extraer el ID numérico de '${patientIdentifier}'.`);
+           skippedCount++;
            return;
         }
         
         const mappedRow: { [key: string]: any } = {
           id: docId,
-          avatarId: `patient-${(index % 6) + 1}`
+          avatarId: `patient-${(parseInt(docId, 10) % 6) + 1}`
         };
         
         for (const excelHeader in columnMapping) {
@@ -109,9 +119,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             if (lowerCaseValue === 'si' || lowerCaseValue === '1' || lowerCaseValue === 'true') {
               return true;
             }
-            if (lowerCaseValue === 'no' || lowerCaseValue === '0' || lowerCaseValue === 'false') {
-              return false;
-            }
           }
           if (typeof value === 'number') {
             return value === 1;
@@ -125,10 +132,32 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
           return isNaN(num) ? undefined : num;
         }
 
+        const formatDate = (dateValue: any) => {
+            if (!dateValue) return undefined;
+            let date;
+            if (typeof dateValue === 'number') {
+                // Excel date (serial number)
+                const excelEpoch = new Date(Date.UTC(1899, 11, 30));
+                date = new Date(excelEpoch.getTime() + dateValue * 24 * 60 * 60 * 1000);
+            } else if (dateValue instanceof Date) {
+                date = dateValue;
+            } else if (typeof dateValue === 'string') {
+                // Attempt to parse string dates
+                date = new Date(dateValue);
+            }
+            if (date && !isNaN(date.getTime())) {
+                const year = date.getUTCFullYear();
+                const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+                const day = String(date.getUTCDate()).padStart(2, '0');
+                return `${year}-${month}-${day}`;
+            }
+            return undefined;
+        };
+
         const dataToUpload: { [key: string]: any } = {
           id: docId,
           nombre: mappedRow.nombre || patientIdentifier,
-          fechaAtencion: mappedRow.fechaAtencion instanceof Date ? mappedRow.fechaAtencion.toISOString().split('T')[0] : String(mappedRow.fechaAtencion || ''),
+          fechaAtencion: formatDate(mappedRow.fechaAtencion),
           sexo: mappedRow.sexo === 'M' ? 'Masculino' : (mappedRow.sexo === 'F' ? 'Femenino' : 'No especificado'),
           edadAnos: getNumber(mappedRow.edadAnos),
           diagnostico1: mappedRow.diagnostico1 ? String(mappedRow.diagnostico1) : undefined,
@@ -163,6 +192,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
 
         if (!parseResult.success) {
           console.warn(`Fila ${index + 2} (${docId}) omitida por error de validación:`, parseResult.error.flatten());
+          skippedCount++;
           return;
         }
         
@@ -185,13 +215,21 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     for (const b of batches) {
         await b.commit();
     }
-
-    toast({
-      title: "Carga Exitosa",
-      description: `${processedCount} de ${jsonData.length} registros de pacientes han sido procesados y guardados.`,
-    });
     
-    refetchPatients();
+    if (processedCount > 0) {
+        toast({
+          title: "Carga Exitosa",
+          description: `${processedCount} registros de pacientes han sido guardados. ${skippedCount > 0 ? `${skippedCount} filas omitidas.` : ''}`,
+        });
+        refetchPatients();
+    } else {
+        toast({
+          variant: "destructive",
+          title: "Carga Fallida",
+          description: `No se pudo guardar ningún registro. Se omitieron ${skippedCount} de ${jsonData.length} filas. Revise la consola para más detalles.`,
+        });
+    }
+
     onOpenChange(false);
     setFile(null);
   }
@@ -219,12 +257,12 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             
             await processAndUpload(jsonData);
 
-        } catch (error) {
+        } catch (error: any) {
             console.error("Error al procesar el archivo:", error);
             toast({
                 variant: "destructive",
-                title: "Error al procesar el archivo",
-                description: "Hubo un problema al leer o guardar los datos. Revise la consola para más detalles.",
+                title: "Error Crítico al Procesar",
+                description: error.message || "Hubo un problema al leer el archivo. Revise la consola para más detalles.",
             });
         } finally {
             setIsProcessing(false);
