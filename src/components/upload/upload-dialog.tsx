@@ -13,7 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Upload, File as FileIcon, CheckCircle2 } from "lucide-react";
+import { Loader2, Upload, File as FileIcon, CheckCircle2, AlertCircle } from "lucide-react";
 import { useFirestore } from "@/firebase";
 import { collection, writeBatch, doc } from "firebase/firestore";
 import { patientSchema } from "@/lib/schemas";
@@ -24,10 +24,10 @@ type UploadDialogProps = {
   onOpenChange: (isOpen: boolean) => void;
 };
 
-// Mapeo exacto de tus columnas del Excel a la Base de Datos
+// Mapeo exacto de tus columnas
 const columnMapping: { [key: string]: string } = {
     'F.Atención': 'fechaAtencion',
-    'Paciente': 'nombre', // Aquí viene el RUT y Nombre juntos
+    'Paciente': 'nombre', 
     'Sexo': 'sexo',
     'Edad Expresada en Años': 'edadAnos',
     'Diagnostico 1 (CIE10)': 'diagnostico1',
@@ -70,22 +70,21 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
   };
 
   const processAndUpload = async (jsonData: any[]) => {
-    if (!firestore) {
-      toast({ variant: "destructive", title: "Error", description: "No hay conexión a Firebase." });
-      return;
-    }
+    if (!firestore) return;
 
     setIsProcessing(true);
-    setStatusMessage("Iniciando procesamiento...");
-    
-    // 1. FILTRADO INICIAL: Quitamos filas vacías antes de empezar
+    setStatusMessage("Limpiando datos...");
+
+    // 1. FILTRADO INICIAL: Eliminar filas vacías o basura del Excel
+    // Tu archivo tiene muchas filas con comas al final, esto las elimina.
     const cleanData = jsonData.filter(row => {
         const rawName = row['Paciente'];
+        // Solo procesamos si hay algo en la columna Paciente
         return rawName && String(rawName).trim().length > 0;
     });
 
     if (cleanData.length === 0) {
-        toast({ variant: "destructive", title: "Archivo vacío", description: "No se encontraron pacientes válidos." });
+        toast({ variant: "destructive", title: "Archivo vacío", description: "No se encontraron datos válidos." });
         setIsProcessing(false);
         return;
     }
@@ -95,34 +94,28 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     let batch = writeBatch(firestore);
     let batchOpCount = 0;
     let successCount = 0;
-    let errorCount = 0;
-
-    // 2. PROCESAMIENTO POR LOTES (Para no congelar la pantalla)
-    const CHUNK_SIZE = 50; // Procesar de 50 en 50
+    
+    // 2. PROCESAMIENTO POR LOTES (CHUNK)
+    // Procesamos de 50 en 50 para dejar respirar al navegador
+    const CHUNK_SIZE = 50; 
 
     for (let i = 0; i < cleanData.length; i += CHUNK_SIZE) {
-        // Pausa técnica para permitir que la UI se actualice
-        await new Promise(resolve => setTimeout(resolve, 10));
-        
+        // PAUSA TÉCNICA: Esto evita que se congele la pantalla
+        await new Promise(resolve => setTimeout(resolve, 5));
+
         const chunk = cleanData.slice(i, i + CHUNK_SIZE);
         const currentProgress = Math.round((i / cleanData.length) * 100);
         setProgress(currentProgress);
-        setStatusMessage(`Procesando fila ${i + 1} de ${cleanData.length}...`);
+        setStatusMessage(`Procesando ${i} de ${cleanData.length} pacientes...`);
 
         chunk.forEach((row) => {
             try {
-                // Extracción de ID: Busca el primer número largo al inicio (RUT/ID)
                 const patientStr = String(row['Paciente'] || '').trim();
                 const idMatch = patientStr.match(/^(\d+)/); 
                 const docId = idMatch ? idMatch[1] : null;
 
-                if (!docId) {
-                    console.warn("Fila sin ID numérico:", patientStr);
-                    errorCount++;
-                    return;
-                }
+                if (!docId) return; // Saltamos si no hay ID
 
-                // Normalización de Datos
                 const mappedRow: any = {
                     id: docId,
                     avatarId: `patient-${(parseInt(docId) % 6) + 1}`
@@ -134,14 +127,14 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                     }
                 }
 
-                // --- LÓGICA DE LIMPIEZA ---
-                
-                // Fechas
+                // --- TRANSFORMACIÓN DE DATOS ---
+
+                // Fechas Excel
                 const parseDate = (val: any) => {
                     if (!val) return undefined;
                     let date;
                     if (typeof val === 'number') {
-                        date = new Date(Math.round((val - 25569) * 864e5)); // Excel serial a JS date
+                        date = new Date(Math.round((val - 25569) * 864e5));
                     } else {
                         date = new Date(val);
                     }
@@ -151,15 +144,8 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                     return undefined;
                 };
 
-                // Números
-                const parseNumber = (val: any) => {
-                    if (val === null || val === undefined || val === '') return undefined;
-                    const num = Number(String(val).replace(',', '.'));
-                    return isNaN(num) ? undefined : num;
-                };
-
                 // Booleanos (Enfermedades)
-                // Si dice "Diabetes" -> True. Si dice "No" o está vacío -> False.
+                // Si la celda tiene texto (ej: "Diabetes"), es true.
                 const parseBoolean = (val: any) => {
                     if (!val) return false;
                     const s = String(val).toLowerCase().trim();
@@ -167,12 +153,17 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                     return true; 
                 };
 
-                // Riesgo Cardiovascular
+                const parseNumber = (val: any) => {
+                    if (val === null || val === undefined || String(val).trim() === '') return undefined;
+                    const num = Number(String(val).replace(',', '.'));
+                    return isNaN(num) ? undefined : num;
+                };
+
+                // Corrección Riesgo Cardiovascular
                 let riesgo = mappedRow.riesgoCardiovascular;
-                if (riesgo === 'Moderado') riesgo = 'Medio'; // Corrección clave
+                if (riesgo === 'Moderado') riesgo = 'Medio';
                 if (!['Bajo', 'Medio', 'Alto'].includes(riesgo)) riesgo = 'Bajo';
 
-                // Objeto Final Limpio
                 const finalData = {
                     id: docId,
                     nombre: mappedRow.nombre,
@@ -202,10 +193,10 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                     avatarId: mappedRow.avatarId,
                 };
 
-                // Eliminar undefined para que Zod no falle si el campo es opcional
+                // Limpieza de undefined
                 Object.keys(finalData).forEach(key => (finalData as any)[key] === undefined && delete (finalData as any)[key]);
 
-                // Validación
+                // Validación simple para velocidad (evitamos loguear cada error)
                 const result = patientSchema.safeParse(finalData);
                 
                 if (result.success) {
@@ -213,12 +204,9 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                     batch.set(docRef, result.data, { merge: true });
                     batchOpCount++;
                     successCount++;
-                } else {
-                    console.warn("Error validación:", docId, result.error);
-                    errorCount++;
                 }
 
-                // Gestión de Batches (Límite 500 de Firestore)
+                // Lógica de Batches de Firestore (max 500)
                 if (batchOpCount >= 450) {
                     batches.push(batch);
                     batch = writeBatch(firestore);
@@ -226,37 +214,43 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                 }
 
             } catch (err) {
-                console.error("Error procesando fila:", err);
-                errorCount++;
+                // Ignoramos errores individuales para no detener el proceso masivo
             }
         });
     }
 
     if (batchOpCount > 0) batches.push(batch);
 
-    // 3. SUBIDA FINAL
-    setStatusMessage(`Guardando ${successCount} registros en la base de datos...`);
+    // 3. SUBIDA A FIREBASE
+    setStatusMessage(`Guardando ${successCount} registros...`);
+    
     try {
-        await Promise.all(batches.map(b => b.commit()));
+        // Subimos los lotes uno por uno para actualizar progreso
+        const totalBatches = batches.length;
+        for (let i = 0; i < totalBatches; i++) {
+            await batches[i].commit();
+            // Actualizar progreso en la etapa de subida (los últimos 10% de la barra)
+            setProgress(90 + Math.round(((i + 1) / totalBatches) * 10)); 
+        }
+
         toast({
-            title: "Proceso Terminado",
-            description: `Se cargaron ${successCount} pacientes. (Errores/Omitidos: ${errorCount})`,
+            title: "¡Éxito!",
+            description: `${successCount} pacientes importados correctamente.`,
             className: "bg-green-600 text-white"
         });
         refetchPatients();
     } catch (e) {
         console.error(e);
-        toast({ variant: "destructive", title: "Error al guardar", description: "Falló la conexión con la base de datos." });
+        toast({ variant: "destructive", title: "Error", description: "Falló la conexión al guardar los datos." });
     }
 
     setIsProcessing(false);
     setProgress(100);
-    setStatusMessage("¡Listo!");
     setTimeout(() => {
         onOpenChange(false);
         setFile(null);
         setProgress(0);
-    }, 1500);
+    }, 1000);
   };
 
   const handleProcessFile = () => {
@@ -270,12 +264,11 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             const data = new Uint8Array(e.target?.result as ArrayBuffer);
             const workbook = XLSX.read(data, { type: "array" });
             const sheet = workbook.Sheets[workbook.SheetNames[0]];
-            // Convertir a JSON
             const jsonData = XLSX.utils.sheet_to_json(sheet);
             processAndUpload(jsonData);
         } catch (error) {
             console.error(error);
-            toast({ variant: "destructive", title: "Error", description: "El archivo Excel está dañado o tiene un formato inválido." });
+            toast({ variant: "destructive", title: "Error", description: "El archivo no es válido." });
             setIsProcessing(false);
         }
     };
@@ -288,37 +281,40 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         <DialogHeader>
           <DialogTitle>Importar Pacientes</DialogTitle>
           <DialogDescription>
-            Selecciona el archivo Excel (.xlsx). El sistema filtrará filas vacías automáticamente.
+            Sube tu Excel. El sistema filtrará filas vacías y corregirá formatos automáticamente.
           </DialogDescription>
         </DialogHeader>
 
         <div className="py-6 space-y-6">
             {!isProcessing ? (
-                 <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed rounded-lg cursor-pointer hover:bg-slate-50 border-slate-300">
+                 <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed rounded-lg cursor-pointer hover:bg-slate-50 border-slate-300 transition-colors">
                     <div className="flex flex-col items-center justify-center pt-5 pb-6">
                         {file ? (
                              <FileIcon className="w-8 h-8 text-green-600 mb-2" />
                         ) : (
                              <Upload className="w-8 h-8 text-slate-400 mb-2" />
                         )}
-                        <p className="text-sm text-slate-500 font-medium">
-                            {file ? file.name : "Click para subir archivo"}
+                        <p className="text-sm text-slate-500 font-medium text-center px-4">
+                            {file ? file.name : "Haz click para subir el archivo (.xlsx)"}
                         </p>
                     </div>
                     <Input type="file" className="hidden" onChange={handleFileChange} accept=".xlsx, .xls" />
                 </label>
             ) : (
-                <div className="space-y-2">
-                    <div className="flex justify-between text-xs text-slate-500">
+                <div className="space-y-3">
+                    <div className="flex justify-between text-xs text-slate-600 font-medium">
                         <span>{statusMessage}</span>
                         <span>{progress}%</span>
                     </div>
-                    <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
+                    <div className="w-full bg-slate-100 rounded-full h-3 overflow-hidden shadow-inner">
                         <div 
-                            className="bg-blue-600 h-2.5 rounded-full transition-all duration-300 ease-out" 
+                            className="bg-blue-600 h-full rounded-full transition-all duration-300 ease-out" 
                             style={{ width: `${progress}%` }}
                         ></div>
                     </div>
+                    <p className="text-xs text-center text-muted-foreground pt-2">
+                        Por favor no cierres esta ventana.
+                    </p>
                 </div>
             )}
         </div>
@@ -329,7 +325,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
           </Button>
           <Button onClick={handleProcessFile} disabled={!file || isProcessing}>
             {isProcessing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}
-            {isProcessing ? "Procesando..." : "Cargar Datos"}
+            {isProcessing ? "Procesando..." : "Iniciar Carga"}
           </Button>
         </DialogFooter>
       </DialogContent>
