@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from "react";
@@ -187,6 +188,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
 
         const batch = writeBatch(firestore);
         let opsInBatch = 0;
+        const chunk = cleanData.slice(i, i + BATCH_SIZE);
 
         for (const row of chunk) {
             try {
@@ -518,3 +520,5 @@ Paciente    Edad    Diabetes
     </Dialog>
   );
 }
+
+    
