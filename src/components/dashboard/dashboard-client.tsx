@@ -15,6 +15,8 @@ import {
   Droplet,
   Target,
   Footprints,
+  Activity,
+  Biohazard,
 } from "lucide-react";
 import {
   ChartContainer,
@@ -248,6 +250,18 @@ export function DashboardClient({ patients }: DashboardClientProps) {
           </CardContent>
         </Card>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+             <IndicatorCard
+                title="Total Diabéticos"
+                value={totalDM.toString()}
+                description="Pacientes con diagnóstico de Diabetes"
+                icon={Biohazard}
+            />
+            <IndicatorCard
+                title="Total Hipertensos"
+                value={totalHT.toString()}
+                description="Pacientes con diagnóstico de Hipertensión"
+                icon={Activity}
+            />
             <IndicatorCard
                 title="Cobertura de Podoscopía"
                 value={`${podoscopyCoveragePercent}%`}
