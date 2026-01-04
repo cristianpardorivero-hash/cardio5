@@ -12,14 +12,15 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea"; // Asegúrate de tener este componente
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"; // Asegúrate de tener este componente
+import { Textarea } from "@/components/ui/textarea"; 
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"; 
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Upload, File as FileIcon, CheckCircle2, Terminal, ClipboardPaste } from "lucide-react";
 import { useFirestore } from "@/firebase";
-import { collection, writeBatch, doc } from "firebase/firestore";
+import { collection, writeBatch, doc, getDoc } from "firebase/firestore";
 import { patientSchema } from "@/lib/schemas";
 import { usePatientsContext } from "@/contexts/patients-context";
+import { differenceInYears } from 'date-fns';
 
 // --- TIPOS ---
 type LogType = "info" | "success" | "warning" | "error";
@@ -123,7 +124,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     addLog("Iniciando validación...", "info");
 
     const cleanData = jsonData.filter((row) => {
-        // Buscamos la columna Paciente (ya sea que venga del Excel o del Paste)
         const rawName = row['Paciente']; 
         return rawName && String(rawName).trim().length > 0;
     });
@@ -142,7 +142,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     let errorCount = 0;
 
     for (let i = 0; i < cleanData.length; i += BATCH_SIZE) {
-        await new Promise(resolve => setTimeout(resolve, 50)); // Pausa UI
+        await new Promise(resolve => setTimeout(resolve, 50));
 
         const currentBatchNum = Math.floor(i / BATCH_SIZE) + 1;
         const totalBatches = Math.ceil(cleanData.length / BATCH_SIZE);
@@ -154,36 +154,30 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         const chunk = cleanData.slice(i, i + BATCH_SIZE);
         let opsInBatch = 0;
 
-        chunk.forEach((row) => {
+        for (const row of chunk) {
             try {
                 const patientStr = String(row['Paciente'] || '').trim();
                 const idMatch = patientStr.match(/^(\d+)/); 
                 const docId = idMatch ? idMatch[1] : null;
 
-                if (!docId) { errorCount++; return; }
+                if (!docId) { errorCount++; continue; }
 
                 const mappedRow: any = {
                     id: docId,
                     avatarId: `patient-${(parseInt(docId) % 6) + 1}`
                 };
 
-                // Mapear columnas dinámicamente
                 for (const [headerName, schemaKey] of Object.entries(columnMapping)) {
-                    // Nota: row[headerName] busca la columna tal cual viene del Excel/Pegado
                     if (row[headerName] !== undefined) {
                         mappedRow[schemaKey] = row[headerName];
                     }
                 }
 
-                // Parsers
                 const parseDate = (val: any) => {
                     if (!val) return undefined;
                     let date;
-                    // Si viene de Excel numérico
                     if (typeof val === 'number') date = new Date(Math.round((val - 25569) * 864e5));
-                    // Si viene de texto (Pegado o CSV) con formato DD/MM/YYYY o YYYY-MM-DD
                     else if (typeof val === 'string') {
-                        // Intento básico de parseo
                          date = new Date(val);
                     }
                     else date = new Date(val);
@@ -199,7 +193,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
 
                 const parseNumber = (val: any) => {
                     if (val === null || val === undefined || String(val).trim() === '') return undefined;
-                    // Reemplazar comas por puntos (común al pegar desde Excel español)
                     const num = Number(String(val).replace(',', '.'));
                     return isNaN(num) ? undefined : num;
                 };
@@ -211,8 +204,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                 const sexoRaw = String(mappedRow.sexo || '').trim().toUpperCase();
                 const sexo = sexoRaw === 'M' ? 'Masculino' : sexoRaw === 'F' ? 'Femenino' : 'No especificado';
 
-
-                const finalData = {
+                const newData = {
                     id: docId,
                     nombre: mappedRow.nombre,
                     fechaAtencion: parseDate(mappedRow.fechaAtencion),
@@ -240,23 +232,41 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                     dislipidemia: parseBoolean(mappedRow.dislipidemia),
                     avatarId: mappedRow.avatarId,
                 };
+                
+                const docRef = doc(patientsCollection, docId);
+                const existingDoc = await getDoc(docRef);
+                let finalData = { ...newData };
 
-                // Limpiar undefined
+                if (existingDoc.exists()) {
+                    const oldData = existingDoc.data();
+                    const oldDate = oldData.fechaAtencion ? new Date(oldData.fechaAtencion) : null;
+                    const isOldDataValid = oldDate && differenceInYears(new Date(), oldDate) < 1;
+
+                    if (isOldDataValid) {
+                        const mergedData = { ...oldData, ...newData };
+                        
+                        for (const key in newData) {
+                            if ((newData as any)[key] === undefined && (oldData as any)[key] !== undefined) {
+                                (mergedData as any)[key] = (oldData as any)[key];
+                            }
+                        }
+                         finalData = mergedData;
+                    }
+                }
+
                 Object.keys(finalData).forEach(key => (finalData as any)[key] === undefined && delete (finalData as any)[key]);
 
                 const result = patientSchema.safeParse(finalData);
                 
                 if (result.success) {
-                    const docRef = doc(patientsCollection, docId);
-                    batch.set(docRef, result.data, { merge: true });
+                    batch.set(docRef, result.data); // No merge, usamos finalData
                     opsInBatch++;
                 } else {
                     errorCount++;
                 }
             } catch (err) { errorCount++; }
-        });
+        }
 
-        // Subida con Reintentos
         if (opsInBatch > 0) {
             let attempts = 0;
             const maxAttempts = 3;
@@ -323,7 +333,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
       addLog("Procesando texto pegado...", "info");
 
       try {
-          // 1. Convertir texto tabulado a JSON
           const rows = pastedText.trim().split('\n');
           if (rows.length < 2) throw new Error("Se necesitan al menos encabezados y una fila de datos.");
 
@@ -332,7 +341,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
               const values = rowStr.split('\t');
               const obj: any = {};
               headers.forEach((header, index) => {
-                  // Mapeamos encabezado -> valor. Eliminamos \r que a veces queda al copiar
                   obj[header] = values[index]?.replace('\r', '').trim();
               });
               return obj;
@@ -345,14 +353,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
           addLog(`Error al procesar texto: ${e.message}`, "error");
           setIsProcessing(false);
       }
-  };
-
-  const handleReset = () => {
-      setFile(null);
-      setPastedText("");
-      setLogs([]);
-      setProgress(0);
-      setIsProcessing(false);
   };
 
   return (
@@ -371,7 +371,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                 <TabsTrigger value="paste">Copiar y Pegar Texto</TabsTrigger>
             </TabsList>
 
-            {/* PESTAÑA ARCHIVO */}
             <TabsContent value="file" className="flex-1 space-y-4 py-4">
                 {!file ? (
                     <label className="flex flex-col items-center justify-center w-full h-40 border-2 border-dashed rounded-lg cursor-pointer hover:bg-slate-50 border-slate-300 transition-colors">
@@ -399,7 +398,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                 )}
             </TabsContent>
 
-            {/* PESTAÑA PEGAR */}
             <TabsContent value="paste" className="flex-1 space-y-4 py-4 h-full">
                 <div className="flex flex-col h-full gap-2">
                     <p className="text-xs text-muted-foreground">
@@ -418,7 +416,6 @@ Paciente    Edad    Diabetes
             </TabsContent>
         </Tabs>
 
-        {/* LOGS COMPARTIDOS */}
         <div className="border rounded-md bg-slate-950 text-slate-50 p-3 h-40 font-mono text-xs flex flex-col shadow-inner mt-2">
             <div className="flex items-center gap-2 border-b border-slate-800 pb-2 mb-2">
                 <Terminal className="h-3 w-3 text-slate-400" />
