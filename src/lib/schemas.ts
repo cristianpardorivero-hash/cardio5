@@ -31,4 +31,5 @@ export const patientSchema = z.object({
   creatinina: z.number().optional(),
   velocidadFiltracionGlomerular: z.number().optional(),
   razonAlbuminaCreatinina: z.number().optional(),
+  pautaDeteccionEnfermedadRenalCronica: z.string().optional(),
 });

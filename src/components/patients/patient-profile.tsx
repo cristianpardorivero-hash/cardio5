@@ -30,6 +30,7 @@ import {
   Beaker,
   Filter,
   Scaling,
+  ClipboardList,
 } from "lucide-react";
 import { RiskAnalysis } from "./risk-analysis";
 
@@ -216,6 +217,11 @@ export function PatientProfile({ patient }: PatientProfileProps) {
                 label="RAC"
                 value={patient.razonAlbuminaCreatinina}
                 unit="mg/g"
+             />
+             <InfoItem
+                icon={ClipboardList}
+                label="Pauta ERC"
+                value={patient.pautaDeteccionEnfermedadRenalCronica}
              />
           </CardContent>
         </Card>

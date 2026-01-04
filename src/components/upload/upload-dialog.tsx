@@ -64,7 +64,8 @@ const columnMapping: { [key: string]: string } = {
     'Resultado Hemoglobina Glicosilada': 'resultadoHemoglobinaGlicosilada',
     'Creatinina': 'creatinina',
     'Velocidad Filtración Glomerular': 'velocidadFiltracionGlomerular',
-    'Razón Albumina/Creatinina (RAC)': 'razonAlbuminaCreatinina'
+    'Razón Albumina/Creatinina (RAC)': 'razonAlbuminaCreatinina',
+    'Pauta de detección de Enfermedad Renal Crónica': 'pautaDeteccionEnfermedadRenalCronica',
 };
 
 export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
@@ -236,6 +237,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                     creatinina: parseNumber(mappedRow.creatinina),
                     velocidadFiltracionGlomerular: parseNumber(mappedRow.velocidadFiltracionGlomerular),
                     razonAlbuminaCreatinina: parseNumber(mappedRow.razonAlbuminaCreatinina),
+                    pautaDeteccionEnfermedadRenalCronica: mappedRow.pautaDeteccionEnfermedadRenalCronica ? String(mappedRow.pautaDeteccionEnfermedadRenalCronica) : undefined,
                 };
                 
                 // Remove undefined properties so they don't overwrite existing values in Firestore
