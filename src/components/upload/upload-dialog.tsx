@@ -211,7 +211,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                 const parseDate = (val: any) => {
                     if (!val) return undefined;
                     let date;
-                    // Handle Excel numeric date format
                     if (typeof val === 'number' && val > 1) {
                         date = new Date(Math.round((val - 25569) * 864e5));
                     } else if (typeof val === 'string') {
@@ -226,7 +225,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                             }
                         }
                         if (!date || isNaN(date.getTime())) {
-                             // Handle ISO-like strings or other parsable formats
                             date = new Date(val); 
                         }
                     } else {
@@ -239,8 +237,9 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                 const parseBoolean = (val: any) => {
                     if (val === undefined || val === null) return undefined;
                     const s = String(val).toLowerCase().trim();
-                    if (s === '') return undefined;
-                    return ['si', 'sí', '1', 'true'].includes(s);
+                    if (s === '' || s === 'no' || s === '0' || s === 'false') return false;
+                    if (s === 'si' || s === 'sí' || s === '1' || s === 'true') return true;
+                    return undefined;
                 };
 
                 const parseNumber = (val: any) => {
