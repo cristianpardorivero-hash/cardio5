@@ -117,6 +117,7 @@ export function PatientProfile({ patient }: PatientProfileProps) {
   
   const hasTreatments = treatments.some(t => typeof t.value === 'boolean');
   const hasComplications = complications.some(c => typeof c.value === 'boolean');
+  const activeConditions = conditionBadges.filter(b => b.condition === true);
 
 
   return (
@@ -145,13 +146,16 @@ export function PatientProfile({ patient }: PatientProfileProps) {
             <div className="space-y-2">
                 <h4 className="text-sm font-medium text-muted-foreground">Condiciones y Hábitos</h4>
                 <div className="flex flex-wrap gap-2">
-                    {conditionBadges.filter(b => b.condition === true).map(badge => (
+                    {activeConditions.length > 0 ? (
+                      activeConditions.map(badge => (
                         <Badge key={badge.label} variant="secondary" className="gap-1.5 pl-1.5">
                             <badge.icon className="h-3.5 w-3.5" />
                             {badge.label}
                         </Badge>
-                    ))}
-                    {!conditionBadges.some(b => b.condition === true) && <p className="text-sm text-muted-foreground">Ninguna registrada</p>}
+                      ))
+                    ) : (
+                      <p className="text-sm text-muted-foreground">Ninguna registrada</p>
+                    )}
                 </div>
             </div>
           </CardContent>
