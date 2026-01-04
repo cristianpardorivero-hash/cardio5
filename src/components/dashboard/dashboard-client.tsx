@@ -12,8 +12,10 @@ import {
 import {
   Users,
   HeartPulse,
+  Droplet,
+  Target,
+  Footprints,
   BarChart,
-  Activity,
 } from "lucide-react";
 import {
   ChartContainer,
@@ -21,50 +23,133 @@ import {
   ChartTooltipContent,
   ChartConfig,
 } from "@/components/ui/chart";
-import { BarChart as RechartsBarChart, Bar, XAxis, YAxis, CartesianGrid, ResponsiveContainer } from "recharts";
+import {
+  BarChart as RechartsBarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  ResponsiveContainer,
+} from "recharts";
+import { Badge } from "../ui/badge";
 
 type DashboardClientProps = {
   patients: Patient[];
 };
 
+function IndicatorCard({
+  title,
+  value,
+  description,
+  icon: Icon,
+  badgeValue,
+  badgeVariant = "default",
+}: {
+  title: string;
+  value: string;
+  description: string;
+  icon: React.ElementType;
+  badgeValue?: string | number;
+  badgeVariant?: "default" | "secondary" | "destructive";
+}) {
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+        <CardTitle className="text-sm font-medium">{title}</CardTitle>
+        <Icon className="h-4 w-4 text-muted-foreground" />
+      </CardHeader>
+      <CardContent>
+        <div className="flex items-baseline gap-2">
+          <div className="text-2xl font-bold">{value}</div>
+          {badgeValue !== undefined && (
+            <Badge variant={badgeVariant}>{badgeValue}</Badge>
+          )}
+        </div>
+        <p className="text-xs text-muted-foreground">{description}</p>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function DashboardClient({ patients }: DashboardClientProps) {
   const totalPatients = patients.length;
-  const avgAge = React.useMemo(() => {
-    if (totalPatients === 0) return 0;
-    const patientsWithAge = patients.filter(p => typeof p.edadAnos === 'number');
-    if (patientsWithAge.length === 0) return 0;
-    const totalAge = patientsWithAge.reduce((sum, p) => sum + p.edadAnos!, 0);
-    return (totalAge / patientsWithAge.length).toFixed(1);
-  }, [patients, totalPatients]);
 
-  const highRiskPatients = React.useMemo(
-    () => patients.filter((p) => p.riesgoCardiovascular === "Alto").length,
-    [patients]
-  );
-  
-  const avgBmi = React.useMemo(() => {
-    if (totalPatients === 0) return 0;
-    const patientsWithBmi = patients.filter(p => typeof p.imc === 'number');
-    if (patientsWithBmi.length === 0) return 0;
-    const totalBmi = patientsWithBmi.reduce((sum, p) => sum + p.imc!, 0);
-    return (totalBmi / patientsWithBmi.length).toFixed(1);
-  }, [patients, totalPatients]);
+  const {
+    htCompensatedPercent,
+    dmCompensatedPercent,
+    ldlCompensatedPercent,
+    podoscopyCoveragePercent,
+    totalHT,
+    totalDM,
+    totalLDL,
+  } = React.useMemo(() => {
+    const htPatients = patients.filter((p) => p.hipertension === true);
+    const dmPatients = patients.filter((p) => p.diabetes === true);
+
+    const htCompensated = htPatients.filter(
+      (p) => (p.presionSistolica ?? 0) < 140 && (p.presionDiastolica ?? 0) < 90
+    ).length;
+    const dmCompensated = dmPatients.filter(
+      (p) => (p.resultadoHemoglobinaGlicosilada ?? 100) < 7
+    ).length;
+    const ldlCompensated = patients.filter(
+      (p) => (p.colesterolLDL ?? 200) < 100
+    ).length;
+     const podoscopyCoverage = dmPatients.filter(
+      p => p.neuropatiaDiabeticaSensitiva !== undefined && p.neuropatiaDiabeticaSensitiva !== null
+    ).length;
 
 
-  const conditionsData = React.useMemo(() => {
-    const counts = {
-      diabetes: patients.filter(p => p.diabetes).length,
-      hipertension: patients.filter(p => p.hipertension).length,
-      tabaquismo: patients.filter(p => p.tabaquismo).length,
-      obesidad: patients.filter(p => p.obesidad).length,
-      dislipidemia: patients.filter(p => p.dislipidemia).length,
+    return {
+      htCompensatedPercent:
+        htPatients.length > 0
+          ? ((htCompensated / htPatients.length) * 100).toFixed(0)
+          : "0",
+      dmCompensatedPercent:
+        dmPatients.length > 0
+          ? ((dmCompensated / dmPatients.length) * 100).toFixed(0)
+          : "0",
+      ldlCompensatedPercent:
+        patients.length > 0
+          ? ((ldlCompensated / patients.length) * 100).toFixed(0)
+          : "0",
+      podoscopyCoveragePercent:
+        dmPatients.length > 0
+          ? ((podoscopyCoverage / dmPatients.length) * 100).toFixed(0)
+          : "0",
+      totalHT: htPatients.length,
+      totalDM: dmPatients.length,
+      totalLDL: patients.length,
     };
+  }, [patients]);
+  
+  const getNutritionalStatus = (imc?: number | null) => {
+    if (!imc) return "Sin Datos";
+    if (imc < 18.5) return "Bajo Peso";
+    if (imc < 25) return "Normal";
+    if (imc < 30) return "Sobrepeso";
+    return "Obesidad";
+  };
+
+  const nutritionalStatusData = React.useMemo(() => {
+    const counts = {
+      "Bajo Peso": 0,
+      "Normal": 0,
+      "Sobrepeso": 0,
+      "Obesidad": 0,
+      "Sin Datos": 0,
+    };
+
+    patients.forEach(p => {
+        const status = getNutritionalStatus(p.imc);
+        counts[status]++;
+    });
+
     return [
-      { name: "Diabetes", value: counts.diabetes, fill: "hsl(var(--chart-1))" },
-      { name: "Hipertensión", value: counts.hipertension, fill: "hsl(var(--chart-2))" },
-      { name: "Tabaquismo", value: counts.tabaquismo, fill: "hsl(var(--chart-3))" },
-      { name: "Obesidad", value: counts.obesidad, fill: "hsl(var(--chart-4))" },
-      { name: "Dislipidemia", value: counts.dislipidemia, fill: "hsl(var(--chart-5))" },
+      { name: "Bajo Peso", value: counts["Bajo Peso"], fill: "hsl(var(--chart-1))" },
+      { name: "Normal", value: counts["Normal"], fill: "hsl(var(--chart-2))" },
+      { name: "Sobrepeso", value: counts["Sobrepeso"], fill: "hsl(var(--chart-3))" },
+      { name: "Obesidad", value: counts["Obesidad"], fill: "hsl(var(--chart-4))" },
     ];
   }, [patients]);
   
@@ -72,25 +157,21 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     value: {
       label: "Pacientes",
     },
-    diabetes: {
-      label: "Diabetes",
+    "Bajo Peso": {
+      label: "Bajo Peso",
       color: "hsl(var(--chart-1))",
     },
-    hipertension: {
-        label: "Hipertensión",
+    "Normal": {
+        label: "Normal",
         color: "hsl(var(--chart-2))",
     },
-    tabaquismo: {
-        label: "Tabaquismo",
+    "Sobrepeso": {
+        label: "Sobrepeso",
         color: "hsl(var(--chart-3))",
     },
-     obesidad: {
+    "Obesidad": {
         label: "Obesidad",
         color: "hsl(var(--chart-4))",
-    },
-    dislipidemia: {
-        label: "Dislipidemia",
-        color: "hsl(var(--chart-5))",
     },
   } satisfies ChartConfig;
 
@@ -98,79 +179,81 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     <>
       <PageHeader
         title="Dashboard"
-        description="Vista general del estado de los pacientes."
+        description="Vista general de los indicadores del programa cardiovascular."
       />
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">
-              Total Pacientes
-            </CardTitle>
-            <Users className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{totalPatients}</div>
-            <p className="text-xs text-muted-foreground">
-              Pacientes registrados en el sistema
-            </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">
-              Pacientes de Alto Riesgo
-            </CardTitle>
-            <HeartPulse className="h-4 w-4 text-destructive" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{highRiskPatients}</div>
-             <p className="text-xs text-muted-foreground">
-              Riesgo cardiovascular alto
-            </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Edad Promedio</CardTitle>
-            <Activity className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{avgAge} años</div>
-            <p className="text-xs text-muted-foreground">
-              Promedio de edad de los pacientes
-            </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">IMC Promedio</CardTitle>
-            <BarChart className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{avgBmi}</div>
-            <p className="text-xs text-muted-foreground">
-              Índice de Masa Corporal promedio
-            </p>
-          </CardContent>
-        </Card>
+        <IndicatorCard
+            title="Total Pacientes"
+            value={totalPatients.toString()}
+            description="Pacientes registrados en el sistema"
+            icon={Users}
+        />
+        <IndicatorCard
+            title="Compensación de P.A."
+            value={`${htCompensatedPercent}%`}
+            description={`de ${totalHT} pacientes hipertensos`}
+            icon={HeartPulse}
+            badgeValue="< 140/90"
+        />
+        <IndicatorCard
+            title="Compensación de Diabetes"
+            value={`${dmCompensatedPercent}%`}
+            description={`de ${totalDM} pacientes diabéticos`}
+            icon={Droplet}
+            badgeValue="HbA1c < 7%"
+        />
+         <IndicatorCard
+            title="Compensación Colesterol LDL"
+            value={`${ldlCompensatedPercent}%`}
+            description={`de ${totalLDL} pacientes en total`}
+            icon={Target}
+            badgeValue="LDL < 100"
+        />
       </div>
-      <div className="mt-6 grid grid-cols-1 gap-6">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
-            <CardHeader>
-                <CardTitle>Distribución de Condiciones</CardTitle>
-            </CardHeader>
-            <CardContent>
-                <ChartContainer config={chartConfig} className="h-[300px] w-full">
-                    <RechartsBarChart data={conditionsData} accessibilityLayer>
-                        <CartesianGrid vertical={false} />
-                        <XAxis dataKey="name" tickLine={false} tickMargin={10} axisLine={false} />
-                        <YAxis />
-                        <ChartTooltip content={<ChartTooltipContent />} />
-                        <Bar dataKey="value" radius={8} />
-                    </RechartsBarChart>
-                </ChartContainer>
-            </CardContent>
+          <CardHeader>
+            <CardTitle>Distribución del Estado Nutricional (IMC)</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ChartContainer config={chartConfig} className="h-[250px] w-full">
+              <RechartsBarChart data={nutritionalStatusData} accessibilityLayer layout="vertical">
+                <CartesianGrid horizontal={false} />
+                <YAxis dataKey="name" type="category" tickLine={false} tickMargin={10} axisLine={false} reversed hide/>
+                <XAxis type="number" dataKey="value" hide/>
+                <ChartTooltip
+                  cursor={false}
+                  content={<ChartTooltipContent indicator="line" />}
+                />
+                 <Bar dataKey="value" layout="vertical" radius={5}>
+                    {nutritionalStatusData.map((entry) => (
+                      <RechartsBarChart key={entry.name} fill={entry.fill} />
+                    ))}
+                 </Bar>
+              </RechartsBarChart>
+            </ChartContainer>
+          </CardContent>
         </Card>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <IndicatorCard
+                title="Cobertura de Podoscopía"
+                value={`${podoscopyCoveragePercent}%`}
+                description={`de ${totalDM} pacientes diabéticos`}
+                icon={Footprints}
+            />
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Pacientes de Alto Riesgo</CardTitle>
+                <HeartPulse className="h-4 w-4 text-destructive" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">{patients.filter((p) => p.riesgoCardiovascular === "Alto").length}</div>
+                 <p className="text-xs text-muted-foreground">
+                  Riesgo cardiovascular alto
+                </p>
+              </CardContent>
+            </Card>
+        </div>
       </div>
     </>
   );
