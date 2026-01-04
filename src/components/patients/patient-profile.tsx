@@ -14,7 +14,7 @@ import {
   User, Cake, Heart, Weight, Ruler, BarChart3, Droplets, TestTube2, Thermometer,
   Activity, Biohazard, Cigarette, AlertTriangle, Sofa, PersonStanding, FlaskConical,
   Beaker, Filter, Scaling, ClipboardList, Pill, Stethoscope, Syringe, HeartPulse,
-  Foot, Brain, Eye, ShieldAlert, ShieldCheck, HeartCrack, VenetianMask, FileWarning, Dna, CheckCircle, XCircle
+  Footprints, Brain, Eye, ShieldAlert, ShieldCheck, HeartCrack, VenetianMask, FileWarning, Dna, CheckCircle, XCircle
 } from "lucide-react";
 import { RiskAnalysis } from "./risk-analysis";
 
@@ -102,15 +102,15 @@ export function PatientProfile({ patient }: PatientProfileProps) {
       { label: "Hipoglicemia (3 episodios/año)", value: patient.hipoglicemiaEpisodios, icon: FileWarning },
       { label: "Retinopatía Diabética", value: patient.retinopatiaDiabetica, icon: Eye },
       { label: "Antecedentes de Infarto (IAM)", value: patient.antecedentesInfarto, icon: HeartCrack },
-      { label: "Úlcera Activa Pie Diabético", value: patient.ulceraActivaPieDiabetico, icon: Foot },
+      { label: "Úlcera Activa Pie Diabético", value: patient.ulceraActivaPieDiabetico, icon: Footprints },
       { label: "Nefropatía", value: patient.nefropatia, icon: Dna },
       { label: "Enf. Arterial Periférica", value: patient.enfermedadArterialPeriferica, icon: Activity },
-      { label: "Paciente Amputado Pie Diabético", value: patient.pacienteAmputadoPieDiabetico, icon: Foot },
+      { label: "Paciente Amputado Pie Diabético", value: patient.pacienteAmputadoPieDiabetico, icon: Footprints },
       { label: "Neuropatía Diabética Sensitiva", value: patient.neuropatiaDiabeticaSensitiva, icon: VenetianMask },
       { label: "Insuficiencia Cardíaca", value: patient.insuficienciaCardiaca, icon: HeartCrack },
       { label: "Antec. Enf. CV Aterosclerótica", value: patient.antecEnfCardioVascularAterosclerotica, icon: ShieldAlert },
       { label: "Sin Complicaciones", value: patient.sinComplicaciones, icon: ShieldCheck },
-      { label: "Úlcera Venosa Activa", value: patient.ulceraVenosaActiva, icon: Foot },
+      { label: "Úlcera Venosa Activa", value: patient.ulceraVenosaActiva, icon: Footprints },
       { label: "ACV Isquémico", value: patient.accidenteCerebroVascularIsquemico, icon: Brain },
       { label: "ACV Hemorrágico", value: patient.accidenteCerebroVascularHemorragico, icon: Brain },
   ];
