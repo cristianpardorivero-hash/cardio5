@@ -236,7 +236,7 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     const hba1cCompensated8 = (p.resultadoHemoglobinaGlicosilada ?? 100) < 8;
     const hba1cOver9 = (p.resultadoHemoglobinaGlicosilada ?? 0) >= 9;
     const ldlCompensated70 = (p.colesterolLDL ?? 1000) < 70;
-    const ldlCompensated100 = (p.colesterolLDL ?? 1000) < 100; // Not in script, but for context
+    const ldlCompensated100 = (p.colesterolLDL ?? 1000) < 100; 
     const hasLdlExam = p.colesterolLDL !== null && p.colesterolLDL !== undefined;
 
     const pautaERC = (p.pautaDeteccionEnfermedadRenalCronica || '').toLowerCase().trim();
@@ -272,7 +272,6 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     // Original script was LDL < 100, but concept is 70. Using 70 based on concept name.
     if (isDiabetic && hba1cCompensated7 && paCompensated && ldlCompensated70) increment(secB["HbA1C<7% - PA < 140/90mmHg y Colesterol LDL < 70 mg/dl"], ageGroup, gender);
     
-    // Original script was LDL < 100, but concept is 70. Using 70.
     if (p.riesgoCardiovascular === "Alto" && ldlCompensated70) increment(secB["Colesterol LDL < 70 mg/dL"], ageGroup, gender);
 
     if (hasAntecedenteECV && !hasIAM && !hasACV) {
@@ -348,7 +347,7 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     if (!isSedentario) increment(secC["Personas en actividad física salud cardiovascular"], ageGroup, gender);
     if (isSmoker) increment(secC["Fumador actual "], ageGroup, gender);
 
-    if (pautaERC) {
+    if (hasPautaERC) {
         increment(secC["TOTAL"], ageGroup, gender);
         if (pautaERC.includes('sin enfermedad renal')) increment(secC["Sin enfermedad renal (S/ERC)"], ageGroup, gender);
         if (pautaERC.includes('etapa g1')) increment(secC["Etapa G1"], ageGroup, gender);
@@ -365,3 +364,6 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
 
   return data;
 };
+
+
+    
