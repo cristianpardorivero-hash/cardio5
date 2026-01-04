@@ -209,47 +209,101 @@ const parseNumber = (val: any) => {
   return Number.isFinite(num) ? num : undefined;
 };
 
+const formatDateDMY = (date: Date) => {
+  const dd = String(date.getDate()).padStart(2, "0");
+  const mm = String(date.getMonth() + 1).padStart(2, "0");
+  const yyyy = date.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+};
+
 const parseDate = (val: any) => {
-  if (!val && val !== 0) return undefined;
+  if (val === null || val === undefined || val === "") return undefined;
+
+  const raw = String(val).trim();
+  if (!raw) return undefined;
 
   let date: Date | undefined;
 
-  // Excel serial
-  if (typeof val === "number" && val > 1) {
+  // 1) Excel serial REAL (rango válido)
+  if (typeof val === "number" && val >= 1 && val <= 60000) {
     date = new Date(Math.round((val - 25569) * 864e5));
-  } else {
-    const raw = String(val).trim();
+  }
 
-    // Fix año gigante: "+042025-01-01" => "2025-01-01"
-    const bigYear = raw.match(/^\+0?(\d{2})(\d{4})-(\d{2})-(\d{2})$/); // +042025-01-01
+  // 2) Año gigante raro: +042025-01-01
+  if (!date || isNaN(date.getTime())) {
+    const bigYear = raw.match(/^\+0?(\d{2})(\d{4})-(\d{2})-(\d{2})$/);
     if (bigYear) {
-      const year = bigYear[2]; // 2025
-      const month = bigYear[3];
-      const day = bigYear[4];
-      date = new Date(`${year}-${month}-${day}T00:00:00Z`);
-    } else {
-      // dd/mm/yyyy o dd-mm-yyyy
-      const parts = raw.split(/[\/\-]/);
-      if (parts.length === 3 && parts[0].length <= 2) {
-        const day = parseInt(parts[0], 10);
-        const month = parseInt(parts[1], 10);
-        let year = parseInt(parts[2], 10);
-        if (year < 100) year += 2000;
-        if (year > 1900 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-          date = new Date(year, month - 1, day);
-        }
+      date = new Date(
+        parseInt(bigYear[2]),
+        parseInt(bigYear[3]) - 1,
+        parseInt(bigYear[4])
+      );
+    }
+  }
+
+  // 3) Formatos compactos SOLO números (MMYYYY o DMMYYYY o DDMMYYYY)
+  if (!date || isNaN(date.getTime())) {
+    if (/^\d{5,8}$/.test(raw)) {
+      let day = 1;
+      let month: number | undefined;
+      let year: number | undefined;
+
+      if (raw.length === 8) { // DDMMYYYY
+        day = parseInt(raw.slice(0, 2));
+        month = parseInt(raw.slice(2, 4));
+        year = parseInt(raw.slice(4, 8));
+      } else if (raw.length === 7) { // DMMYYYY
+        day = parseInt(raw.slice(0, 1));
+        month = parseInt(raw.slice(1, 3));
+        year = parseInt(raw.slice(3, 7));
+      } else if (raw.length === 6) { // MMYYYY
+        month = parseInt(raw.slice(0, 2));
+        year = parseInt(raw.slice(2, 6));
+      } else if (raw.length === 5) { // MYYYY
+        month = parseInt(raw.slice(0, 1));
+        year = parseInt(raw.slice(1, 5));
       }
 
-      // fallback ISO / cualquier string parseable
-      if (!date || isNaN(date.getTime())) {
-        const d2 = new Date(raw);
-        if (!isNaN(d2.getTime())) date = d2;
+      if (
+        year &&
+        month &&
+        year >= 1900 &&
+        year <= 2100 &&
+        month >= 1 &&
+        month <= 12 &&
+        day >= 1 &&
+        day <= 31
+      ) {
+        date = new Date(year, month - 1, day);
       }
     }
   }
 
+  // 4) dd/mm/yyyy o dd-mm-yyyy
+  if (!date || isNaN(date.getTime())) {
+    const parts = raw.split(/[\/\-]/);
+    if (parts.length === 3 && parts[0].length <= 2) {
+      const day = parseInt(parts[0]);
+      const month = parseInt(parts[1]);
+      let year = parseInt(parts[2]);
+      if (year < 100) year += 2000;
+
+      if (year && month && day && !isNaN(new Date(year, month - 1, day).getTime())) {
+          date = new Date(year, month - 1, day);
+      }
+    }
+  }
+
+  // 5) ISO / fallback
+  if (!date || isNaN(date.getTime())) {
+    const d2 = new Date(raw);
+    if (!isNaN(d2.getTime())) date = d2;
+  }
+
   if (!date || isNaN(date.getTime())) return undefined;
-  return date.toISOString().split("T")[0];
+
+  // 🔴 CAMBIO CLAVE: formato chileno
+  return formatDateDMY(date);
 };
 
 // Helper de Timeout
@@ -267,6 +321,26 @@ const timeoutPromise = (ms: number, promise: Promise<any>) => {
       });
   });
 };
+
+const toStr = (v: any) => {
+  if (v === undefined || v === null) return undefined;
+  const s = String(v).replace(/\r/g, "").trim();
+  return s === "" || s.toLowerCase() === "nan" ? undefined : s;
+};
+
+/**
+ * Removes properties with `undefined` values from an object.
+ * This is crucial because Firestore does not allow `undefined` values.
+ */
+function stripUndefined(obj: Record<string, any>): Record<string, any> {
+    const newObj: Record<string, any> = {};
+    for (const key in obj) {
+        if (obj[key] !== undefined) {
+            newObj[key] = obj[key];
+        }
+    }
+    return newObj;
+}
 
 export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
   const [file, setFile] = React.useState<File | null>(null);
@@ -315,12 +389,12 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     addLog("Iniciando validación...", "info");
 
     const cleanData = jsonData.filter((row) => {
-      const patientRaw = row?.["Paciente"] ?? row?.["PACIENTE"];
-      return patientRaw && String(patientRaw).trim().length > 0;
+      const normalizedKeys = Object.keys(row).map(k => normalizeHeader(k));
+      return normalizedKeys.includes('paciente') && row[Object.keys(row).find(k => normalizeHeader(k) === 'paciente')];
     });
 
     if (cleanData.length === 0) {
-      addLog("Error: No se encontraron datos válidos. Revisa los encabezados.", "error");
+      addLog("Error: No se encontraron datos válidos. Revisa que el encabezado 'Paciente' exista y tenga valores.", "error");
       setIsProcessing(false);
       return;
     }
@@ -334,7 +408,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     let errorCount = 0;
 
     for (let i = 0; i < cleanData.length; i += BATCH_SIZE) {
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await new Promise((resolve) => setTimeout(resolve, 100));
 
       const currentBatchNum = Math.floor(i / BATCH_SIZE) + 1;
       const totalBatches = Math.ceil(cleanData.length / BATCH_SIZE);
@@ -359,21 +433,14 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             continue;
           }
 
-          // 1) Mapear TODAS las columnas según columnMapping, con matching normalizado
           const mappedRow: any = {};
           for (const [headerName, schemaKey] of Object.entries(columnMapping)) {
-            const rawVal = getCell(row, rowKeyMap, headerName);
-            if (rawVal === undefined) continue;
-
-            const value = String(rawVal).replace(/\r/g, "").trim();
-            if (value !== "" && value.toLowerCase() !== "nan") {
-              mappedRow[schemaKey] = value;
-            }
+            mappedRow[schemaKey] = getCell(row, rowKeyMap, headerName);
           }
 
-          // 2) Normalizaciones de campos específicos
-          let riesgo = mappedRow.riesgoCardiovascular;
+          let riesgo = toStr(mappedRow.riesgoCardiovascular);
           if (riesgo === "Moderado") riesgo = "Medio";
+          if (!riesgo) riesgo = undefined;
           if (riesgo && !["Bajo", "Medio", "Alto"].includes(riesgo)) riesgo = undefined;
 
           const sexoRaw = String(mappedRow.sexo || "").trim().toUpperCase();
@@ -382,80 +449,61 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
               ? "Masculino"
               : sexoRaw === "F"
               ? "Femenino"
-              : mappedRow.sexo || "No especificado";
-
-          // 3) Construir newData con TIPOS correctos (número/fecha/boolean)
+              : toStr(mappedRow.sexo) || "No especificado";
+          
           const newData: any = {
-            // id base
             id: docId,
             avatarId: `patient-${(parseInt(docId) % 6) + 1}`,
-
-            // columnas solicitadas (texto)
-            numero: mappedRow.numero,
-            rem: mappedRow.rem,
-            prestacion: mappedRow.prestacion,
-            establecimiento: mappedRow.establecimiento,
-            funcionario: mappedRow.funcionario,
-            tipoFuncionario: mappedRow.tipoFuncionario,
-
-            // paciente/beneficiario
-            nombre: mappedRow.nombre,
-            beneficiario: mappedRow.beneficiario,
-            prevision: mappedRow.prevision,
-            clasificacionBeneficiarioFonasa: mappedRow.clasificacionBeneficiarioFonasa,
-            sexo,
-            familia: mappedRow.familia,
-            sector: mappedRow.sector,
-
-            // edades
+            numero: toStr(mappedRow.numero),
+            fechaAtencion: parseDate(mappedRow.fechaAtencion),
+            rem: toStr(mappedRow.rem),
+            prestacion: toStr(mappedRow.prestacion),
+            establecimiento: toStr(mappedRow.establecimiento),
+            funcionario: toStr(mappedRow.funcionario),
+            tipoFuncionario: toStr(mappedRow.tipoFuncionario),
+            nombre: toStr(mappedRow.nombre),
+            beneficiario: toStr(mappedRow.beneficiario),
+            prevision: toStr(mappedRow.prevision),
+            clasificacionBeneficiarioFonasa: toStr(mappedRow.clasificacionBeneficiarioFonasa),
+            sexo: sexo,
             edadAnos: parseNumber(mappedRow.edadAnos),
             edadMeses: parseNumber(mappedRow.edadMeses),
             edadDias: parseNumber(mappedRow.edadDias),
-
-            // diagnósticos / riesgo
-            diagnostico1: mappedRow.diagnostico1,
-            diagnostico2: mappedRow.diagnostico2,
-            diagnostico3: mappedRow.diagnostico3,
-            estratificacionRiesgoActual: mappedRow.estratificacionRiesgoActual,
+            familia: toStr(mappedRow.familia),
+            sector: toStr(mappedRow.sector),
+            diagnostico1: toStr(mappedRow.diagnostico1),
+            diagnostico2: toStr(mappedRow.diagnostico2),
+            diagnostico3: toStr(mappedRow.diagnostico3),
+            estratificacionRiesgoActual: toStr(mappedRow.estratificacionRiesgoActual),
             riesgoCardiovascular: riesgo,
-
-            // fechas
-            fechaAtencion: parseDate(mappedRow.fechaAtencion),
-            fechaControl: parseDate(mappedRow.fechaControl),
-            fechaUltimoElectrocardiograma: parseDate(mappedRow.fechaUltimoElectrocardiograma),
-            fechaUltimoRAC: parseDate(mappedRow.fechaUltimoRAC),
-            fechaUltimoHolter: parseDate(mappedRow.fechaUltimoHolter),
-
-            // mediciones/labs
             resultadoHemoglobinaGlicosilada: parseNumber(mappedRow.resultadoHemoglobinaGlicosilada),
             colesterolTotal: parseNumber(mappedRow.colesterolTotal),
-            colesterolHDL: parseNumber(mappedRow.colesterolHDL),
-            colesterolLDL: parseNumber(mappedRow.colesterolLDL),
             pesoKg: parseNumber(mappedRow.pesoKg),
             tallaCm: parseNumber(mappedRow.tallaCm),
             presionSistolica: parseNumber(mappedRow.presionSistolica),
             presionDiastolica: parseNumber(mappedRow.presionDiastolica),
             imc: parseNumber(mappedRow.imc),
+            colesterolHDL: parseNumber(mappedRow.colesterolHDL),
+            colesterolLDL: parseNumber(mappedRow.colesterolLDL),
             circunferenciaCintura: parseNumber(mappedRow.circunferenciaCintura),
             trigliceridos: parseNumber(mappedRow.trigliceridos),
             glicemia: parseNumber(mappedRow.glicemia),
+            fechaControl: parseDate(mappedRow.fechaControl),
             glicemiaPostprandial: parseNumber(mappedRow.glicemiaPostprandial),
             creatinina: parseNumber(mappedRow.creatinina),
             albumina: parseNumber(mappedRow.albumina),
             velocidadFiltracionGlomerular: parseNumber(mappedRow.velocidadFiltracionGlomerular),
             razonAlbuminaCreatinina: parseNumber(mappedRow.razonAlbuminaCreatinina),
-
-            // otros
-            estadoNutricional: mappedRow.estadoNutricional,
-            tipoAmputacionPieDiabetico: mappedRow.tipoAmputacionPieDiabetico,
-            pautaDeteccionEnfermedadRenalCronica: mappedRow.pautaDeteccionEnfermedadRenalCronica,
-            tipoAtencion: mappedRow.tipoAtencion,
-            vigenciaFondoOjo: mappedRow.vigenciaFondoOjo,
-
-            // booleans
+            fechaUltimoElectrocardiograma: parseDate(mappedRow.fechaUltimoElectrocardiograma),
+            fechaUltimoRAC: parseDate(mappedRow.fechaUltimoRAC),
+            fechaUltimoHolter: parseDate(mappedRow.fechaUltimoHolter),
+            estadoNutricional: toStr(mappedRow.estadoNutricional),
+            tipoAmputacionPieDiabetico: toStr(mappedRow.tipoAmputacionPieDiabetico),
+            tipoAtencion: toStr(mappedRow.tipoAtencion),
+            pautaDeteccionEnfermedadRenalCronica: toStr(mappedRow.pautaDeteccionEnfermedadRenalCronica),
             usandoProtocoloHearts: parseBoolean(mappedRow.usandoProtocoloHearts),
             hipoglicemiaEpisodios: parseBoolean(mappedRow.hipoglicemiaEpisodios),
-
+            vigenciaFondoOjo: toStr(mappedRow.vigenciaFondoOjo),
             hipoglicemiantesOrales: parseBoolean(mappedRow.hipoglicemiantesOrales),
             enalaprilLosartan: parseBoolean(mappedRow.enalaprilLosartan),
             insulina: parseBoolean(mappedRow.insulina),
@@ -483,11 +531,9 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             accidenteCerebroVascularHemorragico: parseBoolean(mappedRow.accidenteCerebroVascularHemorragico),
           };
 
-          // limpiar undefined
-          Object.keys(newData).forEach((key) => newData[key] === undefined && delete newData[key]);
-
+          const cleanedData = stripUndefined(newData);
           const docRef = doc(patientsCollection, docId);
-          batch.set(docRef, newData, { merge: true });
+          batch.set(docRef, cleanedData, { merge: true });
           opsInBatch++;
         } catch (err) {
           addLog(
