@@ -31,32 +31,59 @@ const renderCell = (data: { hombres: number; mujeres: number }) => (
   </>
 );
 
-const renderSection = (title: string, data: RemPData['sections'][string], isSubSection = false) => (
-    <>
-        <TableRow className={isSubSection ? "bg-muted/50 hover:bg-muted/50" : "bg-secondary hover:bg-secondary"}>
-            <TableCell colSpan={ageGroups.length * 3 + 4} className={isSubSection ? "pl-8 font-semibold" : "font-bold text-secondary-foreground"}>
-            {title}
-            </TableCell>
-        </TableRow>
-        {Object.entries(data).map(([concept, values]) => {
-            // No renderizar conceptos vacíos que actúan como agrupadores
-            if (concept.startsWith("Antec. ECV") || concept.startsWith("Antec. IAM") || concept.startsWith("Antec. ACV")) return null;
-            if (concept.startsWith("Enfermedad renal crónica (Etapa") || concept.startsWith("Enfermedad renal crónica (Sin") || concept.startsWith("Enfermedad renal crónica (No evaluado")) return null;
-          
-            return (
-              <TableRow key={concept}>
-                  <TableCell className="font-medium sticky left-0 bg-background/95 z-10">{concept}</TableCell>
-                   {renderCell(values.total)}
-                  {ageGroups.map(ageGroup => (
-                      <React.Fragment key={ageGroup}>
-                          {renderCell(values.byAge[ageGroup] || { hombres: 0, mujeres: 0 })}
-                      </React.Fragment>
-                  ))}
-              </TableRow>
-            )
-        })}
-    </>
-);
+const renderSection = (title: string, data: RemPData['sections'][string], isSubSection = false) => {
+    // Definir los agrupadores que no deben renderizarse como filas de datos
+    const groupHeaders = [
+        "Clasificación del Riesgo Cardiovascular",
+        "Personas bajo control según patología y factores de riesgo (existencia)",
+        "Enfermedad renal crónica (etapas 1 a 5)",
+        "Personas Bajo Control por Hipertensión",
+        "Personas Bajo Control por Diabetes Mellitus",
+        "Personas con RCV alto",
+        "Personas bajo control con antecedentes enfermedad cardiovascular (ECV), excepto IAM y ACV",
+        "Personas bajo control con antecedentes de Infarto agudo al miocardio (IAM)",
+        "Personas bajo control con Antecedentes de Ataque Cerebrovascular (ACV)",
+        "PERSONAS CON DIABETES EN PSCV",
+        "Con *evaluación vigente del pie según pauta de estimación del riesgo de ulceración en personas con diabetes",
+        "Con úlceras activas de pie diabético tratadas con curación",
+        "PERSONAS CON HIPERTENSION EN PSCV",
+        "TODAS LAS PERSONAS EN PSCV",
+        "Enfermedad Renal Crónica (ERC)",
+    ];
+    
+    return (
+        <>
+            <TableRow className={isSubSection ? "bg-muted/50 hover:bg-muted/50" : "bg-secondary hover:bg-secondary"}>
+                <TableCell colSpan={ageGroups.length * 3 + 4} className={isSubSection ? "pl-8 font-semibold" : "font-bold text-secondary-foreground"}>
+                {title}
+                </TableCell>
+            </TableRow>
+            {Object.entries(data).map(([concept, values]) => {
+                if (groupHeaders.includes(concept)) {
+                    return (
+                        <TableRow key={concept} className="bg-muted/20 hover:bg-muted/20">
+                            <TableCell colSpan={ageGroups.length * 3 + 4} className="pl-6 font-semibold italic text-muted-foreground">
+                                {concept}
+                            </TableCell>
+                        </TableRow>
+                    );
+                }
+            
+                return (
+                  <TableRow key={concept}>
+                      <TableCell className="font-medium sticky left-0 bg-background/95 z-10 pl-8">{concept}</TableCell>
+                       {renderCell(values.total)}
+                      {ageGroups.map(ageGroup => (
+                          <React.Fragment key={ageGroup}>
+                              {renderCell(values.byAge[ageGroup] || { hombres: 0, mujeres: 0 })}
+                          </React.Fragment>
+                      ))}
+                  </TableRow>
+                )
+            })}
+        </>
+    )
+};
 
 
 export function RemPClient({ patients }: RemPClientProps) {
@@ -117,7 +144,7 @@ export function RemPClient({ patients }: RemPClientProps) {
             <Table className="w-full">
               <TableHeader>
                 <TableRow>
-                  <TableHead rowSpan={2} className="sticky left-0 bg-background/95 z-20 min-w-[300px]">Concepto</TableHead>
+                  <TableHead rowSpan={2} className="sticky left-0 bg-background/95 z-20 min-w-[400px]">Concepto</TableHead>
                   <TableHead colSpan={3} className="text-center border-l">Total</TableHead>
                   {ageGroups.map((ageGroup) => (
                     <TableHead key={ageGroup} colSpan={3} className="text-center border-l">
@@ -150,5 +177,3 @@ export function RemPClient({ patients }: RemPClientProps) {
     </>
   );
 }
-
-    

@@ -61,80 +61,97 @@ const createEmptyConcept = (): ConceptData => {
 const createEmptyReport = (): RemPData => {
     const conceptsA = {
         "NUMERO DE PERSONAS EN PSCV": createEmptyConcept(),
-        "Clasificación Riesgo Cardiovascular: Bajo": createEmptyConcept(),
-        "Clasificación Riesgo Cardiovascular: Moderado": createEmptyConcept(),
-        "Clasificación Riesgo Cardiovascular: Alto": createEmptyConcept(),
-        "Patología: Hipertensión Arterial": createEmptyConcept(),
-        "Patología: Diabetes Mellitus": createEmptyConcept(),
-        "Patología: Dislipidemia": createEmptyConcept(),
-        "Patología: Tabaquismo ≥ 55 años": createEmptyConcept(),
-        "Antec: Infarto Agudo al Miocardio (IAM)": createEmptyConcept(),
-        "Antec: Ataque Cerebro Vascular (ACV)": createEmptyConcept(),
-        "Antec: Enfermedad Arterial Periférica o Insuficiencia Cardíaca": createEmptyConcept(),
-        "Enfermedad renal crónica (etapas G1-G5)": createEmptyConcept(),
-        "Enfermedad renal crónica (Etapa G1)": createEmptyConcept(),
-        "Enfermedad renal crónica (Etapa G2)": createEmptyConcept(),
-        "Enfermedad renal crónica (Etapa G3a)": createEmptyConcept(),
-        "Enfermedad renal crónica (Etapa G3b)": createEmptyConcept(),
-        "Enfermedad renal crónica (Etapa G4)": createEmptyConcept(),
-        "Enfermedad renal crónica (Etapa G5)": createEmptyConcept(),
-        "Enfermedad renal crónica (Sin clasificar)": createEmptyConcept(),
-        "Enfermedad renal crónica (No evaluado)": createEmptyConcept(),
-        "Enfermedad renal crónica (Total Evaluados)": createEmptyConcept(),
+        "Clasificación del Riesgo Cardiovascular": createEmptyConcept(),
+        "Bajo": createEmptyConcept(),
+        "Moderado": createEmptyConcept(),
+        "Alto": createEmptyConcept(),
+        "Personas bajo control según patología y factores de riesgo (existencia)": createEmptyConcept(),
+        "Hipertensión Arterial": createEmptyConcept(),
+        "Diabetes Mellitus tipo 2": createEmptyConcept(),
+        "Dislipidemia": createEmptyConcept(),
+        "Tabaquismo ≥ 55 años": createEmptyConcept(),
+        "Antecedentes de Infarto Agudo al Miocardio (IAM)": createEmptyConcept(),
+        "Antecedentes de Ataque Cerebro Vascular (ACV)": createEmptyConcept(),
+        "Antecedentes de otras Enfermedades Cardiovasculares ECV (excepto IAM y ACV)": createEmptyConcept(),
+        "Enfermedad renal crónica (etapas 1 a 5)": createEmptyConcept(),
     };
      const conceptsB = {
-        "HTA: PA < 140/90 mmHg (<80a)": createEmptyConcept(),
-        "HTA: PA < 150/90 mmHg (≥80a)": createEmptyConcept(),
-        "DM: HbA1C < 7% (<80a)": createEmptyConcept(),
-        "DM: HbA1C < 8% (≥80a)": createEmptyConcept(),
-        "DM: HbA1c < 7%, PA < 140/90 y LDL < 100": createEmptyConcept(),
-        "RCV Alto: Colesterol LDL < 100 mg/dL": createEmptyConcept(),
-        "Antec. ECV: Tto. Antiagregantes plaquetarios (sin IAM/ACV)": createEmptyConcept(),
-        "Antec. ECV: Tto. Estatina (sin IAM/ACV)": createEmptyConcept(),
-        "Antec. ECV: Fumador actual (sin IAM/ACV)": createEmptyConcept(),
-        "Antec. IAM: Tto. Antiagregantes plaquetarios": createEmptyConcept(),
-        "Antec. IAM: Tto. Estatina": createEmptyConcept(),
-        "Antec. IAM: Fumador actual": createEmptyConcept(),
-        "Antec. ACV: Tto. Antiagregantes plaquetarios": createEmptyConcept(),
-        "Antec. ACV: Tto. Estatina": createEmptyConcept(),
-        "Antec. ACV: Fumador actual": createEmptyConcept(),
+        "Personas Bajo Control por Hipertensión": createEmptyConcept(),
+        "PA < 140/90 mmHg": createEmptyConcept(),
+        "PA < 150/90 mmHg": createEmptyConcept(),
+        "Personas Bajo Control por Diabetes Mellitus": createEmptyConcept(),
+        "HbA1C<7%": createEmptyConcept(),
+        "HbA1C<8%": createEmptyConcept(),
+        "HbA1C<7% - PA < 140/90mmHg y Colesterol LDL < 70 mg/dl": createEmptyConcept(),
+        "Personas con RCV alto": createEmptyConcept(),
+        "Colesterol LDL < 70 mg/dL": createEmptyConcept(),
+        "Personas bajo control con antecedentes enfermedad cardiovascular (ECV), excepto IAM y ACV": createEmptyConcept(),
+        "En tratamiento con Antiagregantes plaquetarios": createEmptyConcept(),
+        "En tratamiento con Estatina": createEmptyConcept(),
+        "Fumador actual": createEmptyConcept(), // Grupo B, ECV
+        "Personas bajo control con antecedentes de Infarto agudo al miocardio (IAM)": createEmptyConcept(),
+        "En tratamiento con Antiagregantes plaquetarios ": createEmptyConcept(), // se repite, añadir espacio para diferenciar
+        "En tratamiento con Estatina ": createEmptyConcept(),
+        "Fumador actual ": createEmptyConcept(), // Grupo B, IAM
+        "Personas bajo control con Antecedentes de Ataque Cerebrovascular (ACV)": createEmptyConcept(),
+        "En tratamiento con Antiagregantes plaquetarios  ": createEmptyConcept(), // se repite, añadir 2 espacios
+        "En tratamiento con Estatina  ": createEmptyConcept(),
+        "Fumador actual  ": createEmptyConcept(), // Grupo B, ACV
     };
     const conceptsC = {
-        "DM: Con RAC vigente": createEmptyConcept(),
-        "DM: Con VFG vigente": createEmptyConcept(),
-        "DM: Con VFG y RAC vigentes": createEmptyConcept(),
-        "DM: Con fondo de ojo vigente": createEmptyConcept(),
-        "DM: Con atención podológica vigente": createEmptyConcept(),
-        "DM: Con ECG vigente": createEmptyConcept(),
-        "DM: En tratamiento con insulina": createEmptyConcept(),
-        "DM: Insulina y meta HbA1c": createEmptyConcept(),
-        "DM: Con HBA1C >= 9 %": createEmptyConcept(),
-        "DM: Fumador actual": createEmptyConcept(),
-        "DM: Con ERC (G3b-G5) y tto. IECA/ARA II": createEmptyConcept(),
-        "DM: Con examen de colesterol LDL vigente": createEmptyConcept(),
-        "DM: Con hipoglicemias recurrentes": createEmptyConcept(),
-        "DM: Riesgo Pie Bajo": createEmptyConcept(),
-        "DM: Riesgo Pie Moderado": createEmptyConcept(),
-        "DM: Riesgo Pie Alto": createEmptyConcept(),
-        "DM: Riesgo Pie Máximo": createEmptyConcept(),
-        "DM: Con Amputación": createEmptyConcept(),
-        "DM: Con HTA": createEmptyConcept(),
-        "DM: Con Nefropatía": createEmptyConcept(),
-        "DM: Con Retinopatía": createEmptyConcept(),
-        "DM: Con ACV": createEmptyConcept(),
-        "DM: Con IAM": createEmptyConcept(),
-        "HTA: Con RAC vigente": createEmptyConcept(),
-        "HTA: Con VFG vigente": createEmptyConcept(),
-        "HTA: Con VFG y RAC vigentes": createEmptyConcept(),
-        "HTA: Con PA >= 160/100 mmHg": createEmptyConcept(),
-        "HTA: Con ERC (G1-G5) y RAC vigente": createEmptyConcept(),
-        "HTA: Protocolo Hearts": createEmptyConcept(),
-        "Todos: Sobrepeso (<65a)": createEmptyConcept(),
-        "Todos: Sobrepeso (≥65a)": createEmptyConcept(),
-        "Todos: Obesidad (<65a)": createEmptyConcept(),
-        "Todos: Obesidad (≥65a)": createEmptyConcept(),
-        "Todos: En actividad física (no sedentario)": createEmptyConcept(),
-        "Todos: Fumador actual": createEmptyConcept(),
+        "PERSONAS CON DIABETES EN PSCV": createEmptyConcept(),
+        "Con razón albúmina creatinina (RAC), vigente": createEmptyConcept(),
+        "Con velocidad de filtración glomerular estimada (VFG), vigente": createEmptyConcept(),
+        "Con velocidad de filtración glomerular estimada (VFGE) y con razón albúmina creatinina (RAC) vigente": createEmptyConcept(),
+        "Con fondo de ojo, vigente": createEmptyConcept(),
+        "Con atención podológica vigente": createEmptyConcept(),
+        "Con ECG vigente": createEmptyConcept(),
+        "En tratamiento con insulina": createEmptyConcept(),
+        "En tratamiento con insulina que logra meta con HBA1C según edad": createEmptyConcept(),
+        "Con HBA1C >= 9 %": createEmptyConcept(),
+        "Fumador actual": createEmptyConcept(), // SECCION C DM
+        "Con ERC (todas las etapas) y en tratamiento con IECA o ARA II": createEmptyConcept(),
+        "Con un examen de colesterol LDL vigente": createEmptyConcept(),
+        "Con hipoglicemias recurrentes": createEmptyConcept(),
+        "Con *evaluación vigente del pie según pauta de estimación del riesgo de ulceración en personas con diabetes": createEmptyConcept(),
+        "Riesgo bajo": createEmptyConcept(),
+        "Riesgo moderado": createEmptyConcept(),
+        "Riesgo alto": createEmptyConcept(),
+        "Riesgo máximo": createEmptyConcept(),
+        "Con úlceras activas de pie diabético tratadas con curación": createEmptyConcept(),
+        "Curación Convencional": createEmptyConcept(),
+        "Curación Avanzada": createEmptyConcept(),
+        "Con ayuda técnica de descarga": createEmptyConcept(),
+        "Con amputación por pie diabético": createEmptyConcept(),
+        "Con diagnóstico asociado de hipertensión arterial": createEmptyConcept(),
+        "Con diagnóstico de enfermedad renal crónica": createEmptyConcept(),
+        "Antecedente de ataque cerebro vascular": createEmptyConcept(),
+        "Antecedentes de infarto agudo al miocardio": createEmptyConcept(),
+        "Retinopatía diabética": createEmptyConcept(),
+        "PERSONAS CON HIPERTENSION EN PSCV": createEmptyConcept(),
+        "Con razón albúmina creatinina (RAC), vigente ": createEmptyConcept(),
+        "Con velocidad de filtración glomerular estimada (VFGE) vigente": createEmptyConcept(),
+        "Con velocidad de filtración glomerular estimada (VFGE) y con razón albúmina creatinina (RAC) vigente ": createEmptyConcept(),
+        "Con presión arterial igual o mayor 160/100 MMHG": createEmptyConcept(),
+        "Con diagnóstico de enfermedad renal crónica ": createEmptyConcept(),
+        "Protocolo Hearts": createEmptyConcept(),
+        "TODAS LAS PERSONAS EN PSCV": createEmptyConcept(),
+        "Sobrepeso: IMC entre 25 y 29.9 <65 años": createEmptyConcept(),
+        "Sobrepeso: IMC entre 28 y 31.9 >65 años": createEmptyConcept(),
+        "Obesidad: IMC igual o Mayor a 30KG/M2 <65 años": createEmptyConcept(),
+        "Obesidad: IMC igual o Mayor a 32KG/M2 >65 años": createEmptyConcept(),
+        "Personas en actividad física salud cardiovascular": createEmptyConcept(),
+        "Fumador actual ": createEmptyConcept(), // SECCION C TODOS
+        "Enfermedad Renal Crónica (ERC)": createEmptyConcept(),
+        "Sin enfermedad renal (S/ERC)": createEmptyConcept(),
+        "Etapa G1": createEmptyConcept(),
+        "Etapa G2": createEmptyConcept(),
+        "Etapa G3a": createEmptyConcept(),
+        "Etapa G3b": createEmptyConcept(),
+        "Etapa G4": createEmptyConcept(),
+        "Etapa G5": createEmptyConcept(),
+        "Desconoce si tiene ERC": createEmptyConcept(),
+        "TOTAL": createEmptyConcept(),
     };
 
     return { sections: { A: conceptsA, B: conceptsB, C: conceptsC } };
@@ -144,10 +161,17 @@ const parseDate = (val: any): Date | null => {
     if (!val) return null;
     if (val instanceof Date) return val;
     
-    // Asumimos formato dd/mm/yyyy que viene de la importación
-    const parts = String(val).split('/');
+    const s = String(val);
+    // Formato dd/mm/yyyy
+    let parts = s.split('/');
     if (parts.length === 3) {
         const d = new Date(+parts[2], +parts[1] - 1, +parts[0]);
+        if (!isNaN(d.getTime())) return d;
+    }
+    // Formato yyyy-mm-dd
+    parts = s.split('-');
+     if (parts.length === 3) {
+        const d = new Date(+parts[0], +parts[1] - 1, +parts[2]);
         if (!isNaN(d.getTime())) return d;
     }
     
@@ -175,132 +199,137 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     const isDiabetic = p.diabetes === true;
     const isHypertensive = p.hipertension === true;
     const isSmoker = p.tabaquismo === true;
+    const isDislipidemic = p.dislipidemia === true;
     const hasIAM = p.antecedentesInfarto === true;
     const hasACV = p.accidenteCerebroVascularIsquemico === true || p.accidenteCerebroVascularHemorragico === true;
     const hasEAP = p.enfermedadArterialPeriferica === true;
     const hasIC = p.insuficienciaCardiaca === true;
-    
+    const hasOtherECV = hasEAP || hasIC;
+    const hasNefropatia = p.nefropatia === true;
+
     const fRAC = parseDate(p.fechaUltimoRAC);
-    const isRacVigente = fRAC && (today.getTime() - fRAC.getTime()) / 864e5 <= 365;
+    const isRacVigente = fRAC && (today.getTime() - fRAC.getTime()) / (1000 * 3600 * 24) <= 365;
 
     const fCtrl = parseDate(p.fechaControl);
     const isVfgVigente = fCtrl && p.velocidadFiltracionGlomerular !== null && p.velocidadFiltracionGlomerular !== undefined;
-
+    
     const fECG = parseDate(p.fechaUltimoElectrocardiograma);
-    const isEcgVigente = fECG && (today.getTime() - fECG.getTime()) / 864e5 <= 365;
+    const isEcgVigente = fECG && (today.getTime() - fECG.getTime()) / (1000 * 3600 * 24) <= 365;
 
     const isFondoOjoVigente = p.vigenciaFondoOjo?.toLowerCase().trim() === 'vigente';
     
     const paCompensated = (p.presionSistolica ?? 1000) < 140 && (p.presionDiastolica ?? 1000) < 90;
     const paCompensated80plus = (p.presionSistolica ?? 1000) < 150 && (p.presionDiastolica ?? 1000) < 90;
-    const hba1cCompensated = (p.resultadoHemoglobinaGlicosilada ?? 100) < 7;
-    const hba1cCompensated80plus = (p.resultadoHemoglobinaGlicosilada ?? 100) < 8;
-    const ldlCompensated100 = (p.colesterolLDL ?? 1000) < 100;
+    const hba1cCompensated7 = (p.resultadoHemoglobinaGlicosilada ?? 100) < 7;
+    const hba1cCompensated8 = (p.resultadoHemoglobinaGlicosilada ?? 100) < 8;
+    const ldlCompensated70 = (p.colesterolLDL ?? 1000) < 70;
     
     const pautaERC = (p.pautaDeteccionEnfermedadRenalCronica || '').toLowerCase();
-    const isErcAdvanced = pautaERC.includes('g3b') || pautaERC.includes('g4') || pautaERC.includes('g5');
 
     // --- SECCIÓN A ---
     const secA = data.sections.A;
     increment(secA["NUMERO DE PERSONAS EN PSCV"], ageGroup, gender);
-    if (p.riesgoCardiovascular === "Bajo") increment(secA["Clasificación Riesgo Cardiovascular: Bajo"], ageGroup, gender);
-    if (p.riesgoCardiovascular === "Medio") increment(secA["Clasificación Riesgo Cardiovascular: Moderado"], ageGroup, gender);
-    if (p.riesgoCardiovascular === "Alto") increment(secA["Clasificación Riesgo Cardiovascular: Alto"], ageGroup, gender);
-    if (isHypertensive) increment(secA["Patología: Hipertensión Arterial"], ageGroup, gender);
-    if (isDiabetic) increment(secA["Patología: Diabetes Mellitus"], ageGroup, gender);
-    if (p.dislipidemia) increment(secA["Patología: Dislipidemia"], ageGroup, gender);
-    if (isSmoker && age && age >= 55) increment(secA["Patología: Tabaquismo ≥ 55 años"], ageGroup, gender);
-    if (hasIAM) increment(secA["Antec: Infarto Agudo al Miocardio (IAM)"], ageGroup, gender);
-    if (hasACV) increment(secA["Antec: Ataque Cerebro Vascular (ACV)"], ageGroup, gender);
-    if (hasEAP || hasIC) increment(secA["Antec: Enfermedad Arterial Periférica o Insuficiencia Cardíaca"], ageGroup, gender);
-
-    if (pautaERC && pautaERC !== 'no evaluado') {
-        increment(secA["Enfermedad renal crónica (Total Evaluados)"], ageGroup, gender);
-        if (pautaERC.includes('g1')) increment(secA["Enfermedad renal crónica (Etapa G1)"], ageGroup, gender);
-        if (pautaERC.includes('g2')) increment(secA["Enfermedad renal crónica (Etapa G2)"], ageGroup, gender);
-        if (pautaERC.includes('g3a')) increment(secA["Enfermedad renal crónica (Etapa G3a)"], ageGroup, gender);
-        if (pautaERC.includes('g3b')) increment(secA["Enfermedad renal crónica (Etapa G3b)"], ageGroup, gender);
-        if (pautaERC.includes('g4')) increment(secA["Enfermedad renal crónica (Etapa G4)"], ageGroup, gender);
-        if (pautaERC.includes('g5')) increment(secA["Enfermedad renal crónica (Etapa G5)"], ageGroup, gender);
-        if (pautaERC.includes('sin enfermedad')) increment(secA["Enfermedad renal crónica (Sin clasificar)"], ageGroup, gender);
-    } else {
-        increment(secA["Enfermedad renal crónica (No evaluado)"], ageGroup, gender);
-    }
-    if (p.nefropatia) increment(secA["Enfermedad renal crónica (etapas G1-G5)"], ageGroup, gender);
+    if (p.riesgoCardiovascular === "Bajo") increment(secA["Bajo"], ageGroup, gender);
+    if (p.riesgoCardiovascular === "Medio") increment(secA["Moderado"], ageGroup, gender);
+    if (p.riesgoCardiovascular === "Alto") increment(secA["Alto"], ageGroup, gender);
+    if (isHypertensive) increment(secA["Hipertensión Arterial"], ageGroup, gender);
+    if (isDiabetic) increment(secA["Diabetes Mellitus tipo 2"], ageGroup, gender);
+    if (isDislipidemic) increment(secA["Dislipidemia"], ageGroup, gender);
+    if (isSmoker && age && age >= 55) increment(secA["Tabaquismo ≥ 55 años"], ageGroup, gender);
+    if (hasIAM) increment(secA["Antecedentes de Infarto Agudo al Miocardio (IAM)"], ageGroup, gender);
+    if (hasACV) increment(secA["Antecedentes de Ataque Cerebro Vascular (ACV)"], ageGroup, gender);
+    if (hasOtherECV) increment(secA["Antecedentes de otras Enfermedades Cardiovasculares ECV (excepto IAM y ACV)"], ageGroup, gender);
+    if (hasNefropatia) increment(secA["Enfermedad renal crónica (etapas 1 a 5)"], ageGroup, gender);
 
 
     // --- SECCIÓN B ---
     const secB = data.sections.B;
-    const hasECV = p.antecEnfCardioVascularAterosclerotica;
-    const noIAMniACV = !hasIAM && !hasACV;
-    
-    if (isHypertensive && age && age < 80 && paCompensated) increment(secB["HTA: PA < 140/90 mmHg (<80a)"], ageGroup, gender);
-    if (isHypertensive && age && age >= 80 && paCompensated80plus) increment(secB["HTA: PA < 150/90 mmHg (≥80a)"], ageGroup, gender);
-    if (isDiabetic && age && age < 80 && hba1cCompensated) increment(secB["DM: HbA1C < 7% (<80a)"], ageGroup, gender);
-    if (isDiabetic && age && age >= 80 && hba1cCompensated80plus) increment(secB["DM: HbA1C < 8% (≥80a)"], ageGroup, gender);
-    if (isDiabetic && hba1cCompensated && paCompensated && ldlCompensated100) increment(secB["DM: HbA1c < 7%, PA < 140/90 y LDL < 100"], ageGroup, gender);
-    if (p.riesgoCardiovascular === "Alto" && ldlCompensated100) increment(secB["RCV Alto: Colesterol LDL < 100 mg/dL"], ageGroup, gender);
+    const hasAntecedenteECV = p.antecEnfCardioVascularAterosclerotica;
 
-    if (hasECV && noIAMniACV && p.acidoAcetilsalicilico) increment(secB["Antec. ECV: Tto. Antiagregantes plaquetarios (sin IAM/ACV)"], ageGroup, gender);
-    if (hasECV && noIAMniACV && p.estatina) increment(secB["Antec. ECV: Tto. Estatina (sin IAM/ACV)"], ageGroup, gender);
-    if (hasECV && noIAMniACV && isSmoker) increment(secB["Antec. ECV: Fumador actual (sin IAM/ACV)"], ageGroup, gender);
+    if (isHypertensive && age && age < 80 && paCompensated) increment(secB["PA < 140/90 mmHg"], ageGroup, gender);
+    if (isHypertensive && age && age >= 80 && paCompensated80plus) increment(secB["PA < 150/90 mmHg"], ageGroup, gender);
+    if (isDiabetic && age && age < 80 && hba1cCompensated7) increment(secB["HbA1C<7%"], ageGroup, gender);
+    if (isDiabetic && age && age >= 80 && hba1cCompensated8) increment(secB["HbA1C<8%"], ageGroup, gender);
+    if (isDiabetic && hba1cCompensated7 && paCompensated && ldlCompensated70) increment(secB["HbA1C<7% - PA < 140/90mmHg y Colesterol LDL < 70 mg/dl"], ageGroup, gender);
+    if (p.riesgoCardiovascular === "Alto" && ldlCompensated70) increment(secB["Colesterol LDL < 70 mg/dL"], ageGroup, gender);
 
-    if (hasIAM && p.acidoAcetilsalicilico) increment(secB["Antec. IAM: Tto. Antiagregantes plaquetarios"], ageGroup, gender);
-    if (hasIAM && p.estatina) increment(secB["Antec. IAM: Tto. Estatina"], ageGroup, gender);
-    if (hasIAM && isSmoker) increment(secB["Antec. IAM: Fumador actual"], ageGroup, gender);
-
-    if (hasACV && p.acidoAcetilsalicilico) increment(secB["Antec. ACV: Tto. Antiagregantes plaquetarios"], ageGroup, gender);
-    if (hasACV && p.estatina) increment(secB["Antec. ACV: Tto. Estatina"], ageGroup, gender);
-    if (hasACV && isSmoker) increment(secB["Antec. ACV: Fumador actual"], ageGroup, gender);
+    if (hasAntecedenteECV && !hasIAM && !hasACV) {
+        if(p.acidoAcetilsalicilico) increment(secB["En tratamiento con Antiagregantes plaquetarios"], ageGroup, gender);
+        if(p.estatina) increment(secB["En tratamiento con Estatina"], ageGroup, gender);
+        if(isSmoker) increment(secB["Fumador actual"], ageGroup, gender);
+    }
+    if (hasIAM) {
+        if(p.acidoAcetilsalicilico) increment(secB["En tratamiento con Antiagregantes plaquetarios "], ageGroup, gender);
+        if(p.estatina) increment(secB["En tratamiento con Estatina "], ageGroup, gender);
+        if(isSmoker) increment(secB["Fumador actual "], ageGroup, gender);
+    }
+    if (hasACV) {
+        if(p.acidoAcetilsalicilico) increment(secB["En tratamiento con Antiagregantes plaquetarios  "], ageGroup, gender);
+        if(p.estatina) increment(secB["En tratamiento con Estatina  "], ageGroup, gender);
+        if(isSmoker) increment(secB["Fumador actual  "], ageGroup, gender);
+    }
 
     // --- SECCIÓN C ---
     const secC = data.sections.C;
     if (isDiabetic) {
-        if (isRacVigente) increment(secC["DM: Con RAC vigente"], ageGroup, gender);
-        if (isVfgVigente) increment(secC["DM: Con VFG vigente"], ageGroup, gender);
-        if (isRacVigente && isVfgVigente) increment(secC["DM: Con VFG y RAC vigentes"], ageGroup, gender);
-        if (isFondoOjoVigente) increment(secC["DM: Con fondo de ojo vigente"], ageGroup, gender);
-        if (p.neuropatiaDiabeticaSensitiva === true) increment(secC["DM: Con atención podológica vigente"], ageGroup, gender);
-        if (isEcgVigente) increment(secC["DM: Con ECG vigente"], ageGroup, gender);
-        if (p.insulina) increment(secC["DM: En tratamiento con insulina"], ageGroup, gender);
-        if (p.insulina && hba1cCompensated) increment(secC["DM: Insulina y meta HbA1c"], ageGroup, gender);
-        if ((p.resultadoHemoglobinaGlicosilada ?? 0) >= 9) increment(secC["DM: Con HBA1C >= 9 %"], ageGroup, gender);
-        if (isSmoker) increment(secC["DM: Fumador actual"], ageGroup, gender);
-        if (isErcAdvanced && p.enalaprilLosartan) increment(secC["DM: Con ERC (G3b-G5) y tto. IECA/ARA II"], ageGroup, gender);
-        if (p.colesterolLDL !== undefined && p.colesterolLDL !== null) increment(secC["DM: Con examen de colesterol LDL vigente"], ageGroup, gender);
-        if (p.hipoglicemiaEpisodios) increment(secC["DM: Con hipoglicemias recurrentes"], ageGroup, gender);
-        if (p.pacienteAmputadoPieDiabetico) increment(secC["DM: Con Amputación"], ageGroup, gender);
-        if (isHypertensive) increment(secC["DM: Con HTA"], ageGroup, gender);
-        if (p.nefropatia) increment(secC["DM: Con Nefropatía"], ageGroup, gender);
-        if (p.retinopatiaDiabetica) increment(secC["DM: Con Retinopatía"], ageGroup, gender);
-        if (hasACV) increment(secC["DM: Con ACV"], ageGroup, gender);
-        if (hasIAM) increment(secC["DM: Con IAM"], ageGroup, gender);
+        if (isRacVigente) increment(secC["Con razón albúmina creatinina (RAC), vigente"], ageGroup, gender);
+        if (isVfgVigente) increment(secC["Con velocidad de filtración glomerular estimada (VFG), vigente"], ageGroup, gender);
+        if (isRacVigente && isVfgVigente) increment(secC["Con velocidad de filtración glomerular estimada (VFGE) y con razón albúmina creatinina (RAC) vigente"], ageGroup, gender);
+        if (isFondoOjoVigente) increment(secC["Con fondo de ojo, vigente"], ageGroup, gender);
+        if (p.neuropatiaDiabeticaSensitiva === true) increment(secC["Con atención podológica vigente"], ageGroup, gender);
+        if (isEcgVigente) increment(secC["Con ECG vigente"], ageGroup, gender);
+        if (p.insulina) increment(secC["En tratamiento con insulina"], ageGroup, gender);
+        const hba1cMeta = age && age > 79 ? hba1cCompensated8 : hba1cCompensated7;
+        if (p.insulina && hba1cMeta) increment(secC["En tratamiento con insulina que logra meta con HBA1C según edad"], ageGroup, gender);
+        if ((p.resultadoHemoglobinaGlicosilada ?? 0) >= 9) increment(secC["Con HBA1C >= 9 %"], ageGroup, gender);
+        if (isSmoker) increment(secC["Fumador actual"], ageGroup, gender);
+        const isErcAv = pautaERC.includes('g3b') || pautaERC.includes('g4') || pautaERC.includes('g5');
+        if (isErcAv && p.enalaprilLosartan) increment(secC["Con ERC (todas las etapas) y en tratamiento con IECA o ARA II"], ageGroup, gender);
+        if (p.colesterolLDL !== undefined && p.colesterolLDL !== null) increment(secC["Con un examen de colesterol LDL vigente"], ageGroup, gender);
+        if (p.hipoglicemiaEpisodios) increment(secC["Con hipoglicemias recurrentes"], ageGroup, gender);
+        if (p.pacienteAmputadoPieDiabetico) increment(secC["Con amputación por pie diabético"], ageGroup, gender);
+        if (isHypertensive) increment(secC["Con diagnóstico asociado de hipertensión arterial"], ageGroup, gender);
+        if (hasNefropatia) increment(secC["Con diagnóstico de enfermedad renal crónica"], ageGroup, gender);
+        if (p.retinopatiaDiabetica) increment(secC["Retinopatía diabética"], ageGroup, gender);
+        if (hasACV) increment(secC["Antecedente de ataque cerebro vascular"], ageGroup, gender);
+        if (hasIAM) increment(secC["Antecedentes de infarto agudo al miocardio"], ageGroup, gender);
     }
     if (isHypertensive) {
-        if (isRacVigente) increment(secC["HTA: Con RAC vigente"], ageGroup, gender);
-        if (isVfgVigente) increment(secC["HTA: Con VFG vigente"], ageGroup, gender);
-        if (isRacVigente && isVfgVigente) increment(secC["HTA: Con VFG y RAC vigentes"], ageGroup, gender);
-        if ((p.presionSistolica ?? 0) >= 160 || (p.presionDiastolica ?? 0) >= 100) increment(secC["HTA: Con PA >= 160/100 mmHg"], ageGroup, gender);
-        if (p.nefropatia && isRacVigente) increment(secC["HTA: Con ERC (G1-G5) y RAC vigente"], ageGroup, gender);
-        if (p.usandoProtocoloHearts) increment(secC["HTA: Protocolo Hearts"], ageGroup, gender);
+        if (isRacVigente) increment(secC["Con razón albúmina creatinina (RAC), vigente "], ageGroup, gender);
+        if (isVfgVigente) increment(secC["Con velocidad de filtración glomerular estimada (VFGE) vigente"], ageGroup, gender);
+        if (isRacVigente && isVfgVigente) increment(secC["Con velocidad de filtración glomerular estimada (VFGE) y con razón albúmina creatinina (RAC) vigente "], ageGroup, gender);
+        if ((p.presionSistolica ?? 0) >= 160 || (p.presionDiastolica ?? 0) >= 100) increment(secC["Con presión arterial igual o mayor 160/100 MMHG"], ageGroup, gender);
+        if (hasNefropatia && isRacVigente) increment(secC["Con diagnóstico de enfermedad renal crónica "], ageGroup, gender);
+        if (p.usandoProtocoloHearts) increment(secC["Protocolo Hearts"], ageGroup, gender);
     }
 
-    if (age) {
-        const imc = p.imc ?? 0;
+    const imc = p.imc;
+    if (age && imc) {
         if (age < 65) {
-            if (imc >= 25 && imc < 30) increment(secC["Todos: Sobrepeso (<65a)"], ageGroup, gender);
-            if (imc >= 30) increment(secC["Todos: Obesidad (<65a)"], ageGroup, gender);
+            if (imc >= 25 && imc < 30) increment(secC["Sobrepeso: IMC entre 25 y 29.9 <65 años"], ageGroup, gender);
+            if (imc >= 30) increment(secC["Obesidad: IMC igual o Mayor a 30KG/M2 <65 años"], ageGroup, gender);
         } else {
-            if (imc >= 28 && imc < 32) increment(secC["Todos: Sobrepeso (≥65a)"], ageGroup, gender);
-            if (imc >= 32) increment(secC["Todos: Obesidad (≥65a)"], ageGroup, gender);
+            if (imc >= 28 && imc < 32) increment(secC["Sobrepeso: IMC entre 28 y 31.9 >65 años"], ageGroup, gender);
+            if (imc >= 32) increment(secC["Obesidad: IMC igual o Mayor a 32KG/M2 >65 años"], ageGroup, gender);
         }
     }
+    if (p.sedentarismo === false) increment(secC["Personas en actividad física salud cardiovascular"], ageGroup, gender);
+    if (isSmoker) increment(secC["Fumador actual "], ageGroup, gender);
 
-    if (p.sedentarismo === false) increment(secC["Todos: En actividad física (no sedentario)"], ageGroup, gender);
-    if (isSmoker) increment(secC["Todos: Fumador actual"], ageGroup, gender);
+    if (pautaERC) {
+        increment(secC["TOTAL"], ageGroup, gender);
+        if (pautaERC.includes('sin enfermedad renal')) increment(secC["Sin enfermedad renal (S/ERC)"], ageGroup, gender);
+        if (pautaERC.includes('etapa g1')) increment(secC["Etapa G1"], ageGroup, gender);
+        if (pautaERC.includes('etapa g2')) increment(secC["Etapa G2"], ageGroup, gender);
+        if (pautaERC.includes('etapa g3a')) increment(secC["Etapa G3a"], ageGroup, gender);
+        if (pautaERC.includes('etapa g3b')) increment(secC["Etapa G3b"], ageGroup, gender);
+        if (pautaERC.includes('etapa g4')) increment(secC["Etapa G4"], ageGroup, gender);
+        if (pautaERC.includes('etapa g5')) increment(secC["Etapa G5"], ageGroup, gender);
+    } else {
+         increment(secC["Desconoce si tiene ERC"], ageGroup, gender);
+    }
+
   }
 
   return data;
 };
-
-    
