@@ -42,7 +42,6 @@ type UploadDialogProps = {
 };
 
 // --- MAPEO DE COLUMNAS (COMPLETO) ---
-// OJO: aunque aquí pongamos el header "bonito", ahora lo buscamos por normalización.
 const columnMapping: { [excelHeader: string]: string } = {
   // Identificación / contexto
   "Nº": "numero",
@@ -195,12 +194,11 @@ const getCell = (row: any, rowKeyMap: Map<string, string>, expectedHeader: strin
   return row?.[realKey];
 };
 
-const parseBoolean = (val: any) => {
-  if (val === undefined || val === null) return undefined;
-  const s = String(val).toLowerCase().trim();
-  if (s === "" || s === "no" || s === "0" || s === "false" || s === "n") return false;
-  if (s === "si" || s === "sí" || s === "1" || s === "true" || s === "s") return true;
-  return undefined;
+const parseBoolean = (val: any): boolean => {
+    if (val === undefined || val === null) return false;
+    const s = String(val).trim();
+    // Si la celda está vacía, es false. Cualquier otro texto es true.
+    return s !== "";
 };
 
 const parseNumber = (val: any) => {
