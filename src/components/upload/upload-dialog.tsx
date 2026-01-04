@@ -17,10 +17,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Upload, File as FileIcon, CheckCircle2, Terminal, ClipboardPaste } from "lucide-react";
 import { useFirestore } from "@/firebase";
-import { collection, writeBatch, doc, getDoc } from "firebase/firestore";
+import { collection, writeBatch, doc } from "firebase/firestore";
 import { patientSchema } from "@/lib/schemas";
 import { usePatientsContext } from "@/contexts/patients-context";
-import { differenceInYears, parseISO } from 'date-fns';
 
 // --- TIPOS ---
 type LogType = "info" | "success" | "warning" | "error";
@@ -141,7 +140,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     addLog(`Datos válidos: ${cleanData.length} filas listas.`, "success");
 
     const patientsCollection = collection(firestore, "basedatos");
-    const BATCH_SIZE = 20; 
+    const BATCH_SIZE = 50; 
     let successCount = 0;
     let errorCount = 0;
 
@@ -168,11 +167,10 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
 
                 const mappedRow: any = {
                     id: docId,
-                    avatarId: `patient-${(parseInt(docId) % 6) + 1}`
                 };
 
                 for (const [headerName, schemaKey] of Object.entries(columnMapping)) {
-                    if (row[headerName] !== undefined) {
+                    if (row[headerName] !== undefined && String(row[headerName]).trim() !== '') {
                         mappedRow[schemaKey] = row[headerName];
                     }
                 }
@@ -181,9 +179,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                     if (!val) return undefined;
                     let date;
                     if (typeof val === 'number') date = new Date(Math.round((val - 25569) * 864e5));
-                    else if (typeof val === 'string') {
-                         date = new Date(val);
-                    }
+                    else if (typeof val === 'string') date = new Date(val);
                     else date = new Date(val);
                     
                     return !isNaN(date.getTime()) ? date.toISOString().split('T')[0] : undefined;
@@ -209,7 +205,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                 const sexoRaw = String(mappedRow.sexo || '').trim().toUpperCase();
                 const sexo = sexoRaw === 'M' ? 'Masculino' : sexoRaw === 'F' ? 'Femenino' : undefined;
 
-                const newData = {
+                const newData: any = {
                     id: docId,
                     nombre: mappedRow.nombre,
                     fechaAtencion: parseDate(mappedRow.fechaAtencion),
@@ -235,54 +231,24 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                     sedentarismo: parseBoolean(mappedRow.sedentarismo),
                     obesidad: parseBoolean(mappedRow.obesidad),
                     dislipidemia: parseBoolean(mappedRow.dislipidemia),
-                    avatarId: mappedRow.avatarId,
+                    avatarId: `patient-${(parseInt(docId) % 6) + 1}`,
                     resultadoHemoglobinaGlicosilada: parseNumber(mappedRow.resultadoHemoglobinaGlicosilada),
                     creatinina: parseNumber(mappedRow.creatinina),
                     velocidadFiltracionGlomerular: parseNumber(mappedRow.velocidadFiltracionGlomerular),
                     razonAlbuminaCreatinina: parseNumber(mappedRow.razonAlbuminaCreatinina),
                 };
                 
+                // Remove undefined properties so they don't overwrite existing values in Firestore
+                Object.keys(newData).forEach(key => (newData as any)[key] === undefined && delete (newData as any)[key]);
+
                 const docRef = doc(patientsCollection, docId);
-                const existingDoc = await getDoc(docRef);
-                let finalData: any = { ...newData };
+                batch.set(docRef, newData, { merge: true });
+                opsInBatch++;
 
-                if (existingDoc.exists()) {
-                    const oldData = existingDoc.data();
-                    const oldDateStr = oldData.fechaAtencion;
-                    
-                    if (typeof oldDateStr === 'string') {
-                      try {
-                        const oldDate = parseISO(oldDateStr);
-                        const isOldDataValid = differenceInYears(new Date(), oldDate) < 1;
-
-                        if (isOldDataValid) {
-                            // Merge logic: keep old data if new data is undefined
-                            finalData = { ...oldData }; // Start with old data
-                            for (const key in newData) {
-                                const typedKey = key as keyof typeof newData;
-                                if (newData[typedKey] !== undefined) {
-                                    finalData[typedKey] = newData[typedKey];
-                                }
-                            }
-                        }
-                      } catch (e) {
-                          // if date is invalid, just overwrite with new data
-                      }
-                    }
-                }
-
-                Object.keys(finalData).forEach(key => (finalData as any)[key] === undefined && delete (finalData as any)[key]);
-
-                const result = patientSchema.safeParse(finalData);
-                
-                if (result.success) {
-                    batch.set(docRef, result.data, { merge: true });
-                    opsInBatch++;
-                } else {
-                    addLog(`Error de validación para ID ${docId}: ${result.error.flatten().fieldErrors.toString()}`, "error");
-                    errorCount++;
-                }
-            } catch (err) { errorCount++; }
+            } catch (err) { 
+                addLog(`Error procesando fila: ${err instanceof Error ? err.message : 'Error desconocido'}`, 'error');
+                errorCount++; 
+            }
         }
 
         if (opsInBatch > 0) {
@@ -295,13 +261,18 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                     addLog(attempts === 0 ? `Subiendo ${opsInBatch} registros...` : `Reintento ${attempts + 1}...`, "warning");
                     await timeoutPromise(60000, batch.commit());
                     successCount += opsInBatch;
-                    addLog(`✓ Guardado.`, "success");
+                    addLog(`✓ Lote guardado con éxito.`, "success");
                     saved = true;
                 } catch (e: any) {
                     attempts++;
-                    if (attempts >= maxAttempts) addLog(`Fallo Lote: ${e.message}`, "error");
-                    else await new Promise(r => setTimeout(r, 3000));
+                    addLog(`Error en el lote (intento ${attempts}): ${e.message}`, "error");
+                    if (attempts < maxAttempts) {
+                        await new Promise(r => setTimeout(r, 3000));
+                    }
                 }
+            }
+            if (!saved) {
+                 errorCount += opsInBatch;
             }
         }
     }
@@ -313,6 +284,8 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     if (successCount > 0) {
         toast({ title: "Carga Finalizada", description: finalMsg });
         refetchPatients();
+    } else {
+        toast({ variant: "destructive", title: "Carga Fallida", description: finalMsg });
     }
     setIsProcessing(false);
   };
@@ -340,7 +313,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     reader.readAsArrayBuffer(file);
   };
 
-  // --- HANDLER PARA TEXTO PEGADO (NUEVO) ---
+  // --- HANDLER PARA TEXTO PEGADO ---
   const handleProcessPaste = () => {
       if (!pastedText.trim()) {
           toast({ variant: "destructive", title: "Vacío", description: "Pega los datos del Excel primero." });
