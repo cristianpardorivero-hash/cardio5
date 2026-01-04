@@ -257,7 +257,7 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     if (hasIAM) increment(secA["Antecedentes de Infarto Agudo al Miocardio (IAM)"], ageGroup, gender);
     if (hasACV) increment(secA["Antecedentes de Ataque Cerebro Vascular (ACV)"], ageGroup, gender);
     if (hasOtherECV) increment(secA["Antecedentes de otras Enfermedades Cardiovasculares ECV (excepto IAM y ACV)"], ageGroup, gender);
-    if (hasPautaERC) increment(secA["Enfermedad renal crónica (etapas 1 a 5)"], ageGroup, gender);
+    if (hasPautaERC && !pautaERC.includes('sin enfermedad renal')) increment(secA["Enfermedad renal crónica (etapas 1 a 5)"], ageGroup, gender);
 
 
     // --- SECCIÓN B ---
@@ -269,7 +269,6 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     if (isDiabetic && age && age < 80 && hba1cCompensated7) increment(secB["HbA1C<7%"], ageGroup, gender);
     if (isDiabetic && age && age >= 80 && hba1cCompensated8) increment(secB["HbA1C<8%"], ageGroup, gender);
     
-    // Original script was LDL < 100, but concept is 70. Using 70 based on concept name.
     if (isDiabetic && hba1cCompensated7 && paCompensated && ldlCompensated70) increment(secB["HbA1C<7% - PA < 140/90mmHg y Colesterol LDL < 70 mg/dl"], ageGroup, gender);
     
     if (p.riesgoCardiovascular === "Alto" && ldlCompensated70) increment(secB["Colesterol LDL < 70 mg/dL"], ageGroup, gender);
@@ -347,23 +346,41 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     if (!isSedentario) increment(secC["Personas en actividad física salud cardiovascular"], ageGroup, gender);
     if (isSmoker) increment(secC["Fumador actual "], ageGroup, gender);
 
-    if (hasPautaERC) {
-        increment(secC["TOTAL"], ageGroup, gender);
-        if (pautaERC.includes('sin enfermedad renal')) increment(secC["Sin enfermedad renal (S/ERC)"], ageGroup, gender);
-        if (pautaERC.includes('etapa g1')) increment(secC["Etapa G1"], ageGroup, gender);
-        if (pautaERC.includes('etapa g2')) increment(secC["Etapa G2"], ageGroup, gender);
-        if (pautaERC.includes('etapa g3a')) increment(secC["Etapa G3a"], ageGroup, gender);
-        if (pautaERC.includes('etapa g3b')) increment(secC["Etapa G3b"], ageGroup, gender);
-        if (pautaERC.includes('etapa g4')) increment(secC["Etapa G4"], ageGroup, gender);
-        if (pautaERC.includes('etapa g5')) increment(secC["Etapa G5"], ageGroup, gender);
-    } else {
-         increment(secC["Desconoce si tiene ERC"], ageGroup, gender);
-    }
+    // --- Enfermedad Renal Crónica (ERC) Section ---
+    const pautaIsDefined = pautaERC && pautaERC !== 'no evaluado';
 
+    if (pautaIsDefined) {
+      if (pautaERC.includes('sin enfermedad renal')) {
+        increment(secC["Sin enfermedad renal (S/ERC)"], ageGroup, gender);
+        increment(secC["TOTAL"], ageGroup, gender);
+      } else if (pautaERC.includes('etapa g1')) {
+        increment(secC["Etapa G1"], ageGroup, gender);
+        increment(secC["TOTAL"], ageGroup, gender);
+      } else if (pautaERC.includes('etapa g2')) {
+        increment(secC["Etapa G2"], ageGroup, gender);
+        increment(secC["TOTAL"], ageGroup, gender);
+      } else if (pautaERC.includes('etapa g3a')) {
+        increment(secC["Etapa G3a"], ageGroup, gender);
+        increment(secC["TOTAL"], ageGroup, gender);
+      } else if (pautaERC.includes('etapa g3b')) {
+        increment(secC["Etapa G3b"], ageGroup, gender);
+        increment(secC["TOTAL"], ageGroup, gender);
+      } else if (pautaERC.includes('etapa g4')) {
+        increment(secC["Etapa G4"], ageGroup, gender);
+        increment(secC["TOTAL"], ageGroup, gender);
+      } else if (pautaERC.includes('etapa g5')) {
+        increment(secC["Etapa G5"], ageGroup, gender);
+        increment(secC["TOTAL"], ageGroup, gender);
+      }
+    } else {
+      increment(secC["Desconoce si tiene ERC"], ageGroup, gender);
+    }
   }
 
   return data;
 };
 
+
+    
 
     
