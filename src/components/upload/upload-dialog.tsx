@@ -520,3 +520,5 @@ Paciente    Edad    Diabetes
     </Dialog>
   );
 }
+
+    

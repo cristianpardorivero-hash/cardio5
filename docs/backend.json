@@ -215,9 +215,48 @@
             "type": "boolean",
             "description": "Hemorrhagic stroke."
         },
-        "avatarId": {
+        "circunferenciaCintura": {
+            "type": "number",
+            "description": "Waist circumference in centimeters."
+        },
+        "glicemiaPostprandial": {
+            "type": "number",
+            "description": "Postprandial blood glucose."
+        },
+        "albumina": {
+            "type": "number",
+            "description": "Albumin level."
+        },
+        "fechaUltimoElectrocardiograma": {
             "type": "string",
-            "description": "Identifier for the patient's avatar image."
+            "format": "date",
+            "description": "Date of the last electrocardiogram."
+        },
+        "fechaUltimoRAC": {
+            "type": "string",
+            "format": "date",
+            "description": "Date of the last albumin/creatinine ratio test."
+        },
+        "fechaUltimoHolter": {
+            "type": "string",
+            "format": "date",
+            "description": "Date of the last Holter."
+        },
+        "estadoNutricional": {
+            "type": "string",
+            "description": "Nutritional status."
+        },
+        "tipoAmputacionPieDiabetico": {
+            "type": "string",
+            "description": "Type of amputation in diabetic foot."
+        },
+        "tipoAtencion": {
+            "type": "string",
+            "description": "Type of medical attention."
+        },
+        "avatarId": {
+          "type": "string",
+          "description": "Identifier for the patient's avatar image."
         }
       },
       "required": [
@@ -253,3 +292,5 @@
     "reasoning": "The database structure is designed to efficiently store and retrieve patient data, focusing on individual patient analysis as requested by the user.  The primary collection is `/basedatos/{docId}`, allowing direct access to individual patient records.  This structure avoids nested collections and complex queries, making it scalable and cost-effective.\n\nThis structure promotes Authorization Independence (CRITICAL). All data needed for security rules related to a specific patient is contained within that patient's document. No `get()` calls are necessary to validate ownership or roles.\n\nThe structure also enables secure `list` operations (QAPs). Since each document represents a single patient, listing documents within the `/basedatos` collection inherently respects security rules defined at the document level.\n\nFuture enhancements could include a separate `/users/{userId}/patient_access/{patientId}` collection if finer-grained access control (e.g., different roles for different users accessing the same patient data) is required.  However, for the stated MVP requirements, this direct patient storage model is optimal."
   }
 }
+
+    

@@ -26,7 +26,6 @@ export const patientSchema = z.object({
   velocidadFiltracionGlomerular: z.number().optional().nullable(),
   razonAlbuminaCreatinina: z.number().optional().nullable(),
   pautaDeteccionEnfermedadRenalCronica: z.string().optional().nullable(),
-  
   usandoProtocoloHearts: z.boolean().optional().nullable(),
   hipoglicemiaEpisodios: z.boolean().optional().nullable(),
   vigenciaFondoOjo: z.string().optional().nullable(),
@@ -55,7 +54,6 @@ export const patientSchema = z.object({
   ulceraVenosaActiva: z.boolean().optional().nullable(),
   accidenteCerebroVascularIsquemico: z.boolean().optional().nullable(),
   accidenteCerebroVascularHemorragico: z.boolean().optional().nullable(),
-
   circunferenciaCintura: z.number().optional().nullable(),
   glicemiaPostprandial: z.number().optional().nullable(),
   albumina: z.number().optional().nullable(),
