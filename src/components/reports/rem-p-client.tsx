@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import * as XLSX from "xlsx";
 import type { Patient } from "@/lib/types";
 import { PageHeader } from "@/components/shared/page-header";
 import {
@@ -14,6 +15,8 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { aggregateRemPData, ageGroups, type RemPData } from "@/lib/rem-p-aggregator";
 import { ScrollArea } from "../ui/scroll-area";
+import { Button } from "../ui/button";
+import { Download } from "lucide-react";
 
 type RemPClientProps = {
   patients: Patient[];
@@ -52,12 +55,57 @@ const renderSection = (title: string, data: RemPData['sections'][string]) => (
 export function RemPClient({ patients }: RemPClientProps) {
   const reportData = React.useMemo(() => aggregateRemPData(patients), [patients]);
 
+  const handleDownload = () => {
+    const header1 = ["Concepto", "Total", "", "", ...ageGroups.flatMap(age => [age, "", ""])];
+    const header2 = ["", "Ambos", "Hombres", "Mujeres", ...ageGroups.flatMap(() => ["Ambos", "Hombres", "Mujeres"])];
+    
+    const dataToExport: (string | number)[][] = [header1, header2];
+
+    Object.entries(reportData.sections).forEach(([sectionKey, sectionData]) => {
+      const sectionTitle = 
+          sectionKey === "A" ? "SECCIÓN A: PROGRAMA SALUD CARDIOVASCULAR (PSCV)"
+        : sectionKey === "B" ? "SECCIÓN B: METAS DE COMPENSACIÓN"
+        : "SECCIÓN C: VARIABLES DE SEGUIMIENTO DEL PSCV AL CORTE";
+
+      dataToExport.push([sectionTitle]);
+
+      Object.entries(sectionData).forEach(([concept, values]) => {
+        const row = [
+          concept,
+          values.total.hombres + values.total.mujeres,
+          values.total.hombres,
+          values.total.mujeres,
+          ...ageGroups.flatMap(age => {
+            const ageData = values.byAge[age] || { hombres: 0, mujeres: 0 };
+            return [ageData.hombres + ageData.mujeres, ageData.hombres, ageData.mujeres];
+          })
+        ];
+        dataToExport.push(row);
+      });
+    });
+
+    const worksheet = XLSX.utils.aoa_to_sheet(dataToExport);
+
+    // Improve column widths
+    const colWidths = header2.map((_, i) => ({ wch: i === 0 ? 50 : 10 }));
+    worksheet['!cols'] = colWidths;
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Reporte REM-P");
+    XLSX.writeFile(workbook, "reporte_rem_p.xlsx");
+  };
+
   return (
     <>
       <PageHeader
         title="Reporte REM-P"
         description="Programa Salud Cardiovascular (PSCV) según estructura MINSAL."
-      />
+      >
+        <Button onClick={handleDownload}>
+          <Download className="mr-2 h-4 w-4" />
+          Descargar Excel
+        </Button>
+      </PageHeader>
       <Card>
         <CardContent className="p-0">
           <ScrollArea className="w-full whitespace-nowrap">
