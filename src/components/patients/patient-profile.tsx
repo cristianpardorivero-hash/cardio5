@@ -11,26 +11,10 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import {
-  User,
-  Cake,
-  Heart,
-  Weight,
-  Ruler,
-  BarChart3,
-  Droplets,
-  TestTube2,
-  Thermometer,
-  Activity,
-  Biohazard,
-  Cigarette,
-  AlertTriangle,
-  Sofa,
-  PersonStanding,
-  FlaskConical,
-  Beaker,
-  Filter,
-  Scaling,
-  ClipboardList,
+  User, Cake, Heart, Weight, Ruler, BarChart3, Droplets, TestTube2, Thermometer,
+  Activity, Biohazard, Cigarette, AlertTriangle, Sofa, PersonStanding, FlaskConical,
+  Beaker, Filter, Scaling, ClipboardList, Pill, Stethoscope, Syringe, HeartPulse,
+  Foot, Brain, Eye, ShieldAlert, ShieldCheck, HeartCrack, VenetianMask, FileWarning, Dna, CheckCircle, XCircle
 } from "lucide-react";
 import { RiskAnalysis } from "./risk-analysis";
 
@@ -54,8 +38,8 @@ function InfoItem({
   }
   
   return (
-    <div className="flex items-center gap-4">
-      <Icon className="h-5 w-5 text-muted-foreground" />
+    <div className="flex items-start gap-4">
+      <Icon className="h-5 w-5 text-muted-foreground mt-0.5 shrink-0" />
       <div className="flex-1">
         <p className="text-sm text-muted-foreground">{label}</p>
         <p className="font-medium">
@@ -65,6 +49,32 @@ function InfoItem({
     </div>
   );
 }
+
+function BooleanInfoItem({
+  icon: Icon,
+  label,
+  value,
+}: {
+  icon: React.ElementType;
+  label: string;
+  value?: boolean | null;
+}) {
+  if (typeof value !== 'boolean') {
+    return null;
+  }
+
+  return (
+    <div className="flex items-center gap-3 text-sm">
+      {value ? (
+        <CheckCircle className="h-4 w-4 text-green-500 shrink-0" />
+      ) : (
+        <XCircle className="h-4 w-4 text-destructive shrink-0" />
+      )}
+      <span className={value ? "" : "text-muted-foreground"}>{label}</span>
+    </div>
+  );
+}
+
 
 export function PatientProfile({ patient }: PatientProfileProps) {
   const avatar = getAvatarById(patient.avatarId);
@@ -77,6 +87,37 @@ export function PatientProfile({ patient }: PatientProfileProps) {
     { condition: patient.obesidad, label: 'Obesidad', icon: PersonStanding },
     { condition: patient.dislipidemia, label: 'Dislipidemia', icon: FlaskConical },
   ];
+  
+  const treatments = [
+      { label: "Protocolo HEARTS", value: patient.usandoProtocoloHearts, icon: Stethoscope },
+      { label: "Hipoglicemiantes Orales", value: patient.hipoglicemiantesOrales, icon: Pill },
+      { label: "Enalapril / Losartán", value: patient.enalaprilLosartan, icon: HeartPulse },
+      { label: "Insulina", value: patient.insulina, icon: Syringe },
+      { label: "Estatina", value: patient.estatina, icon: Pill },
+      { label: "Ácido Acetilsalicílico", value: patient.acidoAcetilsalicilico, icon: Pill },
+      { label: "Otros Antihipertensivos", value: patient.otrosAntihipertensivos, icon: Pill },
+  ];
+
+  const complications = [
+      { label: "Hipoglicemia (3 episodios/año)", value: patient.hipoglicemiaEpisodios, icon: FileWarning },
+      { label: "Retinopatía Diabética", value: patient.retinopatiaDiabetica, icon: Eye },
+      { label: "Antecedentes de Infarto (IAM)", value: patient.antecedentesInfarto, icon: HeartCrack },
+      { label: "Úlcera Activa Pie Diabético", value: patient.ulceraActivaPieDiabetico, icon: Foot },
+      { label: "Nefropatía", value: patient.nefropatia, icon: Dna },
+      { label: "Enf. Arterial Periférica", value: patient.enfermedadArterialPeriferica, icon: Activity },
+      { label: "Paciente Amputado Pie Diabético", value: patient.pacienteAmputadoPieDiabetico, icon: Foot },
+      { label: "Neuropatía Diabética Sensitiva", value: patient.neuropatiaDiabeticaSensitiva, icon: VenetianMask },
+      { label: "Insuficiencia Cardíaca", value: patient.insuficienciaCardiaca, icon: HeartCrack },
+      { label: "Antec. Enf. CV Aterosclerótica", value: patient.antecEnfCardioVascularAterosclerotica, icon: ShieldAlert },
+      { label: "Sin Complicaciones", value: patient.sinComplicaciones, icon: ShieldCheck },
+      { label: "Úlcera Venosa Activa", value: patient.ulceraVenosaActiva, icon: Foot },
+      { label: "ACV Isquémico", value: patient.accidenteCerebroVascularIsquemico, icon: Brain },
+      { label: "ACV Hemorrágico", value: patient.accidenteCerebroVascularHemorragico, icon: Brain },
+  ];
+  
+  const hasTreatments = treatments.some(t => typeof t.value === 'boolean');
+  const hasComplications = complications.some(c => typeof c.value === 'boolean');
+
 
   return (
     <div className="grid gap-6 lg:grid-cols-3">
@@ -157,74 +198,44 @@ export function PatientProfile({ patient }: PatientProfileProps) {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Resultados de Laboratorio (Lípidos)</CardTitle>
-          </CardHeader>
-          <CardContent className="grid grid-cols-2 md:grid-cols-3 gap-6">
-            <InfoItem
-              icon={TestTube2}
-              label="Colesterol Total"
-              value={patient.colesterolTotal}
-              unit="mg/dL"
-            />
-            <InfoItem
-              icon={TestTube2}
-              label="Colesterol HDL"
-              value={patient.colesterolHDL}
-              unit="mg/dL"
-            />
-            <InfoItem
-              icon={TestTube2}
-              label="Colesterol LDL"
-              value={patient.colesterolLDL}
-              unit="mg/dL"
-            />
-            <InfoItem
-              icon={Droplets}
-              label="Triglicéridos"
-              value={patient.trigliceridos}
-              unit="mg/dL"
-            />
-          </CardContent>
-        </Card>
+        <div className="grid md:grid-cols-2 gap-6">
+            <Card>
+            <CardHeader>
+                <CardTitle>Resultados de Laboratorio</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+                <InfoItem icon={TestTube2} label="Colesterol Total" value={patient.colesterolTotal} unit="mg/dL" />
+                <InfoItem icon={TestTube2} label="Colesterol HDL" value={patient.colesterolHDL} unit="mg/dL" />
+                <InfoItem icon={TestTube2} label="Colesterol LDL" value={patient.colesterolLDL} unit="mg/dL" />
+                <InfoItem icon={Droplets} label="Triglicéridos" value={patient.trigliceridos} unit="mg/dL" />
+                <Separator />
+                <InfoItem icon={Beaker} label="Hemoglobina Glicosilada" value={patient.resultadoHemoglobinaGlicosilada?.toFixed(1)} unit="%" />
+                <InfoItem icon={FlaskConical} label="Creatinina" value={patient.creatinina} unit="mg/dL" />
+                <InfoItem icon={Filter} label="VFG" value={patient.velocidadFiltracionGlomerular} unit="ml/min/1.73m²" />
+                <InfoItem icon={Scaling} label="RAC" value={patient.razonAlbuminaCreatinina} unit="mg/g" />
+                <InfoItem icon={ClipboardList} label="Pauta ERC" value={patient.pautaDeteccionEnfermedadRenalCronica} />
+                 <InfoItem icon={Eye} label="Vigencia Fondo de Ojo" value={patient.vigenciaFondoOjo} />
+            </CardContent>
+            </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Resultados Renales y de Diabetes</CardTitle>
-          </CardHeader>
-          <CardContent className="grid grid-cols-2 md:grid-cols-3 gap-6">
-             <InfoItem
-                icon={Beaker}
-                label="Hemoglobina Glicosilada"
-                value={patient.resultadoHemoglobinaGlicosilada?.toFixed(1)}
-                unit="%"
-             />
-             <InfoItem
-                icon={FlaskConical}
-                label="Creatinina"
-                value={patient.creatinina}
-                unit="mg/dL"
-             />
-             <InfoItem
-                icon={Filter}
-                label="VFG"
-                value={patient.velocidadFiltracionGlomerular}
-                unit="ml/min/1.73m²"
-             />
-              <InfoItem
-                icon={Scaling}
-                label="RAC"
-                value={patient.razonAlbuminaCreatinina}
-                unit="mg/g"
-             />
-             <InfoItem
-                icon={ClipboardList}
-                label="Pauta ERC"
-                value={patient.pautaDeteccionEnfermedadRenalCronica}
-             />
-          </CardContent>
-        </Card>
+            {hasTreatments && (
+                <Card>
+                <CardHeader><CardTitle>Tratamientos</CardTitle></CardHeader>
+                <CardContent className="space-y-2">
+                    {treatments.map(item => <BooleanInfoItem key={item.label} {...item} />)}
+                </CardContent>
+                </Card>
+            )}
+        </div>
+
+        {hasComplications && (
+            <Card>
+            <CardHeader><CardTitle>Complicaciones y Antecedentes</CardTitle></CardHeader>
+            <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-2">
+                {complications.map(item => <BooleanInfoItem key={item.label} {...item} />)}
+            </CardContent>
+            </Card>
+        )}
       </div>
     </div>
   );

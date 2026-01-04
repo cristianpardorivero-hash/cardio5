@@ -18,7 +18,6 @@ import { useToast } from "@/hooks/use-toast";
 import { Loader2, Upload, File as FileIcon, CheckCircle2, Terminal, ClipboardPaste } from "lucide-react";
 import { useFirestore } from "@/firebase";
 import { collection, writeBatch, doc } from "firebase/firestore";
-import { patientSchema } from "@/lib/schemas";
 import { usePatientsContext } from "@/contexts/patients-context";
 
 // --- TIPOS ---
@@ -55,18 +54,43 @@ const columnMapping: { [key: string]: string } = {
     'Triglicéridos mg/dL': 'trigliceridos',
     'Glicemia mg/dL': 'glicemia',
     'Riesgo Cardiovascular': 'riesgoCardiovascular',
-    'Tabaquismo': 'tabaquismo',
-    'Hipertensión': 'hipertension',
-    'Diabetes': 'diabetes',
-    'Sedentarismo': 'sedentarismo',
-    'Obesidad': 'obesidad',
-    'Dislipidemia': 'dislipidemia',
     'Resultado Hemoglobina Glicosilada': 'resultadoHemoglobinaGlicosilada',
     'Creatinina': 'creatinina',
     'Velocidad Filtración Glomerular': 'velocidadFiltracionGlomerular',
     'Razón Albumina/Creatinina (RAC)': 'razonAlbuminaCreatinina',
     'Pauta de detección de Enfermedad Renal Crónica': 'pautaDeteccionEnfermedadRenalCronica',
+
+    // Nuevos campos
+    'Usando Protocolo Hearts.': 'usandoProtocoloHearts',
+    'Hipoglicemia (3 Episodios en 1 año)': 'hipoglicemiaEpisodios',
+    'Vigencia Fondo de Ojo': 'vigenciaFondoOjo',
+    'Hipoglicemiantes Orales': 'hipoglicemiantesOrales',
+    'Enalapril, Losartán': 'enalaprilLosartan',
+    'Insulina': 'insulina',
+    'Estatina': 'estatina',
+    'Ácido Acetilsalicílico': 'acidoAcetilsalicilico',
+    'Otros Antihipertensivos': 'otrosAntihipertensivos',
+    'Sedentarismo': 'sedentarismo',
+    'Tabaquismo': 'tabaquismo',
+    'Dislipidemia': 'dislipidemia',
+    'Obesidad': 'obesidad',
+    'Hipertensión': 'hipertension',
+    'Diabetes': 'diabetes',
+    'Retinopatía Diabética': 'retinopatiaDiabetica',
+    'Antecedentes de Infarto (IAM)': 'antecedentesInfarto',
+    'Ulcera Activa Pie Diabético': 'ulceraActivaPieDiabetico',
+    'Nefropatía': 'nefropatia',
+    'Enfermedad Arterial Periférica (pulsos)': 'enfermedadArterialPeriferica',
+    'Paciente Amputado Pie Diabético': 'pacienteAmputadoPieDiabetico',
+    'Neuropatía Diabética Sensitiva': 'neuropatiaDiabeticaSensitiva',
+    'Insuficiencia Cardíaca': 'insuficienciaCardiaca',
+    'Antec. Enf. CardioVascular Aterosclerótica': 'antecEnfCardioVascularAterosclerotica',
+    'Sin Complicaciones': 'sinComplicaciones',
+    'Ulcera Venosa Activa': 'ulceraVenosaActiva',
+    'Accidente Cerebro Vascular Isquémico': 'accidenteCerebroVascularIsquemico',
+    'Accidente Cerebro Vascular Hemorragico': 'accidenteCerebroVascularHemorragico',
 };
+
 
 export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
   const [file, setFile] = React.useState<File | null>(null);
@@ -166,16 +190,13 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
 
                 if (!docId) { errorCount++; continue; }
 
-                const mappedRow: any = {
-                    id: docId,
-                };
-
+                const mappedRow: any = {};
                 for (const [headerName, schemaKey] of Object.entries(columnMapping)) {
                     if (row[headerName] !== undefined && String(row[headerName]).trim() !== '') {
                         mappedRow[schemaKey] = row[headerName];
                     }
                 }
-
+                
                 const parseDate = (val: any) => {
                     if (!val) return undefined;
                     let date;
@@ -190,7 +211,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                     if (val === undefined || val === null) return undefined;
                     const s = String(val).toLowerCase().trim();
                     if (s === '') return undefined;
-                    return !(s === 'no' || s === '0' || s === 'false');
+                    return s === 'si' || s === '1' || s === 'true';
                 };
 
                 const parseNumber = (val: any) => {
@@ -204,8 +225,8 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                 if (riesgo && !['Bajo', 'Medio', 'Alto'].includes(riesgo)) riesgo = undefined;
                 
                 const sexoRaw = String(mappedRow.sexo || '').trim().toUpperCase();
-                const sexo = sexoRaw === 'M' ? 'Masculino' : sexoRaw === 'F' ? 'Femenino' : undefined;
-
+                const sexo = sexoRaw === 'M' ? 'Masculino' : sexoRaw === 'F' ? 'Femenino' : 'No especificado';
+                
                 const newData: any = {
                     id: docId,
                     nombre: mappedRow.nombre,
@@ -226,21 +247,44 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                     trigliceridos: parseNumber(mappedRow.trigliceridos),
                     glicemia: parseNumber(mappedRow.glicemia),
                     riesgoCardiovascular: riesgo,
-                    tabaquismo: parseBoolean(mappedRow.tabaquismo),
-                    hipertension: parseBoolean(mappedRow.hipertension),
-                    diabetes: parseBoolean(mappedRow.diabetes),
-                    sedentarismo: parseBoolean(mappedRow.sedentarismo),
-                    obesidad: parseBoolean(mappedRow.obesidad),
-                    dislipidemia: parseBoolean(mappedRow.dislipidemia),
                     avatarId: `patient-${(parseInt(docId) % 6) + 1}`,
                     resultadoHemoglobinaGlicosilada: parseNumber(mappedRow.resultadoHemoglobinaGlicosilada),
                     creatinina: parseNumber(mappedRow.creatinina),
                     velocidadFiltracionGlomerular: parseNumber(mappedRow.velocidadFiltracionGlomerular),
                     razonAlbuminaCreatinina: parseNumber(mappedRow.razonAlbuminaCreatinina),
                     pautaDeteccionEnfermedadRenalCronica: mappedRow.pautaDeteccionEnfermedadRenalCronica ? String(mappedRow.pautaDeteccionEnfermedadRenalCronica) : undefined,
+                    
+                    // Nuevos campos booleanos
+                    usandoProtocoloHearts: parseBoolean(mappedRow.usandoProtocoloHearts),
+                    hipoglicemiaEpisodios: parseBoolean(mappedRow.hipoglicemiaEpisodios),
+                    vigenciaFondoOjo: mappedRow.vigenciaFondoOjo ? String(mappedRow.vigenciaFondoOjo) : undefined,
+                    hipoglicemiantesOrales: parseBoolean(mappedRow.hipoglicemiantesOrales),
+                    enalaprilLosartan: parseBoolean(mappedRow.enalaprilLosartan),
+                    insulina: parseBoolean(mappedRow.insulina),
+                    estatina: parseBoolean(mappedRow.estatina),
+                    acidoAcetilsalicilico: parseBoolean(mappedRow.acidoAcetilsalicilico),
+                    otrosAntihipertensivos: parseBoolean(mappedRow.otrosAntihipertensivos),
+                    sedentarismo: parseBoolean(mappedRow.sedentarismo),
+                    tabaquismo: parseBoolean(mappedRow.tabaquismo),
+                    dislipidemia: parseBoolean(mappedRow.dislipidemia),
+                    obesidad: parseBoolean(mappedRow.obesidad),
+                    hipertension: parseBoolean(mappedRow.hipertension),
+                    diabetes: parseBoolean(mappedRow.diabetes),
+                    retinopatiaDiabetica: parseBoolean(mappedRow.retinopatiaDiabetica),
+                    antecedentesInfarto: parseBoolean(mappedRow.antecedentesInfarto),
+                    ulceraActivaPieDiabetico: parseBoolean(mappedRow.ulceraActivaPieDiabetico),
+                    nefropatia: parseBoolean(mappedRow.nefropatia),
+                    enfermedadArterialPeriferica: parseBoolean(mappedRow.enfermedadArterialPeriferica),
+                    pacienteAmputadoPieDiabetico: parseBoolean(mappedRow.pacienteAmputadoPieDiabetico),
+                    neuropatiaDiabeticaSensitiva: parseBoolean(mappedRow.neuropatiaDiabeticaSensitiva),
+                    insuficienciaCardiaca: parseBoolean(mappedRow.insuficienciaCardiaca),
+                    antecEnfCardioVascularAterosclerotica: parseBoolean(mappedRow.antecEnfCardioVascularAterosclerotica),
+                    sinComplicaciones: parseBoolean(mappedRow.sinComplicaciones),
+                    ulceraVenosaActiva: parseBoolean(mappedRow.ulceraVenosaActiva),
+                    accidenteCerebroVascularIsquemico: parseBoolean(mappedRow.accidenteCerebroVascularIsquemico),
+                    accidenteCerebroVascularHemorragico: parseBoolean(mappedRow.accidenteCerebroVascularHemorragico),
                 };
                 
-                // Remove undefined properties so they don't overwrite existing values in Firestore
                 Object.keys(newData).forEach(key => (newData as any)[key] === undefined && delete (newData as any)[key]);
 
                 const docRef = doc(patientsCollection, docId);
@@ -254,27 +298,14 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         }
 
         if (opsInBatch > 0) {
-            let attempts = 0;
-            const maxAttempts = 3;
-            let saved = false;
-
-            while (attempts < maxAttempts && !saved) {
-                try {
-                    addLog(attempts === 0 ? `Subiendo ${opsInBatch} registros...` : `Reintento ${attempts + 1}...`, "warning");
-                    await timeoutPromise(60000, batch.commit());
-                    successCount += opsInBatch;
-                    addLog(`✓ Lote guardado con éxito.`, "success");
-                    saved = true;
-                } catch (e: any) {
-                    attempts++;
-                    addLog(`Error en el lote (intento ${attempts}): ${e.message}`, "error");
-                    if (attempts < maxAttempts) {
-                        await new Promise(r => setTimeout(r, 3000));
-                    }
-                }
-            }
-            if (!saved) {
-                 errorCount += opsInBatch;
+            try {
+                addLog(`Subiendo ${opsInBatch} registros...`, "info");
+                await timeoutPromise(60000, batch.commit());
+                successCount += opsInBatch;
+                addLog(`✓ Lote guardado con éxito.`, "success");
+            } catch (e: any) {
+                errorCount += opsInBatch;
+                addLog(`Error en el lote: ${e.message}`, "error");
             }
         }
     }
@@ -291,6 +322,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     }
     setIsProcessing(false);
   };
+
 
   // --- HANDLER PARA ARCHIVO ---
   const handleProcessFile = () => {
