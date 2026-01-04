@@ -54,13 +54,11 @@ const columnMapping: { [key: string]: string } = {
     'Triglicéridos mg/dL': 'trigliceridos',
     'Glicemia mg/dL': 'glicemia',
     'Riesgo Cardiovascular': 'riesgoCardiovascular',
-    'Resultado Hemoglobina Glicosilada': 'resultadoHemoglobinaGlicosilada',
+    'Resultado-Hemoglobina-Glicosilada': 'resultadoHemoglobinaGlicosilada',
     'Creatinina': 'creatinina',
-    'Velocidad Filtración Glomerular': 'velocidadFiltracionGlomerular',
-    'Razón Albumina/Creatinina (RAC)': 'razonAlbuminaCreatinina',
+    'Velocidad de Filtración Glomerular (VFG)': 'velocidadFiltracionGlomerular',
+    'Razón Albúmina Creatinina (RAC)': 'razonAlbuminaCreatinina',
     'Pauta de detección de Enfermedad Renal Crónica': 'pautaDeteccionEnfermedadRenalCronica',
-
-    // Nuevos campos
     'Usando Protocolo Hearts.': 'usandoProtocoloHearts',
     'Hipoglicemia (3 Episodios en 1 año)': 'hipoglicemiaEpisodios',
     'Vigencia Fondo de Ojo': 'vigenciaFondoOjo',
@@ -89,6 +87,15 @@ const columnMapping: { [key: string]: string } = {
     'Ulcera Venosa Activa': 'ulceraVenosaActiva',
     'Accidente Cerebro Vascular Isquémico': 'accidenteCerebroVascularIsquemico',
     'Accidente Cerebro Vascular Hemorragico': 'accidenteCerebroVascularHemorragico',
+    'Circunferencia de Cintura (cms)': 'circunferenciaCintura',
+    'Glicemia Postprandial': 'glicemiaPostprandial',
+    'Albúmina': 'albumina',
+    'Fecha Último Electrocardiograma': 'fechaUltimoElectrocardiograma',
+    'Fecha Último RAC': 'fechaUltimoRAC',
+    'Fecha Último Holter': 'fechaUltimoHolter',
+    'Estado Nutricional': 'estadoNutricional',
+    'Tipo de Amputación en Pié Diabético': 'tipoAmputacionPieDiabetico',
+    'Tipo de Atención': 'tipoAtencion',
 };
 
 
@@ -254,7 +261,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                     razonAlbuminaCreatinina: parseNumber(mappedRow.razonAlbuminaCreatinina),
                     pautaDeteccionEnfermedadRenalCronica: mappedRow.pautaDeteccionEnfermedadRenalCronica ? String(mappedRow.pautaDeteccionEnfermedadRenalCronica) : undefined,
                     
-                    // Nuevos campos booleanos
                     usandoProtocoloHearts: parseBoolean(mappedRow.usandoProtocoloHearts),
                     hipoglicemiaEpisodios: parseBoolean(mappedRow.hipoglicemiaEpisodios),
                     vigenciaFondoOjo: mappedRow.vigenciaFondoOjo ? String(mappedRow.vigenciaFondoOjo) : undefined,
@@ -283,6 +289,16 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                     ulceraVenosaActiva: parseBoolean(mappedRow.ulceraVenosaActiva),
                     accidenteCerebroVascularIsquemico: parseBoolean(mappedRow.accidenteCerebroVascularIsquemico),
                     accidenteCerebroVascularHemorragico: parseBoolean(mappedRow.accidenteCerebroVascularHemorragico),
+
+                    circunferenciaCintura: parseNumber(mappedRow.circunferenciaCintura),
+                    glicemiaPostprandial: parseNumber(mappedRow.glicemiaPostprandial),
+                    albumina: parseNumber(mappedRow.albumina),
+                    fechaUltimoElectrocardiograma: parseDate(mappedRow.fechaUltimoElectrocardiograma),
+                    fechaUltimoRAC: parseDate(mappedRow.fechaUltimoRAC),
+                    fechaUltimoHolter: parseDate(mappedRow.fechaUltimoHolter),
+                    estadoNutricional: mappedRow.estadoNutricional ? String(mappedRow.estadoNutricional) : undefined,
+                    tipoAmputacionPieDiabetico: mappedRow.tipoAmputacionPieDiabetico ? String(mappedRow.tipoAmputacionPieDiabetico) : undefined,
+                    tipoAtencion: mappedRow.tipoAtencion ? String(mappedRow.tipoAtencion) : undefined,
                 };
                 
                 Object.keys(newData).forEach(key => (newData as any)[key] === undefined && delete (newData as any)[key]);

@@ -27,10 +27,9 @@ export const patientSchema = z.object({
   razonAlbuminaCreatinina: z.number().optional(),
   pautaDeteccionEnfermedadRenalCronica: z.string().optional(),
   
-  // Nuevos campos
   usandoProtocoloHearts: z.boolean().optional(),
   hipoglicemiaEpisodios: z.boolean().optional(),
-  vigenciaFondoOjo: z.string().optional(), // Puede ser fecha o texto
+  vigenciaFondoOjo: z.string().optional(),
   hipoglicemiantesOrales: z.boolean().optional(),
   enalaprilLosartan: z.boolean().optional(),
   insulina: z.boolean().optional(),
@@ -56,4 +55,15 @@ export const patientSchema = z.object({
   ulceraVenosaActiva: z.boolean().optional(),
   accidenteCerebroVascularIsquemico: z.boolean().optional(),
   accidenteCerebroVascularHemorragico: z.boolean().optional(),
+
+  // Nuevos campos del Excel
+  circunferenciaCintura: z.number().optional(),
+  glicemiaPostprandial: z.number().optional(),
+  albumina: z.number().optional(),
+  fechaUltimoElectrocardiograma: z.string().optional(),
+  fechaUltimoRAC: z.string().optional(),
+  fechaUltimoHolter: z.string().optional(),
+  estadoNutricional: z.string().optional(),
+  tipoAmputacionPieDiabetico: z.string().optional(),
+  tipoAtencion: z.string().optional(),
 });

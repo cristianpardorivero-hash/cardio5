@@ -14,7 +14,7 @@ import {
   User, Cake, Heart, Weight, Ruler, BarChart3, Droplets, TestTube2, Thermometer,
   Activity, Biohazard, Cigarette, AlertTriangle, Sofa, PersonStanding, FlaskConical,
   Beaker, Filter, Scaling, ClipboardList, Pill, Stethoscope, Syringe, HeartPulse,
-  Footprints, Brain, Eye, ShieldAlert, ShieldCheck, HeartCrack, VenetianMask, FileWarning, Dna, CheckCircle, XCircle
+  Footprints, Brain, Eye, ShieldAlert, ShieldCheck, HeartCrack, VenetianMask, FileWarning, Dna, CheckCircle, XCircle, FileClock, CalendarClock
 } from "lucide-react";
 import { RiskAnalysis } from "./risk-analysis";
 
@@ -140,6 +140,7 @@ export function PatientProfile({ patient }: PatientProfileProps) {
           <CardContent className="space-y-4">
             <InfoItem icon={User} label="Sexo" value={patient.sexo} />
             <InfoItem icon={Cake} label="Edad" value={patient.edadAnos} unit="años" />
+            <InfoItem icon={PersonStanding} label="Estado Nutricional" value={patient.estadoNutricional} />
              <Separator />
             <div className="space-y-2">
                 <h4 className="text-sm font-medium text-muted-foreground">Condiciones y Hábitos</h4>
@@ -178,6 +179,7 @@ export function PatientProfile({ patient }: PatientProfileProps) {
             <InfoItem icon={Weight} label="Peso" value={patient.pesoKg} unit="kg" />
             <InfoItem icon={Ruler} label="Talla" value={patient.tallaCm} unit="cm" />
             <InfoItem icon={BarChart3} label="IMC" value={patient.imc?.toFixed(1)} />
+            <InfoItem icon={Ruler} label="Circunferencia Cintura" value={patient.circunferenciaCintura} unit="cm" />
             <InfoItem
               icon={Heart}
               label="Presión Arterial"
@@ -188,6 +190,12 @@ export function PatientProfile({ patient }: PatientProfileProps) {
               icon={Thermometer}
               label="Glicemia"
               value={patient.glicemia}
+              unit="mg/dL"
+            />
+             <InfoItem
+              icon={Thermometer}
+              label="Glicemia Postprandial"
+              value={patient.glicemiaPostprandial}
               unit="mg/dL"
             />
              <InfoItem
@@ -211,10 +219,15 @@ export function PatientProfile({ patient }: PatientProfileProps) {
                 <Separator />
                 <InfoItem icon={Beaker} label="Hemoglobina Glicosilada" value={patient.resultadoHemoglobinaGlicosilada?.toFixed(1)} unit="%" />
                 <InfoItem icon={FlaskConical} label="Creatinina" value={patient.creatinina} unit="mg/dL" />
+                <InfoItem icon={Beaker} label="Albúmina" value={patient.albumina} unit="g/dL" />
                 <InfoItem icon={Filter} label="VFG" value={patient.velocidadFiltracionGlomerular} unit="ml/min/1.73m²" />
                 <InfoItem icon={Scaling} label="RAC" value={patient.razonAlbuminaCreatinina} unit="mg/g" />
+                <Separator />
                 <InfoItem icon={ClipboardList} label="Pauta ERC" value={patient.pautaDeteccionEnfermedadRenalCronica} />
-                 <InfoItem icon={Eye} label="Vigencia Fondo de Ojo" value={patient.vigenciaFondoOjo} />
+                <InfoItem icon={Eye} label="Vigencia Fondo de Ojo" value={patient.vigenciaFondoOjo} />
+                <InfoItem icon={FileClock} label="Último ECG" value={patient.fechaUltimoElectrocardiograma} />
+                <InfoItem icon={CalendarClock} label="Último RAC" value={patient.fechaUltimoRAC} />
+                <InfoItem icon={FileClock} label="Último Holter" value={patient.fechaUltimoHolter} />
             </CardContent>
             </Card>
 
