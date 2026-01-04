@@ -199,38 +199,59 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
 
                 const mappedRow: any = {};
                 for (const [headerName, schemaKey] of Object.entries(columnMapping)) {
-                    if (row[headerName] !== undefined && String(row[headerName]).trim() !== '') {
+                    if (row[headerName] !== undefined) {
                         const value = String(row[headerName]).trim();
-                        mappedRow[schemaKey] = value;
+                         if (value !== '') {
+                            mappedRow[schemaKey] = value;
+                        }
                     }
                 }
                 
                 const parseDate = (val: any) => {
-                    if (!val) return undefined;
+                    if (!val) return null;
                     let date;
-                    if (typeof val === 'number') date = new Date(Math.round((val - 25569) * 864e5));
-                    else if (typeof val === 'string') date = new Date(val);
-                    else date = new Date(val);
+                    if (typeof val === 'number') {
+                        // Tratar números de serie de Excel
+                        date = new Date(Math.round((val - 25569) * 864e5));
+                    } else if (typeof val === 'string') {
+                        // Intentar parsear varios formatos, ej. dd/mm/yyyy o yyyy-mm-dd
+                         const parts = val.split(/[\/\-]/);
+                        if (parts.length === 3) {
+                            const day = parseInt(parts[0], 10);
+                            const month = parseInt(parts[1], 10);
+                            const year = parseInt(parts[2], 10);
+                            if (year > 2000) { // formato d/m/y
+                                date = new Date(year, month - 1, day);
+                            } else if (day > 2000) { // formato y/m/d
+                                date = new Date(day, month - 1, year);
+                            }
+                        }
+                        if (!date || isNaN(date.getTime())) {
+                            date = new Date(val); // Fallback
+                        }
+                    } else {
+                        date = new Date(val);
+                    }
                     
-                    return !isNaN(date.getTime()) ? date.toISOString().split('T')[0] : undefined;
+                    return !isNaN(date.getTime()) ? date.toISOString().split('T')[0] : null;
                 };
 
                 const parseBoolean = (val: any) => {
-                    if (val === undefined || val === null) return undefined;
+                    if (val === undefined || val === null) return null;
                     const s = String(val).toLowerCase().trim();
-                    if (s === '') return undefined;
+                    if (s === '') return null;
                     return s === 'si' || s === 'sí' || s === '1' || s === 'true';
                 };
 
                 const parseNumber = (val: any) => {
-                    if (val === null || val === undefined || String(val).trim() === '') return undefined;
+                    if (val === null || val === undefined || String(val).trim() === '') return null;
                     const num = Number(String(val).replace(',', '.'));
-                    return isNaN(num) ? undefined : num;
+                    return isNaN(num) ? null : num;
                 };
 
                 let riesgo = mappedRow.riesgoCardiovascular;
                 if (riesgo === 'Moderado') riesgo = 'Medio';
-                if (riesgo && !['Bajo', 'Medio', 'Alto'].includes(riesgo)) riesgo = undefined;
+                if (riesgo && !['Bajo', 'Medio', 'Alto'].includes(riesgo)) riesgo = null;
                 
                 const sexoRaw = String(mappedRow.sexo || '').trim().toUpperCase();
                 const sexo = sexoRaw === 'M' ? 'Masculino' : sexoRaw === 'F' ? 'Femenino' : 'No especificado';
@@ -302,7 +323,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                     tipoAtencion: mappedRow.tipoAtencion,
                 };
                 
-                Object.keys(newData).forEach(key => (newData as any)[key] === undefined && delete (newData as any)[key]);
+                Object.keys(newData).forEach(key => (newData as any)[key] === null && delete (newData as any)[key]);
 
                 const docRef = doc(patientsCollection, docId);
                 batch.set(docRef, newData, { merge: true });
@@ -501,5 +522,3 @@ Paciente    Edad    Diabetes
     </Dialog>
   );
 }
-
-    
