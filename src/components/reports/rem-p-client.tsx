@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from "react";
@@ -30,24 +31,30 @@ const renderCell = (data: { hombres: number; mujeres: number }) => (
   </>
 );
 
-const renderSection = (title: string, data: RemPData['sections'][string]) => (
+const renderSection = (title: string, data: RemPData['sections'][string], isSubSection = false) => (
     <>
-        <TableRow className="bg-secondary hover:bg-secondary">
-            <TableCell colSpan={ageGroups.length * 3 + 2} className="font-bold text-secondary-foreground">
+        <TableRow className={isSubSection ? "bg-muted/50 hover:bg-muted/50" : "bg-secondary hover:bg-secondary"}>
+            <TableCell colSpan={ageGroups.length * 3 + 4} className={isSubSection ? "pl-8 font-semibold" : "font-bold text-secondary-foreground"}>
             {title}
             </TableCell>
         </TableRow>
-        {Object.entries(data).map(([concept, values]) => (
-            <TableRow key={concept}>
-                <TableCell className="font-medium sticky left-0 bg-background/95 z-10">{concept}</TableCell>
-                 {renderCell(values.total)}
-                {ageGroups.map(ageGroup => (
-                    <React.Fragment key={ageGroup}>
-                        {renderCell(values.byAge[ageGroup] || { hombres: 0, mujeres: 0 })}
-                    </React.Fragment>
-                ))}
-            </TableRow>
-        ))}
+        {Object.entries(data).map(([concept, values]) => {
+            // No renderizar conceptos vacíos que actúan como agrupadores
+            if (concept.startsWith("Antec. ECV") || concept.startsWith("Antec. IAM") || concept.startsWith("Antec. ACV")) return null;
+            if (concept.startsWith("Enfermedad renal crónica (Etapa") || concept.startsWith("Enfermedad renal crónica (Sin") || concept.startsWith("Enfermedad renal crónica (No evaluado")) return null;
+          
+            return (
+              <TableRow key={concept}>
+                  <TableCell className="font-medium sticky left-0 bg-background/95 z-10">{concept}</TableCell>
+                   {renderCell(values.total)}
+                  {ageGroups.map(ageGroup => (
+                      <React.Fragment key={ageGroup}>
+                          {renderCell(values.byAge[ageGroup] || { hombres: 0, mujeres: 0 })}
+                      </React.Fragment>
+                  ))}
+              </TableRow>
+            )
+        })}
     </>
 );
 
@@ -61,33 +68,31 @@ export function RemPClient({ patients }: RemPClientProps) {
     
     const dataToExport: (string | number)[][] = [header1, header2];
 
-    Object.entries(reportData.sections).forEach(([sectionKey, sectionData]) => {
-      const sectionTitle = 
-          sectionKey === "A" ? "SECCIÓN A: PROGRAMA SALUD CARDIOVASCULAR (PSCV)"
-        : sectionKey === "B" ? "SECCIÓN B: METAS DE COMPENSACIÓN"
-        : "SECCIÓN C: VARIABLES DE SEGUIMIENTO DEL PSCV AL CORTE";
+    const processSectionForExport = (sectionTitle: string, sectionData: RemPData['sections'][string]) => {
+        dataToExport.push([sectionTitle]);
+        Object.entries(sectionData).forEach(([concept, values]) => {
+            const row = [
+              concept,
+              values.total.hombres + values.total.mujeres,
+              values.total.hombres,
+              values.total.mujeres,
+              ...ageGroups.flatMap(age => {
+                const ageData = values.byAge[age] || { hombres: 0, mujeres: 0 };
+                return [ageData.hombres + ageData.mujeres, ageData.hombres, ageData.mujeres];
+              })
+            ];
+            dataToExport.push(row);
+        });
+    };
+    
+    processSectionForExport("SECCIÓN A: PROGRAMA SALUD CARDIOVASCULAR (PSCV)", reportData.sections.A);
+    processSectionForExport("SECCIÓN B: METAS DE COMPENSACIÓN", reportData.sections.B);
+    processSectionForExport("SECCIÓN C: VARIABLES DE SEGUIMIENTO DEL PSCV AL CORTE", reportData.sections.C);
 
-      dataToExport.push([sectionTitle]);
-
-      Object.entries(sectionData).forEach(([concept, values]) => {
-        const row = [
-          concept,
-          values.total.hombres + values.total.mujeres,
-          values.total.hombres,
-          values.total.mujeres,
-          ...ageGroups.flatMap(age => {
-            const ageData = values.byAge[age] || { hombres: 0, mujeres: 0 };
-            return [ageData.hombres + ageData.mujeres, ageData.hombres, ageData.mujeres];
-          })
-        ];
-        dataToExport.push(row);
-      });
-    });
 
     const worksheet = XLSX.utils.aoa_to_sheet(dataToExport);
 
-    // Improve column widths
-    const colWidths = header2.map((_, i) => ({ wch: i === 0 ? 50 : 10 }));
+    const colWidths = header2.map((_, i) => ({ wch: i === 0 ? 60 : 10 }));
     worksheet['!cols'] = colWidths;
 
     const workbook = XLSX.utils.book_new();
@@ -108,11 +113,11 @@ export function RemPClient({ patients }: RemPClientProps) {
       </PageHeader>
       <Card>
         <CardContent className="p-0">
-          <ScrollArea className="w-full whitespace-nowrap">
+          <ScrollArea className="w-full whitespace-nowrap" style={{ height: "calc(100vh - 220px)" }}>
             <Table className="w-full">
               <TableHeader>
                 <TableRow>
-                  <TableHead rowSpan={2} className="sticky left-0 bg-background/95 z-20">Concepto</TableHead>
+                  <TableHead rowSpan={2} className="sticky left-0 bg-background/95 z-20 min-w-[300px]">Concepto</TableHead>
                   <TableHead colSpan={3} className="text-center border-l">Total</TableHead>
                   {ageGroups.map((ageGroup) => (
                     <TableHead key={ageGroup} colSpan={3} className="text-center border-l">
@@ -134,9 +139,9 @@ export function RemPClient({ patients }: RemPClientProps) {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {renderSection("SECCIÓN A: PROGRAMA SALUD CARDIOVASCULAR (PSCV)", reportData.sections["A"])}
-                {renderSection("SECCIÓN B: METAS DE COMPENSACIÓN", reportData.sections["B"])}
-                {renderSection("SECCIÓN C: VARIABLES DE SEGUIMIENTO DEL PSCV AL CORTE", reportData.sections["C"])}
+                {renderSection("SECCIÓN A: PROGRAMA SALUD CARDIOVASCULAR (PSCV)", reportData.sections.A)}
+                {renderSection("SECCIÓN B: METAS DE COMPENSACIÓN", reportData.sections.B)}
+                {renderSection("SECCIÓN C: VARIABLES DE SEGUIMIENTO DEL PSCV AL CORTE", reportData.sections.C)}
               </TableBody>
             </Table>
           </ScrollArea>
@@ -145,3 +150,5 @@ export function RemPClient({ patients }: RemPClientProps) {
     </>
   );
 }
+
+    
