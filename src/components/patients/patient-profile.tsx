@@ -132,7 +132,7 @@ export function PatientProfile({ patient }: PatientProfileProps) {
             <InfoItem
               icon={Heart}
               label="Presión Arterial"
-              value={patient.presionSistolica && patient.presionDiastolica ? `${patient.presionSistolica} / ${patient.presionDiastolica}` : undefined}
+              value={patient.presionSistolica && patient.presionDiastolica ? `${patient.presionSistolica} / ${patient.presionDiastolica}` : 'N/A'}
               unit="mmHg"
             />
             <InfoItem
@@ -184,5 +184,3 @@ export function PatientProfile({ patient }: PatientProfileProps) {
     </div>
   );
 }
-
-    

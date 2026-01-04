@@ -56,11 +56,15 @@ export function DashboardClient({ patients }: DashboardClientProps) {
       diabetes: patients.filter(p => p.diabetes).length,
       hipertension: patients.filter(p => p.hipertension).length,
       tabaquismo: patients.filter(p => p.tabaquismo).length,
+      obesidad: patients.filter(p => p.obesidad).length,
+      dislipidemia: patients.filter(p => p.dislipidemia).length,
     };
     return [
       { name: "Diabetes", value: counts.diabetes, fill: "hsl(var(--chart-1))" },
       { name: "Hipertensión", value: counts.hipertension, fill: "hsl(var(--chart-2))" },
       { name: "Tabaquismo", value: counts.tabaquismo, fill: "hsl(var(--chart-3))" },
+      { name: "Obesidad", value: counts.obesidad, fill: "hsl(var(--chart-4))" },
+      { name: "Dislipidemia", value: counts.dislipidemia, fill: "hsl(var(--chart-5))" },
     ];
   }, [patients]);
   
@@ -79,6 +83,14 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     tabaquismo: {
         label: "Tabaquismo",
         color: "hsl(var(--chart-3))",
+    },
+     obesidad: {
+        label: "Obesidad",
+        color: "hsl(var(--chart-4))",
+    },
+    dislipidemia: {
+        label: "Dislipidemia",
+        color: "hsl(var(--chart-5))",
     },
   } satisfies ChartConfig;
 
