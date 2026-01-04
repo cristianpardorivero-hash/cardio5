@@ -257,6 +257,67 @@
         "avatarId": {
           "type": "string",
           "description": "Identifier for the patient's avatar image."
+        },
+        "numero": {
+          "type": "string",
+          "description": "Numero."
+        },
+        "fechaControl": {
+          "type": "string",
+          "format": "date",
+          "description": "Fecha Control."
+        },
+        "rem": {
+          "type": "string",
+          "description": "Rem."
+        },
+        "prestacion": {
+          "type": "string",
+          "description": "Prestacion."
+        },
+        "establecimiento": {
+          "type": "string",
+          "description": "Establecimiento."
+        },
+        "funcionario": {
+          "type": "string",
+          "description": "Funcionario."
+        },
+        "tipoFuncionario": {
+          "type": "string",
+          "description": "Tipo Funcionario."
+        },
+        "beneficiario": {
+          "type": "string",
+          "description": "Beneficiario."
+        },
+        "prevision": {
+          "type": "string",
+          "description": "Prevision."
+        },
+        "clasificacionBeneficiarioFonasa": {
+          "type": "string",
+          "description": "Clasificacion Beneficiario Fonasa."
+        },
+        "edadMeses": {
+          "type": "number",
+          "description": "Edad en Meses."
+        },
+        "edadDias": {
+          "type": "number",
+          "description": "Edad en Dias."
+        },
+        "familia": {
+          "type": "string",
+          "description": "Familia."
+        },
+        "sector": {
+          "type": "string",
+          "description": "Sector."
+        },
+        "estratificacionRiesgoActual": {
+          "type": "string",
+          "description": "Estratificacion Riesgo Actual."
         }
       },
       "required": [
