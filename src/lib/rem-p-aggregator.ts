@@ -349,31 +349,41 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     // --- Enfermedad Renal Crónica (ERC) Section ---
     const pautaIsDefined = pautaERC && pautaERC !== 'no evaluado';
 
+    let ercCounted = false;
     if (pautaIsDefined) {
       if (pautaERC.includes('sin enfermedad renal')) {
         increment(secC["Sin enfermedad renal (S/ERC)"], ageGroup, gender);
-        increment(secC["TOTAL"], ageGroup, gender);
+        ercCounted = true;
       } else if (pautaERC.includes('etapa g1')) {
         increment(secC["Etapa G1"], ageGroup, gender);
-        increment(secC["TOTAL"], ageGroup, gender);
+        ercCounted = true;
       } else if (pautaERC.includes('etapa g2')) {
         increment(secC["Etapa G2"], ageGroup, gender);
-        increment(secC["TOTAL"], ageGroup, gender);
+        ercCounted = true;
       } else if (pautaERC.includes('etapa g3a')) {
         increment(secC["Etapa G3a"], ageGroup, gender);
-        increment(secC["TOTAL"], ageGroup, gender);
+        ercCounted = true;
       } else if (pautaERC.includes('etapa g3b')) {
         increment(secC["Etapa G3b"], ageGroup, gender);
-        increment(secC["TOTAL"], ageGroup, gender);
+        ercCounted = true;
       } else if (pautaERC.includes('etapa g4')) {
         increment(secC["Etapa G4"], ageGroup, gender);
-        increment(secC["TOTAL"], ageGroup, gender);
+        ercCounted = true;
       } else if (pautaERC.includes('etapa g5')) {
         increment(secC["Etapa G5"], ageGroup, gender);
-        increment(secC["TOTAL"], ageGroup, gender);
+        ercCounted = true;
       }
-    } else {
-      increment(secC["Desconoce si tiene ERC"], ageGroup, gender);
+    }
+    
+    if (!pautaIsDefined || pautaERC === 'no evaluado') {
+        increment(secC["Desconoce si tiene ERC"], ageGroup, gender);
+        ercCounted = true; // Also counts towards TOTAL
+    }
+    
+    // The TOTAL is the sum of all categories above it, including "Desconoce".
+    // Each patient should only be counted once in this section.
+    if(ercCounted) {
+        increment(secC["TOTAL"], ageGroup, gender);
     }
   }
 
