@@ -15,7 +15,6 @@ import {
   Droplet,
   Target,
   Footprints,
-  BarChart,
 } from "lucide-react";
 import {
   ChartContainer,
@@ -86,12 +85,26 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     const htPatients = patients.filter((p) => p.hipertension === true);
     const dmPatients = patients.filter((p) => p.diabetes === true);
 
-    const htCompensated = htPatients.filter(
-      (p) => (p.presionSistolica ?? 0) < 140 && (p.presionDiastolica ?? 0) < 90
-    ).length;
-    const dmCompensated = dmPatients.filter(
-      (p) => (p.resultadoHemoglobinaGlicosilada ?? 100) < 7
-    ).length;
+    const htCompensated = htPatients.filter((p) => {
+        const edad = p.edadAnos ?? 0;
+        const sistolica = p.presionSistolica ?? 0;
+        const diastolica = p.presionDiastolica ?? 0;
+
+        if (edad > 79) {
+            return sistolica < 150 && diastolica < 90;
+        }
+        return sistolica < 140 && diastolica < 90;
+    }).length;
+
+    const dmCompensated = dmPatients.filter((p) => {
+        const edad = p.edadAnos ?? 0;
+        const hba1c = p.resultadoHemoglobinaGlicosilada ?? 100;
+        if (edad > 79) {
+            return hba1c < 8;
+        }
+        return hba1c < 7;
+    }).length;
+
     const ldlCompensated = patients.filter(
       (p) => (p.colesterolLDL ?? 200) < 100
     ).length;
@@ -193,14 +206,14 @@ export function DashboardClient({ patients }: DashboardClientProps) {
             value={`${htCompensatedPercent}%`}
             description={`de ${totalHT} pacientes hipertensos`}
             icon={HeartPulse}
-            badgeValue="< 140/90"
+            badgeValue="<140/90 (<150/90 >79a)"
         />
         <IndicatorCard
             title="Compensación de Diabetes"
             value={`${dmCompensatedPercent}%`}
             description={`de ${totalDM} pacientes diabéticos`}
             icon={Droplet}
-            badgeValue="HbA1c < 7%"
+            badgeValue="HbA1c <7% (<8% >79a)"
         />
          <IndicatorCard
             title="Compensación Colesterol LDL"
