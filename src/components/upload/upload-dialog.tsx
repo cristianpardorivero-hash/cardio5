@@ -61,7 +61,11 @@ const columnMapping: { [key: string]: string } = {
     'Diabetes': 'diabetes',
     'Sedentarismo': 'sedentarismo',
     'Obesidad': 'obesidad',
-    'Dislipidemia': 'dislipidemia'
+    'Dislipidemia': 'dislipidemia',
+    'Resultado Hemoglobina Glicosilada': 'resultadoHemoglobinaGlicosilada',
+    'Creatinina': 'creatinina',
+    'Velocidad Filtración Glomerular': 'velocidadFiltracionGlomerular',
+    'Razón Albumina/Creatinina (RAC)': 'razonAlbuminaCreatinina'
 };
 
 export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
@@ -231,6 +235,10 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                     obesidad: parseBoolean(mappedRow.obesidad),
                     dislipidemia: parseBoolean(mappedRow.dislipidemia),
                     avatarId: mappedRow.avatarId,
+                    resultadoHemoglobinaGlicosilada: parseNumber(mappedRow.resultadoHemoglobinaGlicosilada),
+                    creatinina: parseNumber(mappedRow.creatinina),
+                    velocidadFiltracionGlomerular: parseNumber(mappedRow.velocidadFiltracionGlomerular),
+                    razonAlbuminaCreatinina: parseNumber(mappedRow.razonAlbuminaCreatinina),
                 };
                 
                 const docRef = doc(patientsCollection, docId);

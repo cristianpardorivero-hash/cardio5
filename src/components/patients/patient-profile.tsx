@@ -27,6 +27,9 @@ import {
   Sofa,
   PersonStanding,
   FlaskConical,
+  Beaker,
+  Filter,
+  Scaling,
 } from "lucide-react";
 import { RiskAnalysis } from "./risk-analysis";
 
@@ -45,13 +48,17 @@ function InfoItem({
   value?: string | number;
   unit?: string;
 }) {
+  if (value === undefined || value === null || value === '') {
+    return null;
+  }
+  
   return (
     <div className="flex items-center gap-4">
       <Icon className="h-5 w-5 text-muted-foreground" />
       <div className="flex-1">
         <p className="text-sm text-muted-foreground">{label}</p>
         <p className="font-medium">
-          {value ?? 'N/A'} {value ? unit : ''}
+          {value} {unit ?? ''}
         </p>
       </div>
     </div>
@@ -132,7 +139,7 @@ export function PatientProfile({ patient }: PatientProfileProps) {
             <InfoItem
               icon={Heart}
               label="Presión Arterial"
-              value={patient.presionSistolica && patient.presionDiastolica ? `${patient.presionSistolica} / ${patient.presionDiastolica}` : 'N/A'}
+              value={patient.presionSistolica && patient.presionDiastolica ? `${patient.presionSistolica} / ${patient.presionDiastolica}` : undefined}
               unit="mmHg"
             />
             <InfoItem
@@ -151,7 +158,7 @@ export function PatientProfile({ patient }: PatientProfileProps) {
 
         <Card>
           <CardHeader>
-            <CardTitle>Resultados de Laboratorio</CardTitle>
+            <CardTitle>Resultados de Laboratorio (Lípidos)</CardTitle>
           </CardHeader>
           <CardContent className="grid grid-cols-2 md:grid-cols-3 gap-6">
             <InfoItem
@@ -178,6 +185,38 @@ export function PatientProfile({ patient }: PatientProfileProps) {
               value={patient.trigliceridos}
               unit="mg/dL"
             />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Resultados Renales y de Diabetes</CardTitle>
+          </CardHeader>
+          <CardContent className="grid grid-cols-2 md:grid-cols-3 gap-6">
+             <InfoItem
+                icon={Beaker}
+                label="Hemoglobina Glicosilada"
+                value={patient.resultadoHemoglobinaGlicosilada?.toFixed(1)}
+                unit="%"
+             />
+             <InfoItem
+                icon={FlaskConical}
+                label="Creatinina"
+                value={patient.creatinina}
+                unit="mg/dL"
+             />
+             <InfoItem
+                icon={Filter}
+                label="VFG"
+                value={patient.velocidadFiltracionGlomerular}
+                unit="ml/min/1.73m²"
+             />
+              <InfoItem
+                icon={Scaling}
+                label="RAC"
+                value={patient.razonAlbuminaCreatinina}
+                unit="mg/g"
+             />
           </CardContent>
         </Card>
       </div>

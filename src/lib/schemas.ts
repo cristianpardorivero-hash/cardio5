@@ -27,6 +27,8 @@ export const patientSchema = z.object({
   obesidad: z.boolean().optional(),
   dislipidemia: z.boolean().optional(),
   avatarId: z.string(),
+  resultadoHemoglobinaGlicosilada: z.number().optional(),
+  creatinina: z.number().optional(),
+  velocidadFiltracionGlomerular: z.number().optional(),
+  razonAlbuminaCreatinina: z.number().optional(),
 });
-
-    
