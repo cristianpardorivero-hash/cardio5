@@ -31,8 +31,8 @@ const renderCell = (data: { hombres: number; mujeres: number }) => (
   </>
 );
 
-const renderSection = (title: string, data: RemPData['sections'][string], isSubSection = false) => {
-    // Definir los agrupadores que no deben renderizarse como filas de datos
+const renderSection = (title: string, data: RemPData['sections'][string]) => {
+    // Define the group headers that should not be rendered as data rows.
     const groupHeaders = [
         "Clasificación del Riesgo Cardiovascular",
         "Personas bajo control según patología y factores de riesgo (existencia)",
@@ -53,12 +53,13 @@ const renderSection = (title: string, data: RemPData['sections'][string], isSubS
     
     return (
         <>
-            <TableRow className={isSubSection ? "bg-muted/50 hover:bg-muted/50" : "bg-secondary hover:bg-secondary"}>
-                <TableCell colSpan={ageGroups.length * 3 + 4} className={isSubSection ? "pl-8 font-semibold" : "font-bold text-secondary-foreground"}>
+            <TableRow className="bg-secondary hover:bg-secondary">
+                <TableCell colSpan={ageGroups.length * 3 + 4} className="font-bold text-secondary-foreground">
                 {title}
                 </TableCell>
             </TableRow>
             {Object.entries(data).map(([concept, values]) => {
+                // If the concept is a group header, render it as a header row.
                 if (groupHeaders.includes(concept)) {
                     return (
                         <TableRow key={concept} className="bg-muted/20 hover:bg-muted/20">
@@ -69,9 +70,10 @@ const renderSection = (title: string, data: RemPData['sections'][string], isSubS
                     );
                 }
             
+                // Otherwise, render it as a data row.
                 return (
                   <TableRow key={concept}>
-                      <TableCell className="font-medium sticky left-0 bg-background/95 z-10 pl-8">{concept}</TableCell>
+                      <TableCell className="font-medium sticky left-0 bg-background/95 z-10">{concept}</TableCell>
                        {renderCell(values.total)}
                       {ageGroups.map(ageGroup => (
                           <React.Fragment key={ageGroup}>
