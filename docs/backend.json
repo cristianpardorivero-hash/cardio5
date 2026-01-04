@@ -1,110 +1,420 @@
 {
   "entities": {
-    "PatientProfile": {
-      "title": "Patient Profile",
-      "description": "Represents a patient's profile in the system.",
+    "Patient": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Patient",
       "type": "object",
+      "description": "Represents a patient with their demographic and medical information.",
       "properties": {
         "id": {
           "type": "string",
-          "description": "The unique identifier for the patient."
+          "description": "Unique identifier for the Patient entity."
         },
-        "nombre": {
+        "patientNumber": {
           "type": "string",
-          "description": "The full name of the patient."
+          "description": "Patient identification number."
         },
-        "fechaAtencion": {
+        "attentionDate": {
           "type": "string",
-          "format": "date",
-          "description": "The date of the last appointment."
+          "description": "Date of attention.",
+          "format": "date-time"
+        },
+        "rem": {
+          "type": "string",
+          "description": "REM code."
+        },
+        "prestacion": {
+          "type": "string",
+          "description": "Service provided."
+        },
+        "establecimiento": {
+          "type": "string",
+          "description": "Establishment where the service was provided."
+        },
+        "funcionario": {
+          "type": "string",
+          "description": "Name of the staff member."
+        },
+        "tipoFuncionario": {
+          "type": "string",
+          "description": "Type of staff member."
+        },
+        "beneficiario": {
+          "type": "string",
+          "description": "Beneficiary name."
+        },
+        "prevision": {
+          "type": "string",
+          "description": "Healthcare plan."
+        },
+        "clasificacionBeneficiarioFonasa": {
+          "type": "string",
+          "description": "Fonasa beneficiary classification."
         },
         "sexo": {
           "type": "string",
-          "enum": ["Masculino", "Femenino"],
-          "description": "The gender of the patient."
+          "description": "Patient's sex."
         },
         "edadAnos": {
           "type": "number",
-          "description": "The age of the patient in years."
+          "description": "Patient's age in years."
         },
-        "diagnostico1": {
+        "edadMeses": {
+          "type": "number",
+          "description": "Patient's age in months."
+        },
+        "edadDias": {
+          "type": "number",
+          "description": "Patient's age in days."
+        },
+        "familia": {
           "type": "string",
-          "description": "The primary diagnosis for the patient."
+          "description": "Family information."
         },
-        "pesoKg": {
-          "type": "number",
-          "description": "The weight of the patient in kilograms."
+        "sector": {
+          "type": "string",
+          "description": "Sector information."
         },
-        "tallaCm": {
-          "type": "number",
-          "description": "The height of the patient in centimeters."
+        "diagnostico1Cie10": {
+          "type": "string",
+          "description": "Primary diagnosis (CIE10 code)."
         },
-        "imc": {
-          "type": "number",
-          "description": "The Body Mass Index of the patient."
+        "diagnostico2Cie10": {
+          "type": "string",
+          "description": "Secondary diagnosis (CIE10 code)."
         },
-        "presionSistolica": {
-          "type": "number",
-          "description": "The systolic blood pressure."
+        "diagnostico3Cie10": {
+          "type": "string",
+          "description": "Tertiary diagnosis (CIE10 code)."
         },
-        "presionDiastolica": {
+        "estratificacionRiesgoActual": {
+          "type": "string",
+          "description": "Current risk stratification."
+        },
+        "resultadoHemoglobinaGlicosilada": {
           "type": "number",
-          "description": "The diastolic blood pressure."
+          "description": "Glycated hemoglobin result."
         },
         "colesterolTotal": {
           "type": "number",
-          "description": "The total cholesterol level."
+          "description": "Total cholesterol level."
+        },
+        "pesoKg": {
+          "type": "number",
+          "description": "Weight in kilograms."
+        },
+        "tallaCm": {
+          "type": "number",
+          "description": "Height in centimeters."
+        },
+        "presionArterialSistolica": {
+          "type": "number",
+          "description": "Systolic blood pressure."
+        },
+        "presionArterialDiastolica": {
+          "type": "number",
+          "description": "Diastolic blood pressure."
+        },
+        "imc": {
+          "type": "number",
+          "description": "Body Mass Index."
         },
         "colesterolHDL": {
           "type": "number",
-          "description": "The HDL cholesterol level."
+          "description": "HDL cholesterol level."
         },
         "colesterolLDL": {
           "type": "number",
-          "description": "The LDL cholesterol level."
+          "description": "LDL cholesterol level."
+        },
+        "circunferenciaCintura": {
+          "type": "number",
+          "description": "Waist circumference in centimeters."
         },
         "trigliceridos": {
           "type": "number",
-          "description": "The triglycerides level."
+          "description": "Triglycerides level."
         },
         "glicemia": {
           "type": "number",
-          "description": "The glucose level."
+          "description": "Blood glucose level."
+        },
+        "fechaControl": {
+          "type": "string",
+          "description": "Date of control.",
+          "format": "date-time"
+        },
+        "glicemiaPostprandial": {
+          "type": "number",
+          "description": "Postprandial blood glucose."
+        },
+        "creatinina": {
+          "type": "number",
+          "description": "Creatinine level."
+        },
+        "albumina": {
+          "type": "number",
+          "description": "Albumin level."
+        },
+        "velocidadFiltracionGlomerular": {
+          "type": "number",
+          "description": "Glomerular filtration rate."
+        },
+        "razonAlbuminaCreatinina": {
+          "type": "number",
+          "description": "Albumin/creatinine ratio."
+        },
+        "fechaUltimoElectrocardiograma": {
+          "type": "string",
+          "description": "Date of last electrocardiogram.",
+          "format": "date-time"
+        },
+        "fechaUltimoRAC": {
+          "type": "string",
+          "description": "Date of last RAC test.",
+          "format": "date-time"
+        },
+        "fechaUltimoHolter": {
+          "type": "string",
+          "description": "Date of last Holter monitor.",
+          "format": "date-time"
+        },
+        "estadoNutricional": {
+          "type": "string",
+          "description": "Nutritional status."
+        },
+        "tipoAmputacionPieDiabetico": {
+          "type": "string",
+          "description": "Type of amputation in diabetic foot."
         },
         "riesgoCardiovascular": {
           "type": "string",
-          "enum": ["Bajo", "Medio", "Alto"],
-          "description": "The cardiovascular risk level."
+          "description": "Cardiovascular risk."
+        },
+        "pautaDeteccionEnfermedadRenalCronica": {
+          "type": "string",
+          "description": "Screening guideline for chronic kidney disease."
+        },
+        "tipoAtencion": {
+          "type": "string",
+          "description": "Type of care."
+        },
+        "usandoProtocoloHearts": {
+          "type": "boolean",
+          "description": "Whether using HEARTS protocol."
+        },
+        "hipoglicemiaEpisodios": {
+          "type": "boolean",
+          "description": "Hypoglycemia episodes (3 in 1 year)."
+        },
+        "vigenciaFondoOjo": {
+          "type": "string",
+          "description": "Validity of fundus examination."
+        },
+        "hipoglicemiantesOrales": {
+          "type": "boolean",
+          "description": "Oral hypoglycemic agents."
+        },
+        "enalaprilLosartan": {
+          "type": "boolean",
+          "description": "Enalapril, Losartan."
+        },
+        "insulina": {
+          "type": "boolean",
+          "description": "Insulin."
+        },
+        "estatina": {
+          "type": "boolean",
+          "description": "Statin."
+        },
+        "acidoAcetilsalicilico": {
+          "type": "boolean",
+          "description": "Acetylsalicylic acid."
+        },
+        "otrosAntihipertensivos": {
+          "type": "boolean",
+          "description": "Other antihypertensives."
+        },
+        "sedentarismo": {
+          "type": "boolean",
+          "description": "Sedentarism."
         },
         "tabaquismo": {
           "type": "boolean",
-          "description": "Whether the patient is a smoker."
+          "description": "Smoking."
+        },
+        "dislipidemia": {
+          "type": "boolean",
+          "description": "Dyslipidemia."
+        },
+        "obesidad": {
+          "type": "boolean",
+          "description": "Obesity."
         },
         "hipertension": {
           "type": "boolean",
-          "description": "Whether the patient has hypertension."
+          "description": "Hypertension."
         },
         "diabetes": {
           "type": "boolean",
-          "description": "Whether the patient has diabetes."
+          "description": "Diabetes."
         },
-        "avatarId": {
-          "type": "string",
-          "description": "The ID for the patient's avatar image."
+        "retinopatiaDiabetica": {
+          "type": "boolean",
+          "description": "Diabetic retinopathy."
+        },
+        "antecedentesInfarto": {
+          "type": "boolean",
+          "description": "History of infarction (IAM)."
+        },
+        "ulceraActivaPieDiabetico": {
+          "type": "boolean",
+          "description": "Active diabetic foot ulcer."
+        },
+        "nefropatia": {
+          "type": "boolean",
+          "description": "Nephropathy."
+        },
+        "enfermedadArterialPeriferica": {
+          "type": "boolean",
+          "description": "Peripheral arterial disease."
+        },
+        "pacienteAmputadoPieDiabetico": {
+          "type": "boolean",
+          "description": "Patient amputated diabetic foot."
+        },
+        "neuropatiaDiabeticaSensitiva": {
+          "type": "boolean",
+          "description": "Sensitive diabetic neuropathy."
+        },
+        "insuficienciaCardiaca": {
+          "type": "boolean",
+          "description": "Heart failure."
+        },
+        "antecEnfCardioVascularAterosclerotica": {
+          "type": "boolean",
+          "description": "History of atherosclerotic cardiovascular disease."
+        },
+        "sinComplicaciones": {
+          "type": "boolean",
+          "description": "Without complications."
+        },
+        "ulceraVenosaActiva": {
+          "type": "boolean",
+          "description": "Active venous ulcer."
+        },
+        "accidenteCerebroVascularIsquemico": {
+          "type": "boolean",
+          "description": "Ischemic stroke."
+        },
+        "accidenteCerebroVascularHemorragico": {
+          "type": "boolean",
+          "description": "Hemorrhagic stroke."
         }
       },
-      "required": ["id", "nombre", "fechaAtencion", "sexo", "edadAnos", "riesgoCardiovascular", "avatarId"]
+      "required": [
+        "id",
+        "attentionDate",
+        "rem",
+        "prestacion",
+        "establecimiento",
+        "funcionario",
+        "tipoFuncionario",
+        "beneficiario",
+        "prevision",
+        "clasificacionBeneficiarioFonasa",
+        "sexo",
+        "edadAnos",
+        "edadMeses",
+        "edadDias",
+        "familia",
+        "sector",
+        "diagnostico1Cie10",
+        "diagnostico2Cie10",
+        "diagnostico3Cie10",
+        "estratificacionRiesgoActual",
+        "resultadoHemoglobinaGlicosilada",
+        "colesterolTotal",
+        "pesoKg",
+        "tallaCm",
+        "presionArterialSistolica",
+        "presionArterialDiastolica",
+        "imc",
+        "colesterolHDL",
+        "colesterolLDL",
+        "circunferenciaCintura",
+        "trigliceridos",
+        "glicemia",
+        "fechaControl",
+        "glicemiaPostprandial",
+        "creatinina",
+        "albumina",
+        "velocidadFiltracionGlomerular",
+        "razonAlbuminaCreatinina",
+        "fechaUltimoElectrocardiograma",
+        "fechaUltimoRAC",
+        "fechaUltimoHolter",
+        "estadoNutricional",
+        "tipoAmputacionPieDiabetico",
+        "riesgoCardiovascular",
+        "pautaDeteccionEnfermedadRenalCronica",
+        "tipoAtencion",
+        "usandoProtocoloHearts",
+        "hipoglicemiaEpisodios",
+        "vigenciaFondoOjo",
+        "hipoglicemiantesOrales",
+        "enalaprilLosartan",
+        "insulina",
+        "estatina",
+        "acidoAcetilsalicilico",
+        "otrosAntihipertensivos",
+        "sedentarismo",
+        "tabaquismo",
+        "dislipidemia",
+        "obesidad",
+        "hipertension",
+        "diabetes",
+        "retinopatiaDiabetica",
+        "antecedentesInfarto",
+        "ulceraActivaPieDiabetico",
+        "nefropatia",
+        "enfermedadArterialPeriferica",
+        "pacienteAmputadoPieDiabetico",
+        "neuropatiaDiabeticaSensitiva",
+        "insuficienciaCardiaca",
+        "antecEnfCardioVascularAterosclerotica",
+        "sinComplicaciones",
+        "ulceraVenosaActiva",
+        "accidenteCerebroVascularIsquemico",
+        "accidenteCerebroVascularHemorragico"
+      ]
     }
   },
   "auth": {
-    "providers": []
+    "providers": [
+      "password",
+      "anonymous"
+    ]
   },
   "firestore": {
-    "/basedatos/{patientId}": {
-      "schema": {
-        "$ref": "#/entities/PatientProfile"
-      },
-      "description": "Stores individual patient profile documents."
-    }
+    "structure": [
+      {
+        "path": "/patients/{patientId}",
+        "definition": {
+          "entityName": "Patient",
+          "schema": {
+            "$ref": "#/backend/entities/Patient"
+          },
+          "description": "Stores patient data. Each document represents a single patient. Includes patient identification and medical metrics for analysis.",
+          "params": [
+            {
+              "name": "patientId",
+              "description": "Unique identifier for the patient."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The database structure is designed to efficiently store and retrieve patient data, focusing on individual patient analysis as requested by the user.  The primary collection is `/patients/{patientId}`, allowing direct access to individual patient records.  This structure avoids nested collections and complex queries, making it scalable and cost-effective.\n\nThis structure promotes Authorization Independence (CRITICAL). All data needed for security rules related to a specific patient is contained within that patient's document. No `get()` calls are necessary to validate ownership or roles.\n\nThe structure also enables secure `list` operations (QAPs). Since each document represents a single patient, listing documents within the `/patients` collection inherently respects security rules defined at the document level.\n\nFuture enhancements could include a separate `/users/{userId}/patient_access/{patientId}` collection if finer-grained access control (e.g., different roles for different users accessing the same patient data) is required.  However, for the stated MVP requirements, this direct patient storage model is optimal."
   }
 }

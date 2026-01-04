@@ -1,12 +1,75 @@
 rules_version = '2';
 
+/**
+ * @file firestore.rules
+ * @description Security rules for a medical application's Firestore database.
+ *
+ * ## Core Philosophy
+ * This ruleset establishes a baseline security posture for an application handling sensitive patient medical data.
+ * The primary security requirement is that only authenticated, non-anonymous users can interact with the data.
+ * Due to the lack of specific user roles or data ownership fields in the current data model, access is granted
+ * broadly to any signed-in user. This is a temporary measure for prototyping and should be refined with a
+ * proper role-based or ownership-based access control model before production. Anonymous access is strictly forbidden.
+ *
+ * ## Data Structure
+ * The database uses a flat, top-level collection structure to store patient records.
+ * - /patients/{patientId}: A collection where each document represents a unique patient and contains their complete medical record.
+ *
+ * ## Key Security Decisions
+ * - **Authenticated Access Only**: All read and write operations on any data require the user to be signed in with a non-anonymous account.
+ * - **No Anonymous Users**: Anonymous users are explicitly blocked from all data access to protect sensitive patient information.
+ * - **No Data Shape Validation**: In accordance with the prototyping philosophy, these rules do not validate the schema of the data being written. The focus is solely on authorization (who can access what).
+ * - **Broad Write Permissions**: Any authenticated, non-anonymous user can create, update, or delete any patient record. This is a known limitation of the current data model which lacks an 'ownerId' or 'creatorId' field to restrict modifications to specific users (e.g., the creating doctor).
+ *
+ * ## Denormalization for Authorization
+ * The current data model is simple and does not yet require denormalization for authorization, as there are no relationships between different collections. All data for a patient is self-contained.
+ *
+ * ## Structural Segregation
+ * This principle is not currently applicable as there is only one type of data (patient records) with a single access level.
+ */
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Permite la lectura y escritura en toda la base de datos.
-    // Esto es útil para el prototipado rápido, pero debería restringirse
-    // con reglas más seguras antes de pasar a producción.
-    match /{document=**} {
-      allow read, write: if true;
+
+    // Helper functions to improve readability and maintainability.
+
+    /**
+     * Checks if the user is signed in.
+     */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /**
+     * Ensures the user is not only signed in but also not an anonymous user.
+     * This is a critical check for handling sensitive data.
+     */
+    function isNonAnonymous() {
+      return isSignedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    /**
+     * @description
+     *   Rules for the 'patients' collection. This collection stores sensitive medical
+     *   records for each patient. Access is restricted to authenticated, non-anonymous
+     *   users.
+     * @path
+     *   /patients/{patientId}
+     * @allow
+     *   A non-anonymous user creating a new patient record.
+     *   e.g., auth: { uid: 'doctor_id', token: { firebase: { sign_in_provider: 'password' } } }, op: (create)
+     * @deny
+     *   An anonymous user attempting to read any patient's data.
+     *   e.g., auth: { uid: 'anon_id', token: { firebase: { sign_in_provider: 'anonymous' } } }, op: (get)
+     * @principle
+     *   Restricts all access to non-anonymous, authenticated users as a baseline security
+     *   measure for handling sensitive medical data.
+     */
+    match /patients/{patientId} {
+      allow get: if isNonAnonymous();
+      allow list: if isNonAnonymous();
+      allow create: if isNonAnonymous();
+      allow update: if isNonAnonymous() && resource != null;
+      allow delete: if isNonAnonymous() && resource != null;
     }
   }
 }
