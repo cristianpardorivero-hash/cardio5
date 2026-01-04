@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const patientSchema = z.object({
   id: z.string(),
-  nombre: z.string(),
+  nombre: z.string().optional(),
   fechaAtencion: z.union([z.string(), z.number()]).optional(),
   sexo: z.enum(['Masculino', 'Femenino', 'No especificado']).optional(),
   edadAnos: z.number().optional(),
@@ -67,3 +67,5 @@ export const patientSchema = z.object({
   tipoAmputacionPieDiabetico: z.string().optional(),
   tipoAtencion: z.string().optional(),
 });
+
+    

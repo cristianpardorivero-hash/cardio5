@@ -200,7 +200,8 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                 const mappedRow: any = {};
                 for (const [headerName, schemaKey] of Object.entries(columnMapping)) {
                     if (row[headerName] !== undefined && String(row[headerName]).trim() !== '') {
-                        mappedRow[schemaKey] = row[headerName];
+                        const value = String(row[headerName]).trim();
+                        mappedRow[schemaKey] = value;
                     }
                 }
                 
@@ -218,7 +219,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                     if (val === undefined || val === null) return undefined;
                     const s = String(val).toLowerCase().trim();
                     if (s === '') return undefined;
-                    return s === 'si' || s === '1' || s === 'true';
+                    return s === 'si' || s === 'sí' || s === '1' || s === 'true';
                 };
 
                 const parseNumber = (val: any) => {
@@ -240,9 +241,9 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                     fechaAtencion: parseDate(mappedRow.fechaAtencion),
                     sexo: sexo,
                     edadAnos: parseNumber(mappedRow.edadAnos),
-                    diagnostico1: mappedRow.diagnostico1 ? String(mappedRow.diagnostico1) : undefined,
-                    diagnostico2: mappedRow.diagnostico2 ? String(mappedRow.diagnostico2) : undefined,
-                    diagnostico3: mappedRow.diagnostico3 ? String(mappedRow.diagnostico3) : undefined,
+                    diagnostico1: mappedRow.diagnostico1,
+                    diagnostico2: mappedRow.diagnostico2,
+                    diagnostico3: mappedRow.diagnostico3,
                     pesoKg: parseNumber(mappedRow.pesoKg),
                     tallaCm: parseNumber(mappedRow.tallaCm),
                     imc: parseNumber(mappedRow.imc),
@@ -259,11 +260,11 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                     creatinina: parseNumber(mappedRow.creatinina),
                     velocidadFiltracionGlomerular: parseNumber(mappedRow.velocidadFiltracionGlomerular),
                     razonAlbuminaCreatinina: parseNumber(mappedRow.razonAlbuminaCreatinina),
-                    pautaDeteccionEnfermedadRenalCronica: mappedRow.pautaDeteccionEnfermedadRenalCronica ? String(mappedRow.pautaDeteccionEnfermedadRenalCronica) : undefined,
+                    pautaDeteccionEnfermedadRenalCronica: mappedRow.pautaDeteccionEnfermedadRenalCronica,
                     
                     usandoProtocoloHearts: parseBoolean(mappedRow.usandoProtocoloHearts),
                     hipoglicemiaEpisodios: parseBoolean(mappedRow.hipoglicemiaEpisodios),
-                    vigenciaFondoOjo: mappedRow.vigenciaFondoOjo ? String(mappedRow.vigenciaFondoOjo) : undefined,
+                    vigenciaFondoOjo: mappedRow.vigenciaFondoOjo,
                     hipoglicemiantesOrales: parseBoolean(mappedRow.hipoglicemiantesOrales),
                     enalaprilLosartan: parseBoolean(mappedRow.enalaprilLosartan),
                     insulina: parseBoolean(mappedRow.insulina),
@@ -296,9 +297,9 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                     fechaUltimoElectrocardiograma: parseDate(mappedRow.fechaUltimoElectrocardiograma),
                     fechaUltimoRAC: parseDate(mappedRow.fechaUltimoRAC),
                     fechaUltimoHolter: parseDate(mappedRow.fechaUltimoHolter),
-                    estadoNutricional: mappedRow.estadoNutricional ? String(mappedRow.estadoNutricional) : undefined,
-                    tipoAmputacionPieDiabetico: mappedRow.tipoAmputacionPieDiabetico ? String(mappedRow.tipoAmputacionPieDiabetico) : undefined,
-                    tipoAtencion: mappedRow.tipoAtencion ? String(mappedRow.tipoAtencion) : undefined,
+                    estadoNutricional: mappedRow.estadoNutricional,
+                    tipoAmputacionPieDiabetico: mappedRow.tipoAmputacionPieDiabetico,
+                    tipoAtencion: mappedRow.tipoAtencion,
                 };
                 
                 Object.keys(newData).forEach(key => (newData as any)[key] === undefined && delete (newData as any)[key]);
@@ -500,3 +501,5 @@ Paciente    Edad    Diabetes
     </Dialog>
   );
 }
+
+    
