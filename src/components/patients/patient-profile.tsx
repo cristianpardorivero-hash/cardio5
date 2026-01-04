@@ -45,7 +45,7 @@ function InfoItem({
 }: {
   icon: React.ElementType;
   label: string;
-  value?: string | number;
+  value?: string | number | null;
   unit?: string;
 }) {
   if (value === undefined || value === null || value === '') {

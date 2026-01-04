@@ -20,7 +20,7 @@ import { useFirestore } from "@/firebase";
 import { collection, writeBatch, doc, getDoc } from "firebase/firestore";
 import { patientSchema } from "@/lib/schemas";
 import { usePatientsContext } from "@/contexts/patients-context";
-import { differenceInYears } from 'date-fns';
+import { differenceInYears, parseISO } from 'date-fns';
 
 // --- TIPOS ---
 type LogType = "info" | "success" | "warning" | "error";
@@ -190,8 +190,9 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                 };
 
                 const parseBoolean = (val: any) => {
-                    if (!val) return false;
+                    if (val === undefined || val === null) return undefined;
                     const s = String(val).toLowerCase().trim();
+                    if (s === '') return undefined;
                     return !(s === 'no' || s === '0' || s === 'false');
                 };
 
@@ -203,10 +204,10 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
 
                 let riesgo = mappedRow.riesgoCardiovascular;
                 if (riesgo === 'Moderado') riesgo = 'Medio';
-                if (!['Bajo', 'Medio', 'Alto'].includes(riesgo)) riesgo = 'Bajo';
+                if (riesgo && !['Bajo', 'Medio', 'Alto'].includes(riesgo)) riesgo = undefined;
                 
                 const sexoRaw = String(mappedRow.sexo || '').trim().toUpperCase();
-                const sexo = sexoRaw === 'M' ? 'Masculino' : sexoRaw === 'F' ? 'Femenino' : 'No especificado';
+                const sexo = sexoRaw === 'M' ? 'Masculino' : sexoRaw === 'F' ? 'Femenino' : undefined;
 
                 const newData = {
                     id: docId,
@@ -243,22 +244,30 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                 
                 const docRef = doc(patientsCollection, docId);
                 const existingDoc = await getDoc(docRef);
-                let finalData = { ...newData };
+                let finalData: any = { ...newData };
 
                 if (existingDoc.exists()) {
                     const oldData = existingDoc.data();
-                    const oldDate = oldData.fechaAtencion ? new Date(oldData.fechaAtencion) : null;
-                    const isOldDataValid = oldDate && differenceInYears(new Date(), oldDate) < 1;
+                    const oldDateStr = oldData.fechaAtencion;
+                    
+                    if (typeof oldDateStr === 'string') {
+                      try {
+                        const oldDate = parseISO(oldDateStr);
+                        const isOldDataValid = differenceInYears(new Date(), oldDate) < 1;
 
-                    if (isOldDataValid) {
-                        const mergedData = { ...oldData, ...newData };
-                        
-                        for (const key in newData) {
-                            if ((newData as any)[key] === undefined && (oldData as any)[key] !== undefined) {
-                                (mergedData as any)[key] = (oldData as any)[key];
+                        if (isOldDataValid) {
+                            // Merge logic: keep old data if new data is undefined
+                            finalData = { ...oldData }; // Start with old data
+                            for (const key in newData) {
+                                const typedKey = key as keyof typeof newData;
+                                if (newData[typedKey] !== undefined) {
+                                    finalData[typedKey] = newData[typedKey];
+                                }
                             }
                         }
-                         finalData = mergedData;
+                      } catch (e) {
+                          // if date is invalid, just overwrite with new data
+                      }
                     }
                 }
 
@@ -267,9 +276,10 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                 const result = patientSchema.safeParse(finalData);
                 
                 if (result.success) {
-                    batch.set(docRef, result.data); // No merge, usamos finalData
+                    batch.set(docRef, result.data, { merge: true });
                     opsInBatch++;
                 } else {
+                    addLog(`Error de validación para ID ${docId}: ${result.error.flatten().fieldErrors.toString()}`, "error");
                     errorCount++;
                 }
             } catch (err) { errorCount++; }
@@ -282,7 +292,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
 
             while (attempts < maxAttempts && !saved) {
                 try {
-                    addLog(attempts === 0 ? `Subiendo...` : `Reintento ${attempts + 1}...`, "warning");
+                    addLog(attempts === 0 ? `Subiendo ${opsInBatch} registros...` : `Reintento ${attempts + 1}...`, "warning");
                     await timeoutPromise(60000, batch.commit());
                     successCount += opsInBatch;
                     addLog(`✓ Guardado.`, "success");
