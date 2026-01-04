@@ -11,248 +11,248 @@
           "description": "Unique identifier for the Patient entity."
         },
         "nombre": {
-            "type": "string",
-            "description": "Patient's full name."
+          "type": "string",
+          "description": "Patient's full name."
         },
         "fechaAtencion": {
-            "type": "string",
-            "description": "Date of attention.",
-            "format": "date"
+          "type": "string",
+          "description": "Date of attention.",
+          "format": "date"
         },
         "sexo": {
-            "type": "string",
-            "description": "Patient's sex."
+          "type": "string",
+          "description": "Patient's sex."
         },
         "edadAnos": {
-            "type": "number",
-            "description": "Patient's age in years."
+          "type": "number",
+          "description": "Patient's age in years."
         },
         "diagnostico1": {
-            "type": "string",
-            "description": "Primary diagnosis (CIE10 code)."
+          "type": "string",
+          "description": "Primary diagnosis (CIE10 code)."
         },
         "diagnostico2": {
-            "type": "string",
-            "description": "Secondary diagnosis (CIE10 code)."
+          "type": "string",
+          "description": "Secondary diagnosis (CIE10 code)."
         },
         "diagnostico3": {
-            "type": "string",
-            "description": "Tertiary diagnosis (CIE10 code)."
+          "type": "string",
+          "description": "Tertiary diagnosis (CIE10 code)."
         },
         "pesoKg": {
-            "type": "number",
-            "description": "Weight in kilograms."
+          "type": "number",
+          "description": "Weight in kilograms."
         },
         "tallaCm": {
-            "type": "number",
-            "description": "Height in centimeters."
+          "type": "number",
+          "description": "Height in centimeters."
         },
         "imc": {
-            "type": "number",
-            "description": "Body Mass Index."
+          "type": "number",
+          "description": "Body Mass Index."
         },
         "presionSistolica": {
-            "type": "number",
-            "description": "Systolic blood pressure."
+          "type": "number",
+          "description": "Systolic blood pressure."
         },
         "presionDiastolica": {
-            "type": "number",
-            "description": "Diastolic blood pressure."
+          "type": "number",
+          "description": "Diastolic blood pressure."
         },
         "colesterolTotal": {
-            "type": "number",
-            "description": "Total cholesterol level."
+          "type": "number",
+          "description": "Total cholesterol level."
         },
         "colesterolHDL": {
-            "type": "number",
-            "description": "HDL cholesterol level."
+          "type": "number",
+          "description": "HDL cholesterol level."
         },
         "colesterolLDL": {
-            "type": "number",
-            "description": "LDL cholesterol level."
+          "type": "number",
+          "description": "LDL cholesterol level."
         },
         "trigliceridos": {
-            "type": "number",
-            "description": "Triglycerides level."
+          "type": "number",
+          "description": "Triglycerides level."
         },
         "glicemia": {
-            "type": "number",
-            "description": "Blood glucose level."
+          "type": "number",
+          "description": "Blood glucose level."
         },
         "riesgoCardiovascular": {
-            "type": "string",
-            "description": "Cardiovascular risk."
+          "type": "string",
+          "description": "Cardiovascular risk."
         },
         "resultadoHemoglobinaGlicosilada": {
-            "type": "number",
-            "description": "Glycated hemoglobin result."
+          "type": "number",
+          "description": "Glycated hemoglobin result."
         },
         "creatinina": {
-            "type": "number",
-            "description": "Creatinine level."
+          "type": "number",
+          "description": "Creatinine level."
         },
         "velocidadFiltracionGlomerular": {
-            "type": "number",
-            "description": "Glomerular filtration rate."
+          "type": "number",
+          "description": "Glomerular filtration rate."
         },
         "razonAlbuminaCreatinina": {
-            "type": "number",
-            "description": "Albumin/creatinine ratio."
+          "type": "number",
+          "description": "Albumin/creatinine ratio."
         },
         "pautaDeteccionEnfermedadRenalCronica": {
-            "type": "string",
-            "description": "Screening guideline for chronic kidney disease."
+          "type": "string",
+          "description": "Screening guideline for chronic kidney disease."
         },
         "usandoProtocoloHearts": {
-            "type": "boolean",
-            "description": "Whether using HEARTS protocol."
+          "type": "boolean",
+          "description": "Whether using HEARTS protocol."
         },
         "hipoglicemiaEpisodios": {
-            "type": "boolean",
-            "description": "Hypoglycemia episodes (3 in 1 year)."
+          "type": "boolean",
+          "description": "Hypoglycemia episodes (3 in 1 year)."
         },
         "vigenciaFondoOjo": {
-            "type": "string",
-            "description": "Validity of fundus examination."
+          "type": "string",
+          "description": "Validity of fundus examination."
         },
         "hipoglicemiantesOrales": {
-            "type": "boolean",
-            "description": "Oral hypoglycemic agents."
+          "type": "boolean",
+          "description": "Oral hypoglycemic agents."
         },
         "enalaprilLosartan": {
-            "type": "boolean",
-            "description": "Enalapril, Losartan."
+          "type": "boolean",
+          "description": "Enalapril, Losartan."
         },
         "insulina": {
-            "type": "boolean",
-            "description": "Insulin."
+          "type": "boolean",
+          "description": "Insulin."
         },
         "estatina": {
-            "type": "boolean",
-            "description": "Statin."
+          "type": "boolean",
+          "description": "Statin."
         },
         "acidoAcetilsalicilico": {
-            "type": "boolean",
-            "description": "Acetylsalicylic acid."
+          "type": "boolean",
+          "description": "Acetylsalicylic acid."
         },
         "otrosAntihipertensivos": {
-            "type": "boolean",
-            "description": "Other antihypertensives."
+          "type": "boolean",
+          "description": "Other antihypertensives."
         },
         "sedentarismo": {
-            "type": "boolean",
-            "description": "Sedentarism."
+          "type": "boolean",
+          "description": "Sedentarism."
         },
         "tabaquismo": {
-            "type": "boolean",
-            "description": "Smoking."
+          "type": "boolean",
+          "description": "Smoking."
         },
         "dislipidemia": {
-            "type": "boolean",
-            "description": "Dyslipidemia."
+          "type": "boolean",
+          "description": "Dyslipidemia."
         },
         "obesidad": {
-            "type": "boolean",
-            "description": "Obesity."
+          "type": "boolean",
+          "description": "Obesity."
         },
         "hipertension": {
-            "type": "boolean",
-            "description": "Hypertension."
+          "type": "boolean",
+          "description": "Hypertension."
         },
         "diabetes": {
-            "type": "boolean",
-            "description": "Diabetes."
+          "type": "boolean",
+          "description": "Diabetes."
         },
         "retinopatiaDiabetica": {
-            "type": "boolean",
-            "description": "Diabetic retinopathy."
+          "type": "boolean",
+          "description": "Diabetic retinopathy."
         },
         "antecedentesInfarto": {
-            "type": "boolean",
-            "description": "History of infarction (IAM)."
+          "type": "boolean",
+          "description": "History of infarction (IAM)."
         },
         "ulceraActivaPieDiabetico": {
-            "type": "boolean",
-            "description": "Active diabetic foot ulcer."
+          "type": "boolean",
+          "description": "Active diabetic foot ulcer."
         },
         "nefropatia": {
-            "type": "boolean",
-            "description": "Nephropathy."
+          "type": "boolean",
+          "description": "Nephropathy."
         },
         "enfermedadArterialPeriferica": {
-            "type": "boolean",
-            "description": "Peripheral arterial disease."
+          "type": "boolean",
+          "description": "Peripheral arterial disease."
         },
         "pacienteAmputadoPieDiabetico": {
-            "type": "boolean",
-            "description": "Patient amputated diabetic foot."
+          "type": "boolean",
+          "description": "Patient amputated diabetic foot."
         },
         "neuropatiaDiabeticaSensitiva": {
-            "type": "boolean",
-            "description": "Sensitive diabetic neuropathy."
+          "type": "boolean",
+          "description": "Sensitive diabetic neuropathy."
         },
         "insuficienciaCardiaca": {
-            "type": "boolean",
-            "description": "Heart failure."
+          "type": "boolean",
+          "description": "Heart failure."
         },
         "antecEnfCardioVascularAterosclerotica": {
-            "type": "boolean",
-            "description": "History of atherosclerotic cardiovascular disease."
+          "type": "boolean",
+          "description": "History of atherosclerotic cardiovascular disease."
         },
         "sinComplicaciones": {
-            "type": "boolean",
-            "description": "Without complications."
+          "type": "boolean",
+          "description": "Without complications."
         },
         "ulceraVenosaActiva": {
-            "type": "boolean",
-            "description": "Active venous ulcer."
+          "type": "boolean",
+          "description": "Active venous ulcer."
         },
         "accidenteCerebroVascularIsquemico": {
-            "type": "boolean",
-            "description": "Ischemic stroke."
+          "type": "boolean",
+          "description": "Ischemic stroke."
         },
         "accidenteCerebroVascularHemorragico": {
-            "type": "boolean",
-            "description": "Hemorrhagic stroke."
+          "type": "boolean",
+          "description": "Hemorrhagic stroke."
         },
         "circunferenciaCintura": {
-            "type": "number",
-            "description": "Waist circumference in centimeters."
+          "type": "number",
+          "description": "Waist circumference in centimeters."
         },
         "glicemiaPostprandial": {
-            "type": "number",
-            "description": "Postprandial blood glucose."
+          "type": "number",
+          "description": "Postprandial blood glucose."
         },
         "albumina": {
-            "type": "number",
-            "description": "Albumin level."
+          "type": "number",
+          "description": "Albumin level."
         },
         "fechaUltimoElectrocardiograma": {
-            "type": "string",
-            "format": "date",
-            "description": "Date of the last electrocardiogram."
+          "type": "string",
+          "format": "date",
+          "description": "Date of the last electrocardiogram."
         },
         "fechaUltimoRAC": {
-            "type": "string",
-            "format": "date",
-            "description": "Date of the last albumin/creatinine ratio test."
+          "type": "string",
+          "format": "date",
+          "description": "Date of the last albumin/creatinine ratio test."
         },
         "fechaUltimoHolter": {
-            "type": "string",
-            "format": "date",
-            "description": "Date of the last Holter."
+          "type": "string",
+          "format": "date",
+          "description": "Date of the last Holter."
         },
         "estadoNutricional": {
-            "type": "string",
-            "description": "Nutritional status."
+          "type": "string",
+          "description": "Nutritional status."
         },
         "tipoAmputacionPieDiabetico": {
-            "type": "string",
-            "description": "Type of amputation in diabetic foot."
+          "type": "string",
+          "description": "Type of amputation in diabetic foot."
         },
         "tipoAtencion": {
-            "type": "string",
-            "description": "Type of medical attention."
+          "type": "string",
+          "description": "Type of medical attention."
         },
         "avatarId": {
           "type": "string",
@@ -260,7 +260,9 @@
         }
       },
       "required": [
-        "id", "nombre", "avatarId"
+        "id",
+        "nombre",
+        "avatarId"
       ]
     }
   },
@@ -292,3 +294,5 @@
     "reasoning": "The database structure is designed to efficiently store and retrieve patient data, focusing on individual patient analysis as requested by the user.  The primary collection is `/basedatos/{docId}`, allowing direct access to individual patient records.  This structure avoids nested collections and complex queries, making it scalable and cost-effective.\n\nThis structure promotes Authorization Independence (CRITICAL). All data needed for security rules related to a specific patient is contained within that patient's document. No `get()` calls are necessary to validate ownership or roles.\n\nThe structure also enables secure `list` operations (QAPs). Since each document represents a single patient, listing documents within the `/basedatos` collection inherently respects security rules defined at the document level.\n\nFuture enhancements could include a separate `/users/{userId}/patient_access/{patientId}` collection if finer-grained access control (e.g., different roles for different users accessing the same patient data) is required.  However, for the stated MVP requirements, this direct patient storage model is optimal."
   }
 }
+
+    

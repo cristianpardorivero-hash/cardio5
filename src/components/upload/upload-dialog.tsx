@@ -282,7 +282,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                     velocidadFiltracionGlomerular: parseNumber(mappedRow.velocidadFiltracionGlomerular),
                     razonAlbuminaCreatinina: parseNumber(mappedRow.razonAlbuminaCreatinina),
                     pautaDeteccionEnfermedadRenalCronica: mappedRow.pautaDeteccionEnfermedadRenalCronica,
-                    
                     usandoProtocoloHearts: parseBoolean(mappedRow.usandoProtocoloHearts),
                     hipoglicemiaEpisodios: parseBoolean(mappedRow.hipoglicemiaEpisodios),
                     vigenciaFondoOjo: mappedRow.vigenciaFondoOjo,
@@ -311,7 +310,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                     ulceraVenosaActiva: parseBoolean(mappedRow.ulceraVenosaActiva),
                     accidenteCerebroVascularIsquemico: parseBoolean(mappedRow.accidenteCerebroVascularIsquemico),
                     accidenteCerebroVascularHemorragico: parseBoolean(mappedRow.accidenteCerebroVascularHemorragico),
-
                     circunferenciaCintura: parseNumber(mappedRow.circunferenciaCintura),
                     glicemiaPostprandial: parseNumber(mappedRow.glicemiaPostprandial),
                     albumina: parseNumber(mappedRow.albumina),
@@ -522,3 +520,5 @@ Paciente    Edad    Diabetes
     </Dialog>
   );
 }
+
+    
