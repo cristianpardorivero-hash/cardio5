@@ -57,6 +57,7 @@ export function UncompensatedPatientsModal({
   const [maxAge, setMaxAge] = React.useState("");
   const [minHba1c, setMinHba1c] = React.useState("");
   const [maxHba1c, setMaxHba1c] = React.useState("");
+  const [searchTerm, setSearchTerm] = React.useState("");
 
   const filteredPatients = React.useMemo(() => {
     return patients.filter((p) => {
@@ -66,13 +67,18 @@ export function UncompensatedPatientsModal({
       const maxAgeNum = maxAge ? parseFloat(maxAge) : Infinity;
       const minHba1cNum = minHba1c ? parseFloat(minHba1c) : -Infinity;
       const maxHba1cNum = maxHba1c ? parseFloat(maxHba1c) : Infinity;
+      const searchTermLower = searchTerm.toLowerCase();
 
       const ageMatch = age >= minAgeNum && age <= maxAgeNum;
       const hba1cMatch = hba1c >= minHba1cNum && hba1c <= maxHba1cNum;
       
-      return ageMatch && hba1cMatch;
+      const searchMatch = searchTerm
+        ? p.nombre?.toLowerCase().includes(searchTermLower) || p.id.includes(searchTermLower)
+        : true;
+
+      return ageMatch && hba1cMatch && searchMatch;
     });
-  }, [patients, minAge, maxAge, minHba1c, maxHba1c]);
+  }, [patients, minAge, maxAge, minHba1c, maxHba1c, searchTerm]);
   
   const handleDownloadPdf = () => {
     const doc = new jsPDF();
@@ -97,7 +103,7 @@ export function UncompensatedPatientsModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl h-[80vh] flex flex-col">
+      <DialogContent className="max-w-5xl h-[80vh] flex flex-col">
         <DialogHeader>
           <DialogTitle>Pacientes Diabéticos No Compensados</DialogTitle>
           <DialogDescription>
@@ -106,8 +112,17 @@ export function UncompensatedPatientsModal({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="p-4 border bg-blue-50 border-blue-200 rounded-lg grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-4 items-end">
-            <div className="space-y-2">
+        <div className="p-4 border bg-blue-50 border-blue-200 rounded-lg grid grid-cols-1 md:grid-cols-10 gap-x-4 gap-y-4 items-end">
+            <div className="md:col-span-3">
+              <LabeledInput
+                  id="searchTerm"
+                  label="Buscar por Nombre o RUT"
+                  placeholder="Ej: Juan Pérez o 12345678"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+              />
+            </div>
+            <div className="md:col-span-2">
                 <LabeledInput
                     id="minAge"
                     label="Edad Mínima"
@@ -116,7 +131,9 @@ export function UncompensatedPatientsModal({
                     value={minAge}
                     onChange={(e) => setMinAge(e.target.value)}
                 />
-                <LabeledInput
+            </div>
+            <div className="md:col-span-2">
+                 <LabeledInput
                     id="maxAge"
                     label="Edad Máxima"
                     type="number"
@@ -125,30 +142,32 @@ export function UncompensatedPatientsModal({
                     onChange={(e) => setMaxAge(e.target.value)}
                 />
             </div>
-            <div className="space-y-2">
+             <div className="md:col-span-1">
                  <LabeledInput
                     id="minHba1c"
-                    label="Hba1c Mínimo"
+                    label="HbA1c Mín."
                     type="number"
-                    placeholder="Ej: 7.0"
+                    placeholder="7.0"
                     step="0.1"
                     value={minHba1c}
                     onChange={(e) => setMinHba1c(e.target.value)}
                 />
-                <LabeledInput
+            </div>
+             <div className="md:col-span-1">
+                 <LabeledInput
                     id="maxHba1c"
-                    label="Hba1c Máximo"
+                    label="HbA1c Máx."
                     type="number"
-                    placeholder="Ej: 12.0"
+                    placeholder="12.0"
                     step="0.1"
                     value={maxHba1c}
                     onChange={(e) => setMaxHba1c(e.target.value)}
                 />
             </div>
-            <div className="flex justify-self-end self-end">
-                 <Button onClick={handleDownloadPdf} variant="outline" disabled={filteredPatients.length === 0}>
-                    <FileDown className="mr-2 h-4 w-4" />
-                    Descargar PDF
+            <div className="md:col-span-1 flex justify-end">
+                 <Button onClick={handleDownloadPdf} variant="outline" size="icon" disabled={filteredPatients.length === 0}>
+                    <FileDown className="h-4 w-4" />
+                    <span className="sr-only">Descargar PDF</span>
                 </Button>
             </div>
         </div>
