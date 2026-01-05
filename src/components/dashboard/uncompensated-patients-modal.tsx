@@ -114,6 +114,7 @@ export function UncompensatedPatientsModal({
             placeholder="Ej: 50"
             value={minAge}
             onChange={(e) => setMinAge(e.target.value)}
+            className="w-24"
           />
           <LabeledInput
             id="maxAge"
@@ -122,6 +123,7 @@ export function UncompensatedPatientsModal({
             placeholder="Ej: 80"
             value={maxAge}
             onChange={(e) => setMaxAge(e.target.value)}
+            className="w-24"
           />
           <LabeledInput
             id="minHba1c"
@@ -131,6 +133,7 @@ export function UncompensatedPatientsModal({
             step="0.1"
             value={minHba1c}
             onChange={(e) => setMinHba1c(e.target.value)}
+            className="w-24"
           />
           <LabeledInput
             id="maxHba1c"
@@ -140,6 +143,7 @@ export function UncompensatedPatientsModal({
             step="0.1"
             value={maxHba1c}
             onChange={(e) => setMaxHba1c(e.target.value)}
+            className="w-24"
           />
           <Button onClick={handleDownloadPdf} variant="outline" disabled={filteredPatients.length === 0} className="ml-auto">
             <FileDown className="mr-2 h-4 w-4" />
