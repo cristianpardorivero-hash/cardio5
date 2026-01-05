@@ -23,7 +23,9 @@ import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import Link from "next/link";
 import { Button } from "../ui/button";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, FileDown } from "lucide-react";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
 
 type UncompensatedPatientsModalProps = {
   isOpen: boolean;
@@ -71,6 +73,27 @@ export function UncompensatedPatientsModal({
       return ageMatch && hba1cMatch;
     });
   }, [patients, minAge, maxAge, minHba1c, maxHba1c]);
+  
+  const handleDownloadPdf = () => {
+    const doc = new jsPDF();
+    
+    doc.text("Pacientes Diabéticos No Compensados", 14, 16);
+    doc.setFontSize(10);
+    doc.text(`Total de pacientes: ${filteredPatients.length}`, 14, 22);
+
+    autoTable(doc, {
+      startY: 28,
+      head: [['Nombre del Paciente', 'Edad', 'HbA1c (%)']],
+      body: filteredPatients.map(p => [
+        p.nombre,
+        p.edadAnos,
+        p.resultadoHemoglobinaGlicosilada?.toFixed(1)
+      ]),
+      headStyles: { fillColor: [38, 128, 235] }
+    });
+
+    doc.save("pacientes_no_compensados.pdf");
+  };
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
@@ -118,6 +141,10 @@ export function UncompensatedPatientsModal({
             value={maxHba1c}
             onChange={(e) => setMaxHba1c(e.target.value)}
           />
+          <Button onClick={handleDownloadPdf} variant="outline" disabled={filteredPatients.length === 0} className="ml-auto">
+            <FileDown className="mr-2 h-4 w-4" />
+            Descargar PDF
+          </Button>
         </div>
 
         <div className="flex-1 min-h-0">
