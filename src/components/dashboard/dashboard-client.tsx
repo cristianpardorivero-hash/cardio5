@@ -86,11 +86,17 @@ function IndicatorCard({
 }
 
 export function DashboardClient({ patients }: DashboardClientProps) {
-  const [isModalOpen, setIsModalOpen] = React.useState(false);
+  const [modalState, setModalState] = React.useState<{
+    isOpen: boolean;
+    type: 'dm' | 'ht' | null;
+  }>({ isOpen: false, type: null });
+
   const totalPatients = patients.length;
 
   const {
     htCompensated,
+    htNotCompensated,
+    uncompensatedHtPatients,
     htCompensatedPercent,
     dmCompensated,
     dmNotCompensated,
@@ -106,7 +112,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     const htPatients = patients.filter((p) => p.hipertension === true);
     const dmPatients = patients.filter((p) => p.diabetes === true);
 
-    const htCompensatedCount = htPatients.filter((p) => {
+    const compensatedHtPatients = htPatients.filter((p) => {
         const edad = p.edadAnos ?? 0;
         const sistolica = p.presionSistolica ?? 0;
         const diastolica = p.presionDiastolica ?? 0;
@@ -115,7 +121,10 @@ export function DashboardClient({ patients }: DashboardClientProps) {
             return sistolica < 150 && diastolica < 90;
         }
         return sistolica < 140 && diastolica < 90;
-    }).length;
+    });
+    const htCompensatedCount = compensatedHtPatients.length;
+    const uncompensatedHtPatientsList = htPatients.filter(p => !compensatedHtPatients.some(cp => cp.id === p.id));
+
 
     const compensatedDmPatients = dmPatients.filter((p) => {
         const edad = p.edadAnos ?? 0;
@@ -127,8 +136,6 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     });
     
     const dmCompensatedCount = compensatedDmPatients.length;
-    const dmNotCompensatedCount = dmPatients.length - dmCompensatedCount;
-    
     const uncompensatedDmPatientsList = dmPatients.filter(p => !compensatedDmPatients.some(cp => cp.id === p.id));
 
 
@@ -142,12 +149,14 @@ export function DashboardClient({ patients }: DashboardClientProps) {
 
     return {
       htCompensated: htCompensatedCount,
+      htNotCompensated: htPatients.length - htCompensatedCount,
+      uncompensatedHtPatients: uncompensatedHtPatientsList,
       htCompensatedPercent:
         htPatients.length > 0
           ? ((htCompensatedCount / htPatients.length) * 100).toFixed(0)
           : "0",
       dmCompensated: dmCompensatedCount,
-      dmNotCompensated: dmNotCompensatedCount,
+      dmNotCompensated: dmPatients.length - dmCompensatedCount,
       uncompensatedDmPatients: uncompensatedDmPatientsList,
       dmCompensatedPercent:
         dmPatients.length > 0
@@ -271,8 +280,8 @@ export function DashboardClient({ patients }: DashboardClientProps) {
                   content={<ChartTooltipContent indicator="line" />}
                 />
                  <Bar dataKey="value" layout="vertical" radius={5}>
-                    {nutritionalStatusData.map((entry) => (
-                      <Cell key={entry.name} fill={entry.fill} />
+                    {nutritionalStatusData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.fill} />
                     ))}
                  </Bar>
               </RechartsBarChart>
@@ -281,25 +290,23 @@ export function DashboardClient({ patients }: DashboardClientProps) {
         </Card>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <IndicatorCard
-                title="Total Diabéticos"
-                value={totalDM.toString()}
-                description="Pacientes con diagnóstico de Diabetes"
-                icon={Biohazard}
-            />
-            <IndicatorCard
-                title="Total Hipertensos"
-                value={totalHT.toString()}
-                description="Pacientes con diagnóstico de Hipertensión"
-                icon={Activity}
-            />
-            <IndicatorCard
               title="Diabetes No Compensada"
               value={dmNotCompensated.toString()}
               description={`de ${totalDM} pacientes diabéticos`}
               icon={ShieldAlert}
               badgeValue="Fuera de Meta"
               badgeVariant="destructive"
-              onClick={() => setIsModalOpen(true)}
+              onClick={() => setModalState({ isOpen: true, type: 'dm'})}
+              className="cursor-pointer hover:bg-muted"
+            />
+            <IndicatorCard
+              title="P.A. No Compensada"
+              value={htNotCompensated.toString()}
+              description={`de ${totalHT} pacientes hipertensos`}
+              icon={ShieldAlert}
+              badgeValue="Fuera de Meta"
+              badgeVariant="destructive"
+              onClick={() => setModalState({ isOpen: true, type: 'ht'})}
               className="cursor-pointer hover:bg-muted"
             />
             <IndicatorCard
@@ -308,12 +315,19 @@ export function DashboardClient({ patients }: DashboardClientProps) {
                 description={`de ${totalDM} pacientes diabéticos`}
                 icon={Footprints}
             />
+            <IndicatorCard
+                title="Total Diabéticos"
+                value={totalDM.toString()}
+                description="Pacientes con diagnóstico de Diabetes"
+                icon={Biohazard}
+            />
         </div>
       </div>
-      <UncompensatedPatientsModal 
-        isOpen={isModalOpen}
-        onOpenChange={setIsModalOpen}
-        patients={uncompensatedDmPatients}
+      <UncompensatedPatientsModal
+        isOpen={modalState.isOpen}
+        onOpenChange={(isOpen) => setModalState({ isOpen, type: null })}
+        patients={modalState.type === 'dm' ? uncompensatedDmPatients : uncompensatedHtPatients}
+        type={modalState.type ?? 'dm'}
       />
     </>
   );

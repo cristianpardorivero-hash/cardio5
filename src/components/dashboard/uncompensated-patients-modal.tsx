@@ -27,10 +27,13 @@ import { ExternalLink, FileDown } from "lucide-react";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 
+type ModalType = 'dm' | 'ht';
+
 type UncompensatedPatientsModalProps = {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   patients: Patient[];
+  type: ModalType;
 };
 
 function LabeledInput({
@@ -48,16 +51,46 @@ function LabeledInput({
   );
 }
 
+const MODAL_CONFIGS = {
+  dm: {
+    title: "Pacientes Diabéticos No Compensados",
+    description: "Lista de pacientes que no cumplen las metas de hemoglobina glicosilada (HbA1c).",
+    valueHeader: "HbA1c (%)",
+    getValue: (p: Patient) => p.resultadoHemoglobinaGlicosilada?.toFixed(1),
+  },
+  ht: {
+    title: "Pacientes Hipertensos No Compensados",
+    description: "Lista de pacientes que no cumplen las metas de presión arterial.",
+    valueHeader: "P.A. (mmHg)",
+    getValue: (p: Patient) => p.presionSistolica && p.presionDiastolica ? `${p.presionSistolica}/${p.presionDiastolica}` : 'N/A',
+  }
+};
+
+
 export function UncompensatedPatientsModal({
   isOpen,
   onOpenChange,
   patients,
+  type,
 }: UncompensatedPatientsModalProps) {
   const [minAge, setMinAge] = React.useState("");
   const [maxAge, setMaxAge] = React.useState("");
   const [minHba1c, setMinHba1c] = React.useState("");
   const [maxHba1c, setMaxHba1c] = React.useState("");
   const [searchTerm, setSearchTerm] = React.useState("");
+  
+  const config = MODAL_CONFIGS[type];
+
+  React.useEffect(() => {
+    if (!isOpen) {
+      // Reset filters when modal is closed
+      setMinAge("");
+      setMaxAge("");
+      setMinHba1c("");
+      setMaxHba1c("");
+      setSearchTerm("");
+    }
+  }, [isOpen]);
 
   const filteredPatients = React.useMemo(() => {
     return patients.filter((p) => {
@@ -70,7 +103,8 @@ export function UncompensatedPatientsModal({
       const searchTermLower = searchTerm.toLowerCase();
 
       const ageMatch = age >= minAgeNum && age <= maxAgeNum;
-      const hba1cMatch = hba1c >= minHba1cNum && hba1c <= maxHba1cNum;
+      
+      const hba1cMatch = type === 'dm' ? (hba1c >= minHba1cNum && hba1c <= maxHba1cNum) : true;
       
       const searchMatch = searchTerm
         ? p.nombre?.toLowerCase().includes(searchTermLower) || p.id.includes(searchTermLower)
@@ -78,22 +112,22 @@ export function UncompensatedPatientsModal({
 
       return ageMatch && hba1cMatch && searchMatch;
     });
-  }, [patients, minAge, maxAge, minHba1c, maxHba1c, searchTerm]);
+  }, [patients, minAge, maxAge, minHba1c, maxHba1c, searchTerm, type]);
   
   const handleDownloadPdf = () => {
     const doc = new jsPDF();
     
-    doc.text("Pacientes Diabéticos No Compensados", 14, 16);
+    doc.text(config.title, 14, 16);
     doc.setFontSize(10);
     doc.text(`Total de pacientes: ${filteredPatients.length}`, 14, 22);
 
     autoTable(doc, {
       startY: 28,
-      head: [['Nombre del Paciente', 'Edad', 'HbA1c (%)']],
+      head: [['Nombre del Paciente', 'Edad', config.valueHeader]],
       body: filteredPatients.map(p => [
         p.nombre,
         p.edadAnos,
-        p.resultadoHemoglobinaGlicosilada?.toFixed(1)
+        config.getValue(p),
       ]),
       headStyles: { fillColor: [38, 128, 235] }
     });
@@ -105,11 +139,8 @@ export function UncompensatedPatientsModal({
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-5xl h-[80vh] flex flex-col">
         <DialogHeader>
-          <DialogTitle>Pacientes Diabéticos No Compensados</DialogTitle>
-          <DialogDescription>
-            Lista de pacientes que no cumplen las metas de hemoglobina
-            glicosilada (HbA1c).
-          </DialogDescription>
+          <DialogTitle>{config.title}</DialogTitle>
+          <DialogDescription>{config.description}</DialogDescription>
         </DialogHeader>
 
         <div className="p-4 border bg-blue-50 border-blue-200 rounded-lg grid grid-cols-1 md:grid-cols-10 gap-x-4 gap-y-4 items-end">
@@ -142,29 +173,33 @@ export function UncompensatedPatientsModal({
                     onChange={(e) => setMaxAge(e.target.value)}
                 />
             </div>
-             <div className="md:col-span-1">
-                 <LabeledInput
-                    id="minHba1c"
-                    label="HbA1c Mín."
-                    type="number"
-                    placeholder="7.0"
-                    step="0.1"
-                    value={minHba1c}
-                    onChange={(e) => setMinHba1c(e.target.value)}
-                />
-            </div>
-             <div className="md:col-span-1">
-                 <LabeledInput
-                    id="maxHba1c"
-                    label="HbA1c Máx."
-                    type="number"
-                    placeholder="12.0"
-                    step="0.1"
-                    value={maxHba1c}
-                    onChange={(e) => setMaxHba1c(e.target.value)}
-                />
-            </div>
-            <div className="md:col-span-1 flex justify-end">
+             {type === 'dm' && (
+              <>
+                <div className="md:col-span-1">
+                    <LabeledInput
+                        id="minHba1c"
+                        label="HbA1c Mín."
+                        type="number"
+                        placeholder="7.0"
+                        step="0.1"
+                        value={minHba1c}
+                        onChange={(e) => setMinHba1c(e.target.value)}
+                    />
+                </div>
+                <div className="md:col-span-1">
+                    <LabeledInput
+                        id="maxHba1c"
+                        label="HbA1c Máx."
+                        type="number"
+                        placeholder="12.0"
+                        step="0.1"
+                        value={maxHba1c}
+                        onChange={(e) => setMaxHba1c(e.target.value)}
+                    />
+                </div>
+              </>
+            )}
+            <div className="md:col-start-10 md:col-span-1 flex justify-end">
                  <Button onClick={handleDownloadPdf} variant="outline" size="icon" disabled={filteredPatients.length === 0}>
                     <FileDown className="h-4 w-4" />
                     <span className="sr-only">Descargar PDF</span>
@@ -179,7 +214,7 @@ export function UncompensatedPatientsModal({
                 <TableRow>
                   <TableHead className="text-secondary-foreground">Nombre del Paciente</TableHead>
                   <TableHead className="text-center w-24 text-secondary-foreground">Edad</TableHead>
-                  <TableHead className="text-center w-24 text-secondary-foreground">HbA1c (%)</TableHead>
+                  <TableHead className="text-center w-36 text-secondary-foreground">{config.valueHeader}</TableHead>
                   <TableHead className="text-right w-20 text-secondary-foreground">Perfil</TableHead>
                 </TableRow>
               </TableHeader>
@@ -190,7 +225,7 @@ export function UncompensatedPatientsModal({
                       <TableCell className="font-medium">{p.nombre}</TableCell>
                       <TableCell className="text-center">{p.edadAnos}</TableCell>
                       <TableCell className="text-center font-bold">
-                        {p.resultadoHemoglobinaGlicosilada?.toFixed(1)}
+                        {config.getValue(p)}
                       </TableCell>
                       <TableCell className="text-right">
                          <Button variant="ghost" size="icon" asChild>
