@@ -33,6 +33,7 @@ import {
   YAxis,
   CartesianGrid,
   ResponsiveContainer,
+  Cell,
 } from "recharts";
 import { Badge } from "../ui/badge";
 import { UncompensatedPatientsModal } from "./uncompensated-patients-modal";
@@ -47,6 +48,11 @@ type IndicatorCardProps = {
   onClick?: () => void;
   className?: string;
 };
+
+type DashboardClientProps = {
+  patients: Patient[];
+};
+
 
 function IndicatorCard({
   title,
@@ -266,7 +272,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
                 />
                  <Bar dataKey="value" layout="vertical" radius={5}>
                     {nutritionalStatusData.map((entry) => (
-                      <RechartsBarChart key={entry.name} fill={entry.fill} />
+                      <Cell key={entry.name} fill={entry.fill} />
                     ))}
                  </Bar>
               </RechartsBarChart>
