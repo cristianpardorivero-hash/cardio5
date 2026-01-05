@@ -35,9 +35,17 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { Badge } from "../ui/badge";
+import { UncompensatedPatientsModal } from "./uncompensated-patients-modal";
 
-type DashboardClientProps = {
-  patients: Patient[];
+type IndicatorCardProps = {
+  title: string;
+  value: string;
+  description: string;
+  icon: React.ElementType;
+  badgeValue?: string | number;
+  badgeVariant?: "default" | "secondary" | "destructive" | "outline";
+  onClick?: () => void;
+  className?: string;
 };
 
 function IndicatorCard({
@@ -47,16 +55,13 @@ function IndicatorCard({
   icon: Icon,
   badgeValue,
   badgeVariant = "default",
-}: {
-  title: string;
-  value: string;
-  description: string;
-  icon: React.ElementType;
-  badgeValue?: string | number;
-  badgeVariant?: "default" | "secondary" | "destructive" | "outline";
-}) {
+  onClick,
+  className
+}: IndicatorCardProps) {
+  const CardComponent = onClick ? "button" : "div";
+
   return (
-    <Card>
+    <Card as={CardComponent} onClick={onClick} className={className}>
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
         <CardTitle className="text-sm font-medium">{title}</CardTitle>
         <Icon className="h-4 w-4 text-muted-foreground" />
@@ -75,6 +80,7 @@ function IndicatorCard({
 }
 
 export function DashboardClient({ patients }: DashboardClientProps) {
+  const [isModalOpen, setIsModalOpen] = React.useState(false);
   const totalPatients = patients.length;
 
   const {
@@ -89,6 +95,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     totalHT,
     totalDM,
     totalLDL,
+    uncompensatedDmPatients,
   } = React.useMemo(() => {
     const htPatients = patients.filter((p) => p.hipertension === true);
     const dmPatients = patients.filter((p) => p.diabetes === true);
@@ -104,16 +111,20 @@ export function DashboardClient({ patients }: DashboardClientProps) {
         return sistolica < 140 && diastolica < 90;
     }).length;
 
-    const dmCompensatedCount = dmPatients.filter((p) => {
+    const compensatedDmPatients = dmPatients.filter((p) => {
         const edad = p.edadAnos ?? 0;
         const hba1c = p.resultadoHemoglobinaGlicosilada ?? 100;
         if (edad > 79) {
             return hba1c < 8;
         }
         return hba1c < 7;
-    }).length;
+    });
     
+    const dmCompensatedCount = compensatedDmPatients.length;
     const dmNotCompensatedCount = dmPatients.length - dmCompensatedCount;
+    
+    const uncompensatedDmPatientsList = dmPatients.filter(p => !compensatedDmPatients.some(cp => cp.id === p.id));
+
 
     const ldlCompensatedCount = patients.filter(
       (p) => (p.colesterolLDL ?? 200) < 100
@@ -131,6 +142,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
           : "0",
       dmCompensated: dmCompensatedCount,
       dmNotCompensated: dmNotCompensatedCount,
+      uncompensatedDmPatients: uncompensatedDmPatientsList,
       dmCompensatedPercent:
         dmPatients.length > 0
           ? ((dmCompensatedCount / dmPatients.length) * 100).toFixed(0)
@@ -281,6 +293,8 @@ export function DashboardClient({ patients }: DashboardClientProps) {
               icon={ShieldAlert}
               badgeValue="Fuera de Meta"
               badgeVariant="destructive"
+              onClick={() => setIsModalOpen(true)}
+              className="cursor-pointer hover:bg-muted"
             />
             <IndicatorCard
                 title="Cobertura de Podoscopía"
@@ -290,6 +304,11 @@ export function DashboardClient({ patients }: DashboardClientProps) {
             />
         </div>
       </div>
+      <UncompensatedPatientsModal 
+        isOpen={isModalOpen}
+        onOpenChange={setIsModalOpen}
+        patients={uncompensatedDmPatients}
+      />
     </>
   );
 }

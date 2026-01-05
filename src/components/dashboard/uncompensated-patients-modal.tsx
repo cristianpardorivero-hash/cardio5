@@ -1,0 +1,169 @@
+
+"use client";
+
+import * as React from "react";
+import type { Patient } from "@/lib/types";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import Link from "next/link";
+import { Button } from "../ui/button";
+import { ExternalLink } from "lucide-react";
+
+type UncompensatedPatientsModalProps = {
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+  patients: Patient[];
+};
+
+function LabeledInput({
+  id,
+  label,
+  ...props
+}: React.ComponentProps<typeof Input> & { id: string; label: string }) {
+  return (
+    <div className="grid w-full max-w-sm items-center gap-1.5">
+      <Label htmlFor={id} className="text-xs">
+        {label}
+      </Label>
+      <Input id={id} {...props} />
+    </div>
+  );
+}
+
+export function UncompensatedPatientsModal({
+  isOpen,
+  onOpenChange,
+  patients,
+}: UncompensatedPatientsModalProps) {
+  const [minAge, setMinAge] = React.useState("");
+  const [maxAge, setMaxAge] = React.useState("");
+  const [minHba1c, setMinHba1c] = React.useState("");
+  const [maxHba1c, setMaxHba1c] = React.useState("");
+
+  const filteredPatients = React.useMemo(() => {
+    return patients.filter((p) => {
+      const age = p.edadAnos ?? 0;
+      const hba1c = p.resultadoHemoglobinaGlicosilada ?? 0;
+      const minAgeNum = minAge ? parseFloat(minAge) : -Infinity;
+      const maxAgeNum = maxAge ? parseFloat(maxAge) : Infinity;
+      const minHba1cNum = minHba1c ? parseFloat(minHba1c) : -Infinity;
+      const maxHba1cNum = maxHba1c ? parseFloat(maxHba1c) : Infinity;
+
+      const ageMatch = age >= minAgeNum && age <= maxAgeNum;
+      const hba1cMatch = hba1c >= minHba1cNum && hba1c <= maxHba1cNum;
+      
+      return ageMatch && hba1cMatch;
+    });
+  }, [patients, minAge, maxAge, minHba1c, maxHba1c]);
+
+  return (
+    <Dialog open={isOpen} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-3xl h-[80vh] flex flex-col">
+        <DialogHeader>
+          <DialogTitle>Pacientes Diabéticos No Compensados</DialogTitle>
+          <DialogDescription>
+            Lista de pacientes que no cumplen las metas de hemoglobina
+            glicosilada (HbA1c).
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="flex flex-wrap items-end gap-4 p-4 border bg-muted/50 rounded-lg">
+          <LabeledInput
+            id="minAge"
+            label="Edad Mín."
+            type="number"
+            placeholder="Ej: 50"
+            value={minAge}
+            onChange={(e) => setMinAge(e.target.value)}
+          />
+          <LabeledInput
+            id="maxAge"
+            label="Edad Máx."
+            type="number"
+            placeholder="Ej: 80"
+            value={maxAge}
+            onChange={(e) => setMaxAge(e.target.value)}
+          />
+          <LabeledInput
+            id="minHba1c"
+            label="HbA1c Mín."
+            type="number"
+            placeholder="Ej: 7.0"
+            step="0.1"
+            value={minHba1c}
+            onChange={(e) => setMinHba1c(e.target.value)}
+          />
+          <LabeledInput
+            id="maxHba1c"
+            label="HbA1c Máx."
+            type="number"
+            placeholder="Ej: 12.0"
+            step="0.1"
+            value={maxHba1c}
+            onChange={(e) => setMaxHba1c(e.target.value)}
+          />
+        </div>
+
+        <div className="flex-1 min-h-0">
+          <ScrollArea className="h-full">
+            <Table>
+              <TableHeader className="sticky top-0 bg-background z-10">
+                <TableRow>
+                  <TableHead>Nombre del Paciente</TableHead>
+                  <TableHead className="text-center w-24">Edad</TableHead>
+                  <TableHead className="text-center w-24">HbA1c (%)</TableHead>
+                  <TableHead className="text-right w-20">Perfil</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredPatients.length > 0 ? (
+                  filteredPatients.map((p) => (
+                    <TableRow key={p.id}>
+                      <TableCell className="font-medium">{p.nombre}</TableCell>
+                      <TableCell className="text-center">{p.edadAnos}</TableCell>
+                      <TableCell className="text-center font-bold">
+                        {p.resultadoHemoglobinaGlicosilada?.toFixed(1)}
+                      </TableCell>
+                      <TableCell className="text-right">
+                         <Button variant="ghost" size="icon" asChild>
+                           <Link href={`/patients/${p.id}`} target="_blank">
+                             <ExternalLink className="h-4 w-4" />
+                           </Link>
+                         </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                ) : (
+                  <TableRow>
+                    <TableCell
+                      colSpan={4}
+                      className="h-24 text-center text-muted-foreground"
+                    >
+                      No hay pacientes que coincidan con los filtros.
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </ScrollArea>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
