@@ -246,21 +246,21 @@ export function DashboardClient({ patients }: DashboardClientProps) {
         <IndicatorCard
             title="Compensación de P.A."
             value={`${htCompensatedPercent}%`}
-            description={`${htCompensated} de ${totalHT} pacientes hipertensos`}
+            description={`${htCompensated} pacientes compensados de ${totalHT} en total`}
             icon={HeartPulse}
             badgeValue="<140/90 (<150/90 >79a)"
         />
         <IndicatorCard
             title="Compensación de Diabetes"
             value={`${dmCompensatedPercent}%`}
-            description={`${dmCompensated} de ${totalDM} pacientes diabéticos`}
+            description={`${dmCompensated} pacientes compensados de ${totalDM} en total`}
             icon={Droplet}
             badgeValue="HbA1c <7% (<8% >79a)"
         />
          <IndicatorCard
             title="Compensación Colesterol LDL"
             value={`${ldlCompensatedPercent}%`}
-            description={`${ldlCompensated} de ${totalLDL} pacientes con medición`}
+            description={`${ldlCompensated} pacientes compensados de ${totalLDL} con medición`}
             icon={Target}
             badgeValue="LDL < 100"
         />
