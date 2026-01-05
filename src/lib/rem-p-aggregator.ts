@@ -204,7 +204,7 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     const hasACV = p.accidenteCerebroVascularIsquemico === true || p.accidenteCerebroVascularHemorragico === true;
     const hasEAP = p.enfermedadArterialPeriferica === true;
     const hasIC = p.insuficienciaCardiaca === true;
-    const hasOtherECV = hasEAP || hasIC;
+    const hasOtherECV = p.antecEnfCardioVascularAterosclerotica === true && !hasIAM && !hasACV;
     const hasNefropatia = p.nefropatia === true;
     const hasRetinopatia = p.retinopatiaDiabetica === true;
     const isAmputado = p.pacienteAmputadoPieDiabetico === true;
