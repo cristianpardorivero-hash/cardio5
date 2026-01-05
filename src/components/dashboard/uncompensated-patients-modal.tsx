@@ -39,7 +39,7 @@ function LabeledInput({
   ...props
 }: React.ComponentProps<typeof Input> & { id: string; label: string }) {
   return (
-    <div className="grid w-full max-w-sm items-center gap-1.5">
+    <div className="grid w-full items-center gap-1.5">
       <Label htmlFor={id} className="text-xs">
         {label}
       </Label>
@@ -97,7 +97,7 @@ export function UncompensatedPatientsModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl h-[80vh] flex flex-col">
+      <DialogContent className="max-w-4xl h-[80vh] flex flex-col">
         <DialogHeader>
           <DialogTitle>Pacientes Diabéticos No Compensados</DialogTitle>
           <DialogDescription>
@@ -106,60 +106,62 @@ export function UncompensatedPatientsModal({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-wrap items-end gap-4 p-4 border bg-muted/50 rounded-lg">
-          <LabeledInput
-            id="minAge"
-            label="Edad Mín."
-            type="number"
-            placeholder="Ej: 50"
-            value={minAge}
-            onChange={(e) => setMinAge(e.target.value)}
-            className="w-24"
-          />
-          <LabeledInput
-            id="maxAge"
-            label="Edad Máx."
-            type="number"
-            placeholder="Ej: 80"
-            value={maxAge}
-            onChange={(e) => setMaxAge(e.target.value)}
-            className="w-24"
-          />
-          <LabeledInput
-            id="minHba1c"
-            label="HbA1c Mín."
-            type="number"
-            placeholder="Ej: 7.0"
-            step="0.1"
-            value={minHba1c}
-            onChange={(e) => setMinHba1c(e.target.value)}
-            className="w-24"
-          />
-          <LabeledInput
-            id="maxHba1c"
-            label="HbA1c Máx."
-            type="number"
-            placeholder="Ej: 12.0"
-            step="0.1"
-            value={maxHba1c}
-            onChange={(e) => setMaxHba1c(e.target.value)}
-            className="w-24"
-          />
-          <Button onClick={handleDownloadPdf} variant="outline" disabled={filteredPatients.length === 0} className="ml-auto">
-            <FileDown className="mr-2 h-4 w-4" />
-            Descargar PDF
-          </Button>
+        <div className="p-4 border bg-blue-50 border-blue-200 rounded-lg grid grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-4 items-end">
+            <div className="space-y-2">
+                <LabeledInput
+                    id="minAge"
+                    label="Edad Mínima"
+                    type="number"
+                    placeholder="Ej: 50"
+                    value={minAge}
+                    onChange={(e) => setMinAge(e.target.value)}
+                />
+                <LabeledInput
+                    id="maxAge"
+                    label="Edad Máxima"
+                    type="number"
+                    placeholder="Ej: 80"
+                    value={maxAge}
+                    onChange={(e) => setMaxAge(e.target.value)}
+                />
+            </div>
+            <div className="space-y-2">
+                 <LabeledInput
+                    id="minHba1c"
+                    label="Hba1c Mínimo"
+                    type="number"
+                    placeholder="Ej: 7.0"
+                    step="0.1"
+                    value={minHba1c}
+                    onChange={(e) => setMinHba1c(e.target.value)}
+                />
+                <LabeledInput
+                    id="maxHba1c"
+                    label="Hba1c Máximo"
+                    type="number"
+                    placeholder="Ej: 12.0"
+                    step="0.1"
+                    value={maxHba1c}
+                    onChange={(e) => setMaxHba1c(e.target.value)}
+                />
+            </div>
+            <div className="col-span-2 lg:col-span-2 flex justify-end">
+                 <Button onClick={handleDownloadPdf} variant="outline" disabled={filteredPatients.length === 0}>
+                    <FileDown className="mr-2 h-4 w-4" />
+                    Descargar PDF
+                </Button>
+            </div>
         </div>
 
-        <div className="flex-1 min-h-0">
+        <div className="flex-1 min-h-0 border rounded-lg">
           <ScrollArea className="h-full">
             <Table>
-              <TableHeader className="sticky top-0 bg-background z-10">
+              <TableHeader className="sticky top-0 bg-secondary z-10">
                 <TableRow>
-                  <TableHead>Nombre del Paciente</TableHead>
-                  <TableHead className="text-center w-24">Edad</TableHead>
-                  <TableHead className="text-center w-24">HbA1c (%)</TableHead>
-                  <TableHead className="text-right w-20">Perfil</TableHead>
+                  <TableHead className="text-secondary-foreground">Nombre del Paciente</TableHead>
+                  <TableHead className="text-center w-24 text-secondary-foreground">Edad</TableHead>
+                  <TableHead className="text-center w-24 text-secondary-foreground">HbA1c (%)</TableHead>
+                  <TableHead className="text-right w-20 text-secondary-foreground">Perfil</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
