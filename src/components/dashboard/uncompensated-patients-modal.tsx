@@ -106,7 +106,7 @@ export function UncompensatedPatientsModal({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="p-4 border bg-blue-50 border-blue-200 rounded-lg grid grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-4 items-end">
+        <div className="p-4 border bg-blue-50 border-blue-200 rounded-lg grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-4 items-end">
             <div className="space-y-2">
                 <LabeledInput
                     id="minAge"
@@ -145,7 +145,7 @@ export function UncompensatedPatientsModal({
                     onChange={(e) => setMaxHba1c(e.target.value)}
                 />
             </div>
-            <div className="col-span-2 lg:col-span-2 flex justify-end">
+            <div className="flex justify-self-end self-end">
                  <Button onClick={handleDownloadPdf} variant="outline" disabled={filteredPatients.length === 0}>
                     <FileDown className="mr-2 h-4 w-4" />
                     Descargar PDF
