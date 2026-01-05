@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from "react";
@@ -76,8 +77,11 @@ export function DashboardClient({ patients }: DashboardClientProps) {
   const totalPatients = patients.length;
 
   const {
+    htCompensated,
     htCompensatedPercent,
+    dmCompensated,
     dmCompensatedPercent,
+    ldlCompensated,
     ldlCompensatedPercent,
     podoscopyCoveragePercent,
     totalHT,
@@ -87,7 +91,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     const htPatients = patients.filter((p) => p.hipertension === true);
     const dmPatients = patients.filter((p) => p.diabetes === true);
 
-    const htCompensated = htPatients.filter((p) => {
+    const htCompensatedCount = htPatients.filter((p) => {
         const edad = p.edadAnos ?? 0;
         const sistolica = p.presionSistolica ?? 0;
         const diastolica = p.presionDiastolica ?? 0;
@@ -98,7 +102,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
         return sistolica < 140 && diastolica < 90;
     }).length;
 
-    const dmCompensated = dmPatients.filter((p) => {
+    const dmCompensatedCount = dmPatients.filter((p) => {
         const edad = p.edadAnos ?? 0;
         const hba1c = p.resultadoHemoglobinaGlicosilada ?? 100;
         if (edad > 79) {
@@ -107,7 +111,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
         return hba1c < 7;
     }).length;
 
-    const ldlCompensated = patients.filter(
+    const ldlCompensatedCount = patients.filter(
       (p) => (p.colesterolLDL ?? 200) < 100
     ).length;
      const podoscopyCoverage = dmPatients.filter(
@@ -116,17 +120,20 @@ export function DashboardClient({ patients }: DashboardClientProps) {
 
 
     return {
+      htCompensated: htCompensatedCount,
       htCompensatedPercent:
         htPatients.length > 0
-          ? ((htCompensated / htPatients.length) * 100).toFixed(0)
+          ? ((htCompensatedCount / htPatients.length) * 100).toFixed(0)
           : "0",
+      dmCompensated: dmCompensatedCount,
       dmCompensatedPercent:
         dmPatients.length > 0
-          ? ((dmCompensated / dmPatients.length) * 100).toFixed(0)
+          ? ((dmCompensatedCount / dmPatients.length) * 100).toFixed(0)
           : "0",
+      ldlCompensated: ldlCompensatedCount,
       ldlCompensatedPercent:
         patients.length > 0
-          ? ((ldlCompensated / patients.length) * 100).toFixed(0)
+          ? ((ldlCompensatedCount / patients.length) * 100).toFixed(0)
           : "0",
       podoscopyCoveragePercent:
         dmPatients.length > 0
@@ -206,21 +213,21 @@ export function DashboardClient({ patients }: DashboardClientProps) {
         <IndicatorCard
             title="Compensación de P.A."
             value={`${htCompensatedPercent}%`}
-            description={`de ${totalHT} pacientes hipertensos`}
+            description={`${htCompensated} de ${totalHT} pacientes hipertensos`}
             icon={HeartPulse}
             badgeValue="<140/90 (<150/90 >79a)"
         />
         <IndicatorCard
             title="Compensación de Diabetes"
             value={`${dmCompensatedPercent}%`}
-            description={`de ${totalDM} pacientes diabéticos`}
+            description={`${dmCompensated} de ${totalDM} pacientes diabéticos`}
             icon={Droplet}
             badgeValue="HbA1c <7% (<8% >79a)"
         />
          <IndicatorCard
             title="Compensación Colesterol LDL"
             value={`${ldlCompensatedPercent}%`}
-            description={`de ${totalLDL} pacientes en total`}
+            description={`${ldlCompensated} de ${totalLDL} pacientes en total`}
             icon={Target}
             badgeValue="LDL < 100"
         />
