@@ -139,7 +139,8 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     const uncompensatedDmPatientsList = dmPatients.filter(p => !compensatedDmPatients.some(cp => cp.id === p.id));
 
 
-    const ldlCompensatedCount = patients.filter(
+    const patientsWithLdl = patients.filter(p => p.colesterolLDL !== null && p.colesterolLDL !== undefined);
+    const ldlCompensatedCount = patientsWithLdl.filter(
       (p) => (p.colesterolLDL ?? 200) < 100
     ).length;
      const podoscopyCoverage = dmPatients.filter(
@@ -164,8 +165,8 @@ export function DashboardClient({ patients }: DashboardClientProps) {
           : "0",
       ldlCompensated: ldlCompensatedCount,
       ldlCompensatedPercent:
-        patients.length > 0
-          ? ((ldlCompensatedCount / patients.length) * 100).toFixed(0)
+        patientsWithLdl.length > 0
+          ? ((ldlCompensatedCount / patientsWithLdl.length) * 100).toFixed(0)
           : "0",
       podoscopyCoveragePercent:
         dmPatients.length > 0
@@ -173,7 +174,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
           : "0",
       totalHT: htPatients.length,
       totalDM: dmPatients.length,
-      totalLDL: patients.length,
+      totalLDL: patientsWithLdl.length,
     };
   }, [patients]);
   
@@ -259,7 +260,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
          <IndicatorCard
             title="Compensación Colesterol LDL"
             value={`${ldlCompensatedPercent}%`}
-            description={`${ldlCompensated} de ${totalLDL} pacientes en total`}
+            description={`${ldlCompensated} de ${totalLDL} pacientes con medición`}
             icon={Target}
             badgeValue="LDL < 100"
         />
