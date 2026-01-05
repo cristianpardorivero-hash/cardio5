@@ -1,4 +1,3 @@
-
 "use client";
 
 import * as React from "react";
@@ -196,19 +195,29 @@ const getCell = (row: any, rowKeyMap: Map<string, string>, expectedHeader: strin
   return row?.[realKey];
 };
 
-const parseBoolean = (val: any): boolean => {
-    if (val === undefined || val === null) return false;
-    const s = String(val).trim().toLowerCase();
-    // Considera "si", "x", "true" o "1" como verdadero. El resto (vacío, "no", etc.) es falso.
-    return s === "si" || s === "x" || s === "true" || s === "1";
-};
-
 const parseNumber = (val: any) => {
   if (val === null || val === undefined) return undefined;
   const raw = String(val).trim();
   if (raw === "" || raw.toLowerCase() === "nan") return undefined;
   const num = Number(raw.replace(",", "."));
   return Number.isFinite(num) ? num : undefined;
+};
+
+// Texto robusto (espacios raros + sin acentos)
+const normalizeText = (v: any) =>
+  String(v ?? "")
+    .replace(/\u00A0/g, " ") // NBSP
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
+// ✅ Regla: vacío => false. Si coincide con el texto esperado => true.
+const isMarked = (cellValue: any, expectedLabel: string) => {
+  const v = normalizeText(cellValue);
+  if (!v) return false;
+  return v === normalizeText(expectedLabel);
 };
 
 const formatDateDMY = (date: Date) => {
@@ -250,18 +259,18 @@ const parseDate = (val: any) => {
       let month: number | undefined;
       let year: number | undefined;
 
-      if (raw.length === 8) { // DDMMYYYY
+      if (raw.length === 8) {
         day = parseInt(raw.slice(0, 2));
         month = parseInt(raw.slice(2, 4));
         year = parseInt(raw.slice(4, 8));
-      } else if (raw.length === 7) { // DMMYYYY
+      } else if (raw.length === 7) {
         day = parseInt(raw.slice(0, 1));
         month = parseInt(raw.slice(1, 3));
         year = parseInt(raw.slice(3, 7));
-      } else if (raw.length === 6) { // MMYYYY
+      } else if (raw.length === 6) {
         month = parseInt(raw.slice(0, 2));
         year = parseInt(raw.slice(2, 6));
-      } else if (raw.length === 5) { // MYYYY
+      } else if (raw.length === 5) {
         month = parseInt(raw.slice(0, 1));
         year = parseInt(raw.slice(1, 5));
       }
@@ -291,7 +300,7 @@ const parseDate = (val: any) => {
       if (year < 100) year += 2000;
 
       if (year && month && day && !isNaN(new Date(year, month - 1, day).getTime())) {
-          date = new Date(year, month - 1, day);
+        date = new Date(year, month - 1, day);
       }
     }
   }
@@ -304,7 +313,7 @@ const parseDate = (val: any) => {
 
   if (!date || isNaN(date.getTime())) return undefined;
 
-  // 🔴 CAMBIO CLAVE: formato chileno
+  // 🔴 Formato chileno
   return formatDateDMY(date);
 };
 
@@ -332,16 +341,16 @@ const toStr = (v: any) => {
 
 /**
  * Removes properties with `undefined` values from an object.
- * This is crucial because Firestore does not allow `undefined` values.
+ * Firestore no permite `undefined`.
  */
 function stripUndefined(obj: Record<string, any>): Record<string, any> {
-    const newObj: Record<string, any> = {};
-    for (const key in obj) {
-        if (obj[key] !== undefined) {
-            newObj[key] = obj[key];
-        }
+  const newObj: Record<string, any> = {};
+  for (const key in obj) {
+    if (obj[key] !== undefined) {
+      newObj[key] = obj[key];
     }
-    return newObj;
+  }
+  return newObj;
 }
 
 const preprocessData = (data: any[]) => {
@@ -349,10 +358,14 @@ const preprocessData = (data: any[]) => {
   const headers = Object.keys(data[0]);
   let lastValues: { [key: string]: any } = {};
 
-  return data.map(row => {
+  return data.map((row) => {
     const newRow = { ...row };
     for (const header of headers) {
-      if (newRow[header] === undefined || newRow[header] === null || String(newRow[header]).trim() === '') {
+      if (
+        newRow[header] === undefined ||
+        newRow[header] === null ||
+        String(newRow[header]).trim() === ""
+      ) {
         if (lastValues[header] !== undefined) {
           newRow[header] = lastValues[header];
         }
@@ -413,12 +426,18 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     addLog("Iniciando validación...", "info");
 
     const cleanData = preprocessedData.filter((row) => {
-      const normalizedKeys = Object.keys(row).map(k => normalizeHeader(k));
-      return normalizedKeys.includes('paciente') && row[Object.keys(row).find(k => normalizeHeader(k) === 'paciente')];
+      const normalizedKeys = Object.keys(row).map((k) => normalizeHeader(k));
+      return (
+        normalizedKeys.includes("paciente") &&
+        row[Object.keys(row).find((k) => normalizeHeader(k) === "paciente") as string]
+      );
     });
 
     if (cleanData.length === 0) {
-      addLog("Error: No se encontraron datos válidos. Revisa que el encabezado 'Paciente' exista y tenga valores.", "error");
+      addLog(
+        "Error: No se encontraron datos válidos. Revisa que el encabezado 'Paciente' exista y tenga valores.",
+        "error"
+      );
       setIsProcessing(false);
       return;
     }
@@ -474,10 +493,12 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
               : sexoRaw === "F"
               ? "Femenino"
               : toStr(mappedRow.sexo) || "No especificado";
-          
+
           const newData: any = {
             id: docId,
             avatarId: `patient-${(parseInt(docId) % 6) + 1}`,
+
+            // Texto / números / fechas
             numero: toStr(mappedRow.numero),
             fechaAtencion: parseDate(mappedRow.fechaAtencion),
             rem: toStr(mappedRow.rem),
@@ -489,7 +510,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             beneficiario: toStr(mappedRow.beneficiario),
             prevision: toStr(mappedRow.prevision),
             clasificacionBeneficiarioFonasa: toStr(mappedRow.clasificacionBeneficiarioFonasa),
-            sexo: sexo,
+            sexo,
             edadAnos: parseNumber(mappedRow.edadAnos),
             edadMeses: parseNumber(mappedRow.edadMeses),
             edadDias: parseNumber(mappedRow.edadDias),
@@ -500,6 +521,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             diagnostico3: toStr(mappedRow.diagnostico3),
             estratificacionRiesgoActual: toStr(mappedRow.estratificacionRiesgoActual),
             riesgoCardiovascular: riesgo,
+
             resultadoHemoglobinaGlicosilada: parseNumber(mappedRow.resultadoHemoglobinaGlicosilada),
             colesterolTotal: parseNumber(mappedRow.colesterolTotal),
             pesoKg: parseNumber(mappedRow.pesoKg),
@@ -525,34 +547,48 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             tipoAmputacionPieDiabetico: toStr(mappedRow.tipoAmputacionPieDiabetico),
             tipoAtencion: toStr(mappedRow.tipoAtencion),
             pautaDeteccionEnfermedadRenalCronica: toStr(mappedRow.pautaDeteccionEnfermedadRenalCronica),
-            usandoProtocoloHearts: parseBoolean(mappedRow.usandoProtocoloHearts),
-            hipoglicemiaEpisodios: parseBoolean(mappedRow.hipoglicemiaEpisodios),
+            usandoProtocoloHearts: isMarked(mappedRow.usandoProtocoloHearts, "Usando Protocolo Hearts"),
+            hipoglicemiaEpisodios: isMarked(mappedRow.hipoglicemiaEpisodios, "Hipoglicemia (3 Episodios en 1 año)"),
             vigenciaFondoOjo: toStr(mappedRow.vigenciaFondoOjo),
-            hipoglicemiantesOrales: parseBoolean(mappedRow.hipoglicemiantesOrales),
-            enalaprilLosartan: parseBoolean(mappedRow.enalaprilLosartan),
-            insulina: parseBoolean(mappedRow.insulina),
-            estatina: parseBoolean(mappedRow.estatina),
-            acidoAcetilsalicilico: parseBoolean(mappedRow.acidoAcetilsalicilico),
-            otrosAntihipertensivos: parseBoolean(mappedRow.otrosAntihipertensivos),
-            sedentarismo: parseBoolean(mappedRow.sedentarismo),
-            tabaquismo: parseBoolean(mappedRow.tabaquismo),
-            dislipidemia: parseBoolean(mappedRow.dislipidemia),
-            obesidad: parseBoolean(mappedRow.obesidad),
-            hipertension: String(mappedRow.hipertension || '').trim().toLowerCase() === 'hipertensión',
-            diabetes: String(mappedRow.diabetes || '').trim().toLowerCase() === 'diabetes',
-            retinopatiaDiabetica: parseBoolean(mappedRow.retinopatiaDiabetica),
-            antecedentesInfarto: parseBoolean(mappedRow.antecedentesInfarto),
-            ulceraActivaPieDiabetico: parseBoolean(mappedRow.ulceraActivaPieDiabetico),
-            nefropatia: parseBoolean(mappedRow.nefropatia),
-            enfermedadArterialPeriferica: parseBoolean(mappedRow.enfermedadArterialPeriferica),
-            pacienteAmputadoPieDiabetico: parseBoolean(mappedRow.pacienteAmputadoPieDiabetico),
-            neuropatiaDiabeticaSensitiva: parseBoolean(mappedRow.neuropatiaDiabeticaSensitiva),
-            insuficienciaCardiaca: parseBoolean(mappedRow.insuficienciaCardiaca),
-            antecEnfCardioVascularAterosclerotica: parseBoolean(mappedRow.antecEnfCardioVascularAterosclerotica),
-            sinComplicaciones: parseBoolean(mappedRow.sinComplicaciones),
-            ulceraVenosaActiva: parseBoolean(mappedRow.ulceraVenosaActiva),
-            accidenteCerebroVascularIsquemico: parseBoolean(mappedRow.accidenteCerebroVascularIsquemico),
-            accidenteCerebroVascularHemorragico: parseBoolean(mappedRow.accidenteCerebroVascularHemorragico),
+
+            // ✅ BOOLEANOS por texto exacto (vacío => false, ignora acentos/espacios/mayúsculas)
+            hipoglicemiantesOrales: isMarked(mappedRow.hipoglicemiantesOrales, "Hipoglicemiantes Orales"),
+            enalaprilLosartan: isMarked(mappedRow.enalaprilLosartan, "Enalapril, Losartán"),
+            insulina: isMarked(mappedRow.insulina, "Insulina"),
+            estatina: isMarked(mappedRow.estatina, "Estatina"),
+            acidoAcetilsalicilico: isMarked(mappedRow.acidoAcetilsalicilico, "Ácido Acetilsalicílico"),
+            otrosAntihipertensivos: isMarked(mappedRow.otrosAntihipertensivos, "Otros Antihipertensivos"),
+            sedentarismo: isMarked(mappedRow.sedentarismo, "Sedentarismo"),
+            tabaquismo: isMarked(mappedRow.tabaquismo, "Tabaquismo"),
+            dislipidemia: isMarked(mappedRow.dislipidemia, "Dislipidemia"),
+            obesidad: isMarked(mappedRow.obesidad, "Obesidad"),
+            hipertension: isMarked(mappedRow.hipertension, "Hipertensión"),
+            diabetes: isMarked(mappedRow.diabetes, "Diabetes"),
+            retinopatiaDiabetica: isMarked(mappedRow.retinopatiaDiabetica, "Retinopatía Diabética"),
+            antecedentesInfarto: isMarked(mappedRow.antecedentesInfarto, "Antecedentes de Infarto (IAM)"),
+            ulceraActivaPieDiabetico: isMarked(mappedRow.ulceraActivaPieDiabetico, "Ulcera Activa Pie Diabético"),
+            nefropatia: isMarked(mappedRow.nefropatia, "Nefropatía"),
+            enfermedadArterialPeriferica: isMarked(
+              mappedRow.enfermedadArterialPeriferica,
+              "Enfermedad Arterial Periférica (pulsos)"
+            ),
+            pacienteAmputadoPieDiabetico: isMarked(mappedRow.pacienteAmputadoPieDiabetico, "Paciente Amputado Pie Diabético"),
+            neuropatiaDiabeticaSensitiva: isMarked(mappedRow.neuropatiaDiabeticaSensitiva, "Neuropatía Diabética Sensitiva"),
+            insuficienciaCardiaca: isMarked(mappedRow.insuficienciaCardiaca, "Insuficiencia Cardíaca"),
+            antecEnfCardioVascularAterosclerotica: isMarked(
+              mappedRow.antecEnfCardioVascularAterosclerotica,
+              "Antec. Enf. CardioVascular Aterosclerótica"
+            ),
+            sinComplicaciones: isMarked(mappedRow.sinComplicaciones, "Sin Complicaciones"),
+            ulceraVenosaActiva: isMarked(mappedRow.ulceraVenosaActiva, "Ulcera Venosa Activa"),
+            accidenteCerebroVascularIsquemico: isMarked(
+              mappedRow.accidenteCerebroVascularIsquemico,
+              "Accidente Cerebro Vascular Isquémico"
+            ),
+            accidenteCerebroVascularHemorragico: isMarked(
+              mappedRow.accidenteCerebroVascularHemorragico,
+              "Accidente Cerebro Vascular Hemorragico"
+            ),
           };
 
           const cleanedData = stripUndefined(newData);
@@ -620,7 +656,11 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
   // --- HANDLER PARA TEXTO PEGADO ---
   const handleProcessPaste = () => {
     if (!pastedText.trim()) {
-      toast({ variant: "destructive", title: "Vacío", description: "Pega los datos del Excel primero." });
+      toast({
+        variant: "destructive",
+        title: "Vacío",
+        description: "Pega los datos del Excel primero.",
+      });
       return;
     }
     setIsProcessing(true);
@@ -652,14 +692,16 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
   const handleClearPaste = () => {
     setPastedText("");
     toast({ title: "Área de texto limpiada." });
-  }
+  };
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !isProcessing && onOpenChange(open)}>
       <DialogContent className="sm:max-w-3xl h-[85vh] flex flex-col">
         <DialogHeader>
           <DialogTitle>Importar Pacientes</DialogTitle>
-          <DialogDescription>Elige subir el archivo completo o copiar y pegar los datos directamente.</DialogDescription>
+          <DialogDescription>
+            Elige subir el archivo completo o copiar y pegar los datos directamente.
+          </DialogDescription>
         </DialogHeader>
 
         <Tabs defaultValue="file" className="flex-1 flex flex-col" onValueChange={setActiveTab}>
@@ -673,7 +715,9 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
               <label className="flex flex-col items-center justify-center w-full h-40 border-2 border-dashed rounded-lg cursor-pointer hover:bg-slate-50 border-slate-300 transition-colors">
                 <div className="flex flex-col items-center justify-center">
                   <Upload className="w-10 h-10 text-slate-400 mb-2" />
-                  <p className="text-sm text-slate-500 font-medium">Click para seleccionar Excel (.xlsx)</p>
+                  <p className="text-sm text-slate-500 font-medium">
+                    Click para seleccionar Excel (.xlsx)
+                  </p>
                 </div>
                 <Input type="file" className="hidden" onChange={handleFileChange} accept=".xlsx, .xls" />
               </label>
@@ -712,7 +756,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                   onClick={handleClearPaste}
                   disabled={isProcessing || !pastedText}
                 >
-                  <X className="mr-1 h-3 w-3"/>
+                  <X className="mr-1 h-3 w-3" />
                   Limpiar
                 </Button>
               </div>
