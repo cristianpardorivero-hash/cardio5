@@ -78,7 +78,11 @@ export function UncompensatedPatientsModal({
   const [minHba1c, setMinHba1c] = React.useState("");
   const [maxHba1c, setMaxHba1c] = React.useState("");
   const [searchTerm, setSearchTerm] = React.useState("");
-  
+  const [minSystolic, setMinSystolic] = React.useState("");
+  const [maxSystolic, setMaxSystolic] = React.useState("");
+  const [minDiastolic, setMinDiastolic] = React.useState("");
+  const [maxDiastolic, setMaxDiastolic] = React.useState("");
+
   const config = MODAL_CONFIGS[type];
 
   React.useEffect(() => {
@@ -89,6 +93,10 @@ export function UncompensatedPatientsModal({
       setMinHba1c("");
       setMaxHba1c("");
       setSearchTerm("");
+      setMinSystolic("");
+      setMaxSystolic("");
+      setMinDiastolic("");
+      setMaxDiastolic("");
     }
   }, [isOpen]);
 
@@ -96,23 +104,46 @@ export function UncompensatedPatientsModal({
     return patients.filter((p) => {
       const age = p.edadAnos ?? 0;
       const hba1c = p.resultadoHemoglobinaGlicosilada ?? 0;
+      const systolic = p.presionSistolica ?? 0;
+      const diastolic = p.presionDiastolica ?? 0;
+
       const minAgeNum = minAge ? parseFloat(minAge) : -Infinity;
       const maxAgeNum = maxAge ? parseFloat(maxAge) : Infinity;
-      const minHba1cNum = minHba1c ? parseFloat(minHba1c) : -Infinity;
-      const maxHba1cNum = maxHba1c ? parseFloat(maxHba1c) : Infinity;
       const searchTermLower = searchTerm.toLowerCase();
-
-      const ageMatch = age >= minAgeNum && age <= maxAgeNum;
       
-      const hba1cMatch = type === 'dm' ? (hba1c >= minHba1cNum && hba1c <= maxHba1cNum) : true;
+      const ageMatch = age >= minAgeNum && age <= maxAgeNum;
       
       const searchMatch = searchTerm
         ? p.nombre?.toLowerCase().includes(searchTermLower) || p.id.includes(searchTermLower)
         : true;
+      
+      let typeSpecificMatch = true;
 
-      return ageMatch && hba1cMatch && searchMatch;
+      if (type === 'dm') {
+        const minHba1cNum = minHba1c ? parseFloat(minHba1c) : -Infinity;
+        const maxHba1cNum = maxHba1c ? parseFloat(maxHba1c) : Infinity;
+        typeSpecificMatch = hba1c >= minHba1cNum && hba1c <= maxHba1cNum;
+      } else if (type === 'ht') {
+        const minSysNum = minSystolic ? parseFloat(minSystolic) : -Infinity;
+        const maxSysNum = maxSystolic ? parseFloat(maxSystolic) : Infinity;
+        const minDiaNum = minDiastolic ? parseFloat(minDiastolic) : -Infinity;
+        const maxDiaNum = maxDiastolic ? parseFloat(maxDiastolic) : Infinity;
+        const systolicMatch = systolic >= minSysNum && systolic <= maxSysNum;
+        const diastolicMatch = diastolic >= minDiaNum && diastolic <= maxDiaNum;
+        typeSpecificMatch = systolicMatch && diastolicMatch;
+      }
+
+      return ageMatch && searchMatch && typeSpecificMatch;
     });
-  }, [patients, minAge, maxAge, minHba1c, maxHba1c, searchTerm, type]);
+  }, [
+    patients, 
+    minAge, maxAge, 
+    minHba1c, maxHba1c, 
+    minSystolic, maxSystolic, 
+    minDiastolic, maxDiastolic,
+    searchTerm, 
+    type
+  ]);
   
   const handleDownloadPdf = () => {
     const doc = new jsPDF();
@@ -173,7 +204,7 @@ export function UncompensatedPatientsModal({
                     onChange={(e) => setMaxAge(e.target.value)}
                 />
             </div>
-             {type === 'dm' && (
+             {type === 'dm' ? (
               <>
                 <div className="md:col-span-1">
                     <LabeledInput
@@ -196,6 +227,21 @@ export function UncompensatedPatientsModal({
                         value={maxHba1c}
                         onChange={(e) => setMaxHba1c(e.target.value)}
                     />
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="md:col-span-1">
+                  <LabeledInput id="minSystolic" label="P.A.S. Mín." type="number" placeholder="140" value={minSystolic} onChange={(e) => setMinSystolic(e.target.value)} />
+                </div>
+                <div className="md:col-span-1">
+                  <LabeledInput id="maxSystolic" label="P.A.S. Máx." type="number" placeholder="180" value={maxSystolic} onChange={(e) => setMaxSystolic(e.target.value)} />
+                </div>
+                <div className="md:col-span-1">
+                  <LabeledInput id="minDiastolic" label="P.A.D. Mín." type="number" placeholder="90" value={minDiastolic} onChange={(e) => setMinDiastolic(e.target.value)} />
+                </div>
+                <div className="md:col-span-1">
+                  <LabeledInput id="maxDiastolic" label="P.A.D. Máx." type="number" placeholder="110" value={maxDiastolic} onChange={(e) => setMaxDiastolic(e.target.value)} />
                 </div>
               </>
             )}
@@ -254,3 +300,5 @@ export function UncompensatedPatientsModal({
     </Dialog>
   );
 }
+
+    
