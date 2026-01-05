@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from "react";
@@ -22,6 +23,7 @@ import {
   CheckCircle2,
   Terminal,
   ClipboardPaste,
+  X,
 } from "lucide-react";
 import { useFirestore } from "@/firebase";
 import { collection, writeBatch, doc } from "firebase/firestore";
@@ -342,6 +344,26 @@ function stripUndefined(obj: Record<string, any>): Record<string, any> {
     return newObj;
 }
 
+const preprocessData = (data: any[]) => {
+  if (!data || data.length === 0) return [];
+  const headers = Object.keys(data[0]);
+  let lastValues: { [key: string]: any } = {};
+
+  return data.map(row => {
+    const newRow = { ...row };
+    for (const header of headers) {
+      if (newRow[header] === undefined || newRow[header] === null || String(newRow[header]).trim() === '') {
+        if (lastValues[header] !== undefined) {
+          newRow[header] = lastValues[header];
+        }
+      } else {
+        lastValues[header] = newRow[header];
+      }
+    }
+    return newRow;
+  });
+};
+
 export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
   const [file, setFile] = React.useState<File | null>(null);
   const [pastedText, setPastedText] = React.useState("");
@@ -386,9 +408,11 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     }
 
     setIsProcessing(true);
+    addLog("Pre-procesando datos (rellenando celdas vacías)...", "info");
+    const preprocessedData = preprocessData(jsonData);
     addLog("Iniciando validación...", "info");
 
-    const cleanData = jsonData.filter((row) => {
+    const cleanData = preprocessedData.filter((row) => {
       const normalizedKeys = Object.keys(row).map(k => normalizeHeader(k));
       return normalizedKeys.includes('paciente') && row[Object.keys(row).find(k => normalizeHeader(k) === 'paciente')];
     });
@@ -514,7 +538,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             tabaquismo: parseBoolean(mappedRow.tabaquismo),
             dislipidemia: parseBoolean(mappedRow.dislipidemia),
             obesidad: parseBoolean(mappedRow.obesidad),
-            hipertension: parseBoolean(mappedRow.hipertension),
+            hipertension: String(mappedRow.hipertension || '').trim().toLowerCase() === 'hipertensión',
             diabetes: parseBoolean(mappedRow.diabetes),
             retinopatiaDiabetica: parseBoolean(mappedRow.retinopatiaDiabetica),
             antecedentesInfarto: parseBoolean(mappedRow.antecedentesInfarto),
@@ -583,7 +607,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         const data = new Uint8Array(e.target?.result as ArrayBuffer);
         const workbook = XLSX.read(data, { type: "array" });
         const sheet = workbook.Sheets[workbook.SheetNames[0]];
-        const jsonData = XLSX.utils.sheet_to_json(sheet, { defval: "" }); // defval ayuda a no perder llaves
+        const jsonData = XLSX.utils.sheet_to_json(sheet, { defval: null });
         processAndUpload(jsonData as any[]);
       } catch (error: any) {
         addLog(`Error lectura: ${error.message}`, "error");
@@ -612,7 +636,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         const values = rowStr.split("\t");
         const obj: any = {};
         headers.forEach((header, index) => {
-          obj[header] = values[index]?.replace("\r", "").trim();
+          obj[header] = values[index]?.replace("\r", "").trim() || null;
         });
         return obj;
       });
@@ -624,6 +648,11 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
       setIsProcessing(false);
     }
   };
+
+  const handleClearPaste = () => {
+    setPastedText("");
+    toast({ title: "Área de texto limpiada." });
+  }
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !isProcessing && onOpenChange(open)}>
@@ -673,9 +702,20 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
 
           <TabsContent value="paste" className="flex-1 space-y-4 py-4 h-full">
             <div className="flex flex-col h-full gap-2">
-              <p className="text-xs text-muted-foreground">
-                Abre tu Excel, selecciona las celdas (incluyendo los títulos), copia (Ctrl+C) y pega aquí (Ctrl+V).
-              </p>
+              <div className="flex justify-between items-center">
+                <p className="text-xs text-muted-foreground">
+                  Abre tu Excel, selecciona las celdas (incluyendo los títulos), copia (Ctrl+C) y pega aquí (Ctrl+V).
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleClearPaste}
+                  disabled={isProcessing || !pastedText}
+                >
+                  <X className="mr-1 h-3 w-3"/>
+                  Limpiar
+                </Button>
+              </div>
               <Textarea
                 placeholder={`Pega aquí los datos...`}
                 className="flex-1 font-mono text-xs resize-none p-4"
@@ -746,3 +786,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     </Dialog>
   );
 }
+
+
+    
