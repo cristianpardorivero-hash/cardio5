@@ -539,7 +539,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             dislipidemia: parseBoolean(mappedRow.dislipidemia),
             obesidad: parseBoolean(mappedRow.obesidad),
             hipertension: String(mappedRow.hipertension || '').trim().toLowerCase() === 'hipertensión',
-            diabetes: parseBoolean(mappedRow.diabetes),
+            diabetes: String(mappedRow.diabetes || '').trim().toLowerCase() === 'diabetes',
             retinopatiaDiabetica: parseBoolean(mappedRow.retinopatiaDiabetica),
             antecedentesInfarto: parseBoolean(mappedRow.antecedentesInfarto),
             ulceraActivaPieDiabetico: parseBoolean(mappedRow.ulceraActivaPieDiabetico),
