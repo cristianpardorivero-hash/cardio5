@@ -198,9 +198,9 @@ const getCell = (row: any, rowKeyMap: Map<string, string>, expectedHeader: strin
 
 const parseBoolean = (val: any): boolean => {
     if (val === undefined || val === null) return false;
-    const s = String(val).trim();
-    // Si la celda está vacía, es false. Cualquier otro texto es true.
-    return s !== "";
+    const s = String(val).trim().toLowerCase();
+    // Considera "si", "x", "true" o "1" como verdadero. El resto (vacío, "no", etc.) es falso.
+    return s === "si" || s === "x" || s === "true" || s === "1";
 };
 
 const parseNumber = (val: any) => {
@@ -786,5 +786,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     </Dialog>
   );
 }
+
+    
 
     
