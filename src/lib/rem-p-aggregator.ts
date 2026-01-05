@@ -255,12 +255,14 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     if (rcv === "bajo") increment(secA["Bajo"], ageGroup, gender);
     if (rcv === "medio") increment(secA["Moderado"], ageGroup, gender);
     if (rcv === "alto") increment(secA["Alto"], ageGroup, gender);
+    
     if (isHypertensive) increment(secA["Hipertensión Arterial"], ageGroup, gender);
     if (isDiabetic) increment(secA["Diabetes Mellitus tipo 2"], ageGroup, gender);
     if (isDislipidemic) increment(secA["Dislipidemia"], ageGroup, gender);
     if (isSmoker && age && age >= 55) increment(secA["Tabaquismo ≥ 55 años"], ageGroup, gender);
     if (hasIAM) increment(secA["Antecedentes de Infarto Agudo al Miocardio (IAM)"], ageGroup, gender);
     if (hasACV) increment(secA["Antecedentes de Ataque Cerebro Vascular (ACV)"], ageGroup, gender);
+    
     if (hasEAP || hasIC) increment(secA["Antecedentes de otras Enfermedades Cardiovasculares ECV (excepto IAM y ACV)"], ageGroup, gender); // Lógica de script fila 22
     if (pauta && !pauta.includes('sin enfermedad renal') && pauta !== 'no evaluado') increment(secA["Enfermedad renal crónica (etapas 1 a 5)"], ageGroup, gender);
 
@@ -367,5 +369,7 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
 
   return data;
 };
+
+    
 
     
