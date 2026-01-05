@@ -18,6 +18,7 @@ import {
   Footprints,
   Activity,
   Biohazard,
+  ShieldAlert,
 } from "lucide-react";
 import {
   ChartContainer,
@@ -52,7 +53,7 @@ function IndicatorCard({
   description: string;
   icon: React.ElementType;
   badgeValue?: string | number;
-  badgeVariant?: "default" | "secondary" | "destructive";
+  badgeVariant?: "default" | "secondary" | "destructive" | "outline";
 }) {
   return (
     <Card>
@@ -80,6 +81,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     htCompensated,
     htCompensatedPercent,
     dmCompensated,
+    dmNotCompensated,
     dmCompensatedPercent,
     ldlCompensated,
     ldlCompensatedPercent,
@@ -110,6 +112,8 @@ export function DashboardClient({ patients }: DashboardClientProps) {
         }
         return hba1c < 7;
     }).length;
+    
+    const dmNotCompensatedCount = dmPatients.length - dmCompensatedCount;
 
     const ldlCompensatedCount = patients.filter(
       (p) => (p.colesterolLDL ?? 200) < 100
@@ -126,6 +130,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
           ? ((htCompensatedCount / htPatients.length) * 100).toFixed(0)
           : "0",
       dmCompensated: dmCompensatedCount,
+      dmNotCompensated: dmNotCompensatedCount,
       dmCompensatedPercent:
         dmPatients.length > 0
           ? ((dmCompensatedCount / dmPatients.length) * 100).toFixed(0)
@@ -257,7 +262,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
           </CardContent>
         </Card>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-             <IndicatorCard
+            <IndicatorCard
                 title="Total Diabéticos"
                 value={totalDM.toString()}
                 description="Pacientes con diagnóstico de Diabetes"
@@ -270,23 +275,19 @@ export function DashboardClient({ patients }: DashboardClientProps) {
                 icon={Activity}
             />
             <IndicatorCard
+              title="Diabetes No Compensada"
+              value={dmNotCompensated.toString()}
+              description={`de ${totalDM} pacientes diabéticos`}
+              icon={ShieldAlert}
+              badgeValue="Fuera de Meta"
+              badgeVariant="destructive"
+            />
+            <IndicatorCard
                 title="Cobertura de Podoscopía"
                 value={`${podoscopyCoveragePercent}%`}
                 description={`de ${totalDM} pacientes diabéticos`}
                 icon={Footprints}
             />
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Pacientes de Alto Riesgo</CardTitle>
-                <HeartPulse className="h-4 w-4 text-destructive" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{patients.filter((p) => p.riesgoCardiovascular === "Alto").length}</div>
-                 <p className="text-xs text-muted-foreground">
-                  Riesgo cardiovascular alto
-                </p>
-              </CardContent>
-            </Card>
         </div>
       </div>
     </>
