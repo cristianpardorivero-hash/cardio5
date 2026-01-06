@@ -63,11 +63,6 @@ const createReportSections = (): RemPData => {
         sections: {
             A: {
                 "NUMERO DE PERSONAS EN PSCV": createEmptyConcept(),
-                "Clasificación del Riesgo Cardiovascular": createEmptyConcept(),
-                "Bajo": createEmptyConcept(),
-                "Moderado": createEmptyConcept(),
-                "Alto": createEmptyConcept(),
-                "Personas bajo control según patología y factores de riesgo (existencia)": createEmptyConcept(),
                 "Hipertensión Arterial": createEmptyConcept(),
                 "Diabetes Mellitus tipo 2": createEmptyConcept(),
                 "Dislipidemia": createEmptyConcept(),
@@ -76,32 +71,28 @@ const createReportSections = (): RemPData => {
                 "Antecedentes de Ataque Cerebro Vascular (ACV)": createEmptyConcept(),
                 "Antecedentes de otras Enfermedades Cardiovasculares ECV (excepto IAM y ACV)": createEmptyConcept(),
                 "Enfermedad renal crónica (etapas 1 a 5)": createEmptyConcept(),
+                "Bajo": createEmptyConcept(),
+                "Moderado": createEmptyConcept(),
+                "Alto": createEmptyConcept(),
             },
             B: {
-                "Personas Bajo Control por Hipertensión": createEmptyConcept(),
                 "PA < 140/90 mmHg": createEmptyConcept(),
                 "PA < 150/90 mmHg": createEmptyConcept(),
-                "Personas Bajo Control por Diabetes Mellitus": createEmptyConcept(),
                 "HbA1C<7%": createEmptyConcept(),
                 "HbA1C<8%": createEmptyConcept(),
                 "HbA1C<7% - PA < 140/90mmHg y Colesterol LDL < 100 mg/dl": createEmptyConcept(), 
-                "Personas con RCV alto": createEmptyConcept(),
                 "Colesterol LDL < 100 mg/dL": createEmptyConcept(), 
-                "Personas bajo control con antecedentes enfermedad cardiovascular (ECV), excepto IAM y ACV": createEmptyConcept(),
                 "En tratamiento con Antiagregantes plaquetarios": createEmptyConcept(),
                 "En tratamiento con Estatina": createEmptyConcept(),
                 "Fumador actual": createEmptyConcept(),
-                "Personas bajo control con antecedentes de Infarto agudo al miocardio (IAM)": createEmptyConcept(),
                 "En tratamiento con Antiagregantes plaquetarios (IAM)": createEmptyConcept(),
                 "En tratamiento con Estatina (IAM)": createEmptyConcept(),
                 "Fumador actual (IAM)": createEmptyConcept(),
-                "Personas bajo control con Antecedentes de Ataque Cerebrovascular (ACV)": createEmptyConcept(),
                 "En tratamiento con Antiagregantes plaquetarios (ACV)": createEmptyConcept(),
                 "En tratamiento con Estatina (ACV)": createEmptyConcept(),
                 "Fumador actual (ACV)": createEmptyConcept(),
             },
             C: {
-                "PERSONAS CON DIABETES EN PSCV": createEmptyConcept(),
                 "Con razón albúmina creatinina (RAC), vigente": createEmptyConcept(),
                 "Con velocidad de filtración glomerular estimada (VFG), vigente": createEmptyConcept(),
                 "Con velocidad de filtración glomerular estimada (VFGE) y con razón albúmina creatinina (RAC) vigente": createEmptyConcept(),
@@ -115,36 +106,24 @@ const createReportSections = (): RemPData => {
                 "Con ERC (todas las etapas) y en tratamiento con IECA o ARA II": createEmptyConcept(),
                 "Con un examen de colesterol LDL vigente": createEmptyConcept(),
                 "Con hipoglicemias recurrentes": createEmptyConcept(),
-                "Con *evaluación vigente del pie según pauta de estimación del riesgo de ulceración en personas con diabetes": createEmptyConcept(),
-                "Riesgo bajo": createEmptyConcept(),
-                "Riesgo moderado": createEmptyConcept(),
-                "Riesgo alto": createEmptyConcept(),
-                "Riesgo máximo": createEmptyConcept(),
-                "Con úlceras activas de pie diabético tratadas con curación": createEmptyConcept(),
-                "Curación Convencional": createEmptyConcept(),
-                "Curación Avanzada": createEmptyConcept(),
-                "Con ayuda técnica de descarga": createEmptyConcept(),
                 "Con amputación por pie diabético": createEmptyConcept(),
                 "Con diagnóstico asociado de hipertensión arterial": createEmptyConcept(),
                 "Con diagnóstico de enfermedad renal crónica": createEmptyConcept(),
                 "Antecedente de ataque cerebro vascular": createEmptyConcept(),
                 "Antecedentes de infarto agudo al miocardio": createEmptyConcept(),
                 "Retinopatía diabética": createEmptyConcept(),
-                "PERSONAS CON HIPERTENSION EN PSCV": createEmptyConcept(),
                 "Con razón albúmina creatinina (RAC), vigente (HTA)": createEmptyConcept(),
                 "Con velocidad de filtración glomerular estimada (VFGE) vigente (HTA)": createEmptyConcept(),
                 "Con velocidad de filtración glomerular estimada (VFGE) y con razón albúmina creatinina (RAC) vigente (HTA)": createEmptyConcept(),
                 "Con presión arterial igual o mayor 160/100 MMHG": createEmptyConcept(),
                 "Con diagnóstico de enfermedad renal crónica (HTA)": createEmptyConcept(),
                 "Protocolo Hearts": createEmptyConcept(),
-                "TODAS LAS PERSONAS EN PSCV": createEmptyConcept(),
                 "Sobrepeso: IMC entre 25 y 29.9 <65 años": createEmptyConcept(),
                 "Sobrepeso: IMC entre 28 y 31.9 >65 años": createEmptyConcept(),
                 "Obesidad: IMC igual o Mayor a 30KG/M2 <65 años": createEmptyConcept(),
                 "Obesidad: IMC igual o Mayor a 32KG/M2 >65 años": createEmptyConcept(),
                 "Personas en actividad física salud cardiovascular": createEmptyConcept(),
                 "Fumador actual (TOTAL)": createEmptyConcept(),
-                "Enfermedad Renal Crónica (ERC)": createEmptyConcept(),
                 "Sin enfermedad renal (S/ERC)": createEmptyConcept(),
                 "Etapa G1": createEmptyConcept(),
                 "Etapa G2": createEmptyConcept(),
@@ -205,8 +184,8 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     
     const isDiabetic = normalizeStr(p.diabetes) === 'diabetes';
     const isHypertensive = normalizeStr(p.hipertension) === 'hipertension';
-    const isSmoker = normalizeStr(p.tabaquismo) === 'tabaquismo';
     const isDislipidemic = normalizeStr(p.dislipidemia) === 'dislipidemia';
+    const isSmoker = normalizeStr(p.tabaquismo) === 'tabaquismo';
     
     const hasIAM = normalizeStr(p.antecedentesInfarto) === 'antecedentes de infarto (iam)';
     const hasACV = normalizeStr(p.accidenteCerebroVascularIsquemico) === 'accidente cerebro vascular isquemico' || normalizeStr(p.accidenteCerebroVascularHemorragico) === 'accidente cerebro vascular hemorragico';
@@ -265,7 +244,7 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     if (hasIAM) increment(secA["Antecedentes de Infarto Agudo al Miocardio (IAM)"], ageGroup, gender);
     if (hasACV) increment(secA["Antecedentes de Ataque Cerebro Vascular (ACV)"], ageGroup, gender);
     
-    if (hasEAP || hasIC) increment(secA["Antecedentes de otras Enfermedades Cardiovasculares ECV (excepto IAM y ACV)"], ageGroup, gender);
+    if (hasEAP || hasIC || hasOtherECV) increment(secA["Antecedentes de otras Enfermedades Cardiovasculares ECV (excepto IAM y ACV)"], ageGroup, gender);
     if (pauta && !pauta.includes('sin enfermedad renal') && pauta !== 'no evaluado') increment(secA["Enfermedad renal crónica (etapas 1 a 5)"], ageGroup, gender);
 
     // --- SECCIÓN B ---
@@ -370,3 +349,5 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
 
   return data;
 };
+
+    
