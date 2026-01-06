@@ -58,7 +58,6 @@ const createEmptyConcept = (): ConceptData => {
   };
 };
 
-// Helper para no reutilizar referencias de objeto
 const createReportSections = (): RemPData => {
     return {
         sections: {
@@ -85,9 +84,9 @@ const createReportSections = (): RemPData => {
                 "Personas Bajo Control por Diabetes Mellitus": createEmptyConcept(),
                 "HbA1C<7%": createEmptyConcept(),
                 "HbA1C<8%": createEmptyConcept(),
-                "HbA1C<7% - PA < 140/90mmHg y Colesterol LDL < 100 mg/dl": createEmptyConcept(), // Ajustado a 100
+                "HbA1C<7% - PA < 140/90mmHg y Colesterol LDL < 100 mg/dl": createEmptyConcept(), 
                 "Personas con RCV alto": createEmptyConcept(),
-                "Colesterol LDL < 100 mg/dL": createEmptyConcept(), // Ajustado a 100
+                "Colesterol LDL < 100 mg/dL": createEmptyConcept(), 
                 "Personas bajo control con antecedentes enfermedad cardiovascular (ECV), excepto IAM y ACV": createEmptyConcept(),
                 "En tratamiento con Antiagregantes plaquetarios": createEmptyConcept(),
                 "En tratamiento con Estatina": createEmptyConcept(),
@@ -204,26 +203,28 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
 
     const gender = p.sexo === "Masculino" ? "hombres" : "mujeres";
     
-    // --- Flags & Values based on the provided Google Apps Script ---
-    const isDiabetic = p.diabetes === true;
-    const isHypertensive = p.hipertension === true;
-    const isSmoker = p.tabaquismo === true;
-    const isDislipidemic = p.dislipidemia === true;
-    const hasIAM = p.antecedentesInfarto === true;
-    const hasACV = p.accidenteCerebroVascularIsquemico === true || p.accidenteCerebroVascularHemorragico === true;
-    const hasEAP = p.enfermedadArterialPeriferica === true;
-    const hasIC = p.insuficienciaCardiaca === true;
-    const hasOtherECV = p.antecEnfCardioVascularAterosclerotica === true && !hasIAM && !hasACV;
-    const hasNefropatia = p.nefropatia === true;
-    const hasRetinopatia = p.retinopatiaDiabetica === true;
-    const isAmputado = p.pacienteAmputadoPieDiabetico === true;
-    const hasHipoglicemia = p.hipoglicemiaEpisodios === true;
-    const isProtocoloHearts = p.usandoProtocoloHearts === true;
-    const hasAntiagregantes = p.acidoAcetilsalicilico === true;
-    const hasEstatinas = p.estatina === true;
-    const hasEnalapril = p.enalaprilLosartan === true;
-    const hasInsulina = p.insulina === true;
-    const isSedentario = p.sedentarismo === true;
+    const isDiabetic = normalizeStr(p.diabetes) === 'diabetes';
+    const isHypertensive = normalizeStr(p.hipertension) === 'hipertensión';
+    const isSmoker = normalizeStr(p.tabaquismo) === 'tabaquismo';
+    const isDislipidemic = normalizeStr(p.dislipidemia) === 'dislipidemia';
+    
+    const hasIAM = normalizeStr(p.antecedentesInfarto) === 'antecedentes de infarto (iam)';
+    const hasACV = normalizeStr(p.accidenteCerebroVascularIsquemico) === 'accidente cerebro vascular isquémico' || normalizeStr(p.accidenteCerebroVascularHemorragico) === 'accidente cerebro vascular hemorragico';
+
+    const hasEAP = normalizeStr(p.enfermedadArterialPeriferica) === 'enfermedad arterial periférica (pulsos)';
+    const hasIC = normalizeStr(p.insuficienciaCardiaca) === 'insuficiencia cardíaca';
+    
+    const hasOtherECV = normalizeStr(p.antecEnfCardioVascularAterosclerotica) === 'antec. enf. cardiovascular aterosclerótica' && !hasIAM && !hasACV;
+    const hasNefropatia = normalizeStr(p.nefropatia) === 'nefropatía';
+    const hasRetinopatia = normalizeStr(p.retinopatiaDiabetica) === 'retinopatía diabética';
+    const isAmputado = normalizeStr(p.pacienteAmputadoPieDiabetico) === 'paciente amputado pie diabético';
+    const hasHipoglicemia = normalizeStr(p.hipoglicemiaEpisodios) === 'si';
+    const isProtocoloHearts = normalizeStr(p.usandoProtocoloHearts) === 'si';
+    const hasAntiagregantes = normalizeStr(p.acidoAcetilsalicilico) === 'ácido acetilsalicílico';
+    const hasEstatinas = normalizeStr(p.estatina) === 'estatina';
+    const hasEnalapril = normalizeStr(p.enalaprilLosartan) === 'enalapril, losartán';
+    const hasInsulina = normalizeStr(p.insulina) === 'insulina';
+    const isSedentario = normalizeStr(p.sedentarismo) === 'sedentarismo';
     
     const rcv = normalizeStr(p.riesgoCardiovascular);
     const pauta = normalizeStr(p.pautaDeteccionEnfermedadRenalCronica);
@@ -237,7 +238,7 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     const fECG = parseDate(p.fechaUltimoElectrocardiograma);
     const isEcgVigente = fECG && (today.getTime() - fECG.getTime()) / (1000 * 3600 * 24) <= 365;
 
-    const isFondoOjoVigente = normalizeStr(p.vigenciaFondoOjo) === 'vigente'; // '1. vigente' en script. Asumo 'vigente'
+    const isFondoOjoVigente = normalizeStr(p.vigenciaFondoOjo) === 'vigente';
     
     const paCompensated = (p.presionSistolica ?? 1000) < 140 && (p.presionDiastolica ?? 1000) < 90;
     const paCompensated80plus = (p.presionSistolica ?? 1000) < 150 && (p.presionDiastolica ?? 1000) < 90;
@@ -253,7 +254,7 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     const secA = data.sections.A;
     increment(secA["NUMERO DE PERSONAS EN PSCV"], ageGroup, gender);
     if (rcv === "bajo") increment(secA["Bajo"], ageGroup, gender);
-    if (rcv === "medio") increment(secA["Moderado"], ageGroup, gender);
+    if (rcv === "moderado" || rcv === "medio") increment(secA["Moderado"], ageGroup, gender);
     if (rcv === "alto") increment(secA["Alto"], ageGroup, gender);
     
     if (isHypertensive) increment(secA["Hipertensión Arterial"], ageGroup, gender);
@@ -263,7 +264,7 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     if (hasIAM) increment(secA["Antecedentes de Infarto Agudo al Miocardio (IAM)"], ageGroup, gender);
     if (hasACV) increment(secA["Antecedentes de Ataque Cerebro Vascular (ACV)"], ageGroup, gender);
     
-    if (hasEAP || hasIC) increment(secA["Antecedentes de otras Enfermedades Cardiovasculares ECV (excepto IAM y ACV)"], ageGroup, gender); // Lógica de script fila 22
+    if (hasEAP || hasIC) increment(secA["Antecedentes de otras Enfermedades Cardiovasculares ECV (excepto IAM y ACV)"], ageGroup, gender);
     if (pauta && !pauta.includes('sin enfermedad renal') && pauta !== 'no evaluado') increment(secA["Enfermedad renal crónica (etapas 1 a 5)"], ageGroup, gender);
 
     // --- SECCIÓN B ---
@@ -337,7 +338,6 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     if (!isSedentario) increment(secC["Personas en actividad física salud cardiovascular"], ageGroup, gender);
     if (isSmoker) increment(secC["Fumador actual "], ageGroup, gender);
 
-    // --- Enfermedad Renal Crónica (ERC) Section ---
     let ercCounted = false;
     if (pauta) {
         if (pauta.includes('sin enfermedad renal')) {
@@ -369,6 +369,8 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
 
   return data;
 };
+
+    
 
     
 
