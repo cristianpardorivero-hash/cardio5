@@ -196,6 +196,13 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     concept.byAge[ageGroup][gender]++;
   };
 
+  const inc = (section: ReportSection, key: string, ageGroup: AgeGroup, gender: "hombres" | "mujeres") => {
+    const concept = section[key];
+    if (!concept) return; 
+    increment(concept, ageGroup, gender);
+  };
+
+
   for (const p of patients) {
     const age = p.edadAnos;
     const ageGroup = getAgeGroup(age);
@@ -250,119 +257,123 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     
     // --- SECCIÓN A ---
     const secA = data.sections.A;
-    increment(secA["NUMERO DE PERSONAS EN PSCV"], ageGroup, gender);
-    if (rcv === "bajo") increment(secA["Bajo"], ageGroup, gender);
-    if (rcv === "moderado" || rcv === "medio") increment(secA["Moderado"], ageGroup, gender);
-    if (rcv === "alto") increment(secA["Alto"], ageGroup, gender);
+    inc(secA, "NUMERO DE PERSONAS EN PSCV", ageGroup, gender);
+    if (rcv === "bajo") inc(secA, "Bajo", ageGroup, gender);
+    if (rcv === "moderado" || rcv === "medio") inc(secA, "Moderado", ageGroup, gender);
+    if (rcv === "alto") inc(secA, "Alto", ageGroup, gender);
     
-    if (isHypertensive) increment(secA["Hipertensión Arterial"], ageGroup, gender);
-    if (isDiabetic) increment(secA["Diabetes Mellitus tipo 2"], ageGroup, gender);
-    if (isDislipidemic) increment(secA["Dislipidemia"], ageGroup, gender);
+    if (isHypertensive) inc(secA, "Hipertensión Arterial", ageGroup, gender);
+    if (isDiabetic) inc(secA, "Diabetes Mellitus tipo 2", ageGroup, gender);
+    if (isDislipidemic) inc(secA, "Dislipidemia", ageGroup, gender);
     
-    if (isSmoker && age && age >= 55) increment(secA["Tabaquismo ≥ 55 años"], ageGroup, gender);
-    if (hasIAM) increment(secA["Antecedentes de Infarto Agudo al Miocardio (IAM)"], ageGroup, gender);
-    if (hasACV) increment(secA["Antecedentes de Ataque Cerebro Vascular (ACV)"], ageGroup, gender);
+    if (isSmoker && age && age >= 55) inc(secA, "Tabaquismo ≥ 55 años", ageGroup, gender);
+    if (hasIAM) inc(secA, "Antecedentes de Infarto Agudo al Miocardio (IAM)", ageGroup, gender);
+    if (hasACV) inc(secA, "Antecedentes de Ataque Cerebro Vascular (ACV)", ageGroup, gender);
     
-    if (hasEAP || hasIC || hasOtherECV) increment(secA["Antecedentes de otras Enfermedades Cardiovasculares ECV (excepto IAM y ACV)"], ageGroup, gender);
-    if (pauta && !pauta.includes('sin enfermedad renal') && pauta !== 'no evaluado') increment(secA["Enfermedad renal crónica (etapas 1 a 5)"], ageGroup, gender);
+    if (hasEAP || hasIC || hasOtherECV) inc(secA, "Antecedentes de otras Enfermedades Cardiovasculares ECV (excepto IAM y ACV)", ageGroup, gender);
+    if (pauta && !pauta.includes('sin enfermedad renal') && pauta !== 'no evaluado') inc(secA, "Enfermedad renal crónica (etapas 1 a 5)", ageGroup, gender);
 
     // --- SECCIÓN B ---
     const secB = data.sections.B;
-    if (isHypertensive && age && age < 80 && paCompensated) increment(secB["PA < 140/90 mmHg"], ageGroup, gender);
-    if (isHypertensive && age && age >= 80 && paCompensated80plus) increment(secB["PA < 150/90 mmHg"], ageGroup, gender);
-    if (isDiabetic && age && age < 80 && hba1cCompensated7) increment(secB["HbA1C<7%"], ageGroup, gender);
-    if (isDiabetic && age && age >= 80 && hba1cCompensated8) increment(secB["HbA1C<8%"], ageGroup, gender);
-    if (isDiabetic && cat15) increment(secB["HbA1C<7% - PA < 140/90mmHg y Colesterol LDL < 100 mg/dl"], ageGroup, gender);
-    if (rcv === 'alto' && ldlCompensated100) increment(secB["Colesterol LDL < 100 mg/dL"], ageGroup, gender);
+    if (isHypertensive && age && age < 80 && paCompensated) inc(secB, "PA < 140/90 mmHg", ageGroup, gender);
+    if (isHypertensive && age && age >= 80 && paCompensated80plus) inc(secB, "PA < 150/90 mmHg", ageGroup, gender);
+    if (isDiabetic && age && age < 80 && hba1cCompensated7) inc(secB, "HbA1C<7%", ageGroup, gender);
+    if (isDiabetic && age && age >= 80 && hba1cCompensated8) inc(secB, "HbA1C<8%", ageGroup, gender);
+    if (isDiabetic && cat15) inc(secB, "HbA1C<7% - PA < 140/90mmHg y Colesterol LDL < 100 mg/dl", ageGroup, gender);
+    if (rcv === 'alto' && ldlCompensated100) inc(secB, "Colesterol LDL < 100 mg/dL", ageGroup, gender);
     
     if (hasOtherECV) {
-        if(hasAntiagregantes) increment(secB["En tratamiento con Antiagregantes plaquetarios"], ageGroup, gender);
-        if(hasEstatinas) increment(secB["En tratamiento con Estatina"], ageGroup, gender);
-        if(isSmoker) increment(secB["Fumador actual"], ageGroup, gender);
+        if(hasAntiagregantes) inc(secB, "En tratamiento con Antiagregantes plaquetarios", ageGroup, gender);
+        if(hasEstatinas) inc(secB, "En tratamiento con Estatina", ageGroup, gender);
+        if(isSmoker) inc(secB, "Fumador actual", ageGroup, gender);
     }
     if (hasIAM) {
-        if(hasAntiagregantes) increment(secB["En tratamiento con Antiagregantes plaquetarios (IAM)"], ageGroup, gender);
-        if(hasEstatinas) increment(secB["En tratamiento con Estatina (IAM)"], ageGroup, gender);
-        if(isSmoker) increment(secB["Fumador actual (IAM)"], ageGroup, gender);
+        if(hasAntiagregantes) inc(secB, "En tratamiento con Antiagregantes plaquetarios (IAM)", ageGroup, gender);
+        if(hasEstatinas) inc(secB, "En tratamiento con Estatina (IAM)", ageGroup, gender);
+        if(isSmoker) inc(secB, "Fumador actual (IAM)", ageGroup, gender);
     }
     if (hasACV) {
-        if(hasAntiagregantes) increment(secB["En tratamiento con Antiagregantes plaquetarios (ACV)"], ageGroup, gender);
-        if(hasEstatinas) increment(secB["En tratamiento con Estatina (ACV)"], ageGroup, gender);
-        if(isSmoker) increment(secB["Fumador actual (ACV)"], ageGroup, gender);
+        if(hasAntiagregantes) inc(secB, "En tratamiento con Antiagregantes plaquetarios (ACV)", ageGroup, gender);
+        if(hasEstatinas) inc(secB, "En tratamiento con Estatina (ACV)", ageGroup, gender);
+        if(isSmoker) inc(secB, "Fumador actual (ACV)", ageGroup, gender);
     }
 
     // --- SECCIÓN C ---
     const secC = data.sections.C;
     if (isDiabetic) {
-        if (isRacVigente) increment(secC["Con razón albúmina creatinina (RAC), vigente"], ageGroup, gender);
-        if (isVfgVigente) increment(secC["Con velocidad de filtración glomerular estimada (VFG), vigente"], ageGroup, gender);
-        if (isRacVigente && isVfgVigente) increment(secC["Con velocidad de filtración glomerular estimada (VFGE) y con razón albúmina creatinina (RAC) vigente"], ageGroup, gender);
-        if (isFondoOjoVigente) increment(secC["Con fondo de ojo, vigente"], ageGroup, gender);
-        if (isEcgVigente) increment(secC["Con ECG vigente"], ageGroup, gender);
-        if (hasInsulina) increment(secC["En tratamiento con insulina"], ageGroup, gender);
-        if (hasInsulina && hba1cCompensated7) increment(secC["En tratamiento con insulina que logra meta con HBA1C según edad"], ageGroup, gender); // Simplificado a <7
-        if (hba1cOver9) increment(secC["Con HBA1C >= 9 %"], ageGroup, gender);
-        if (isSmoker) increment(secC["Fumador actual (DM2)"], ageGroup, gender);
-        if (ercAv && hasEnalapril) increment(secC["Con ERC (todas las etapas) y en tratamiento con IECA o ARA II"], ageGroup, gender);
-        if (p.colesterolLDL != null) increment(secC["Con un examen de colesterol LDL vigente"], ageGroup, gender);
-        if (hasHipoglicemia) increment(secC["Con hipoglicemias recurrentes"], ageGroup, gender);
-        if (isAmputado) increment(secC["Con amputación por pie diabético"], ageGroup, gender);
-        if (isHypertensive) increment(secC["Con diagnóstico asociado de hipertensión arterial"], ageGroup, gender);
-        if (hasNefropatia) increment(secC["Con diagnóstico de enfermedad renal crónica"], ageGroup, gender);
-        if (hasACV) increment(secC["Antecedente de ataque cerebro vascular"], ageGroup, gender);
-        if (hasIAM) increment(secC["Antecedentes de infarto agudo al miocardio"], ageGroup, gender);
-        if (hasRetinopatia) increment(secC["Retinopatía diabética"], ageGroup, gender);
+        if (isRacVigente) inc(secC, "Con razón albúmina creatinina (RAC), vigente", ageGroup, gender);
+        if (isVfgVigente) inc(secC, "Con velocidad de filtración glomerular estimada (VFG), vigente", ageGroup, gender);
+        if (isRacVigente && isVfgVigente) inc(secC, "Con velocidad de filtración glomerular estimada (VFGE) y con razón albúmina creatinina (RAC) vigente", ageGroup, gender);
+        if (isFondoOjoVigente) inc(secC, "Con fondo de ojo, vigente", ageGroup, gender);
+        
+        const podVig = p.neuropatiaDiabeticaSensitiva != null;
+        if(podVig) inc(secC, "Con atención podológica vigente", ageGroup, gender);
+
+        if (isEcgVigente) inc(secC, "Con ECG vigente", ageGroup, gender);
+        if (hasInsulina) inc(secC, "En tratamiento con insulina", ageGroup, gender);
+        if (hasInsulina && hba1cCompensated7) inc(secC, "En tratamiento con insulina que logra meta con HBA1C según edad", ageGroup, gender); // Simplificado a <7
+        if (hba1cOver9) inc(secC, "Con HBA1C >= 9 %", ageGroup, gender);
+        if (isSmoker) inc(secC, "Fumador actual (DM2)", ageGroup, gender);
+        if (ercAv && hasEnalapril) inc(secC, "Con ERC (todas las etapas) y en tratamiento con IECA o ARA II", ageGroup, gender);
+        if (p.colesterolLDL != null) inc(secC, "Con un examen de colesterol LDL vigente", ageGroup, gender);
+        if (hasHipoglicemia) inc(secC, "Con hipoglicemias recurrentes", ageGroup, gender);
+        if (isAmputado) inc(secC, "Con amputación por pie diabético", ageGroup, gender);
+        if (isHypertensive) inc(secC, "Con diagnóstico asociado de hipertensión arterial", ageGroup, gender);
+        if (hasNefropatia) inc(secC, "Con diagnóstico de enfermedad renal crónica", ageGroup, gender);
+        if (hasACV) inc(secC, "Antecedente de ataque cerebro vascular", ageGroup, gender);
+        if (hasIAM) inc(secC, "Antecedentes de infarto agudo al miocardio", ageGroup, gender);
+        if (hasRetinopatia) inc(secC, "Retinopatía diabética", ageGroup, gender);
     }
     
     if (isHypertensive) {
-        if (isRacVigente) increment(secC["Con razón albúmina creatinina (RAC), vigente (HTA)"], ageGroup, gender);
-        if (isVfgVigente) increment(secC["Con velocidad de filtración glomerular estimada (VFGE) vigente (HTA)"], ageGroup, gender);
-        if (isRacVigente && isVfgVigente) increment(secC["Con velocidad de filtración glomerular estimada (VFGE) y con razón albúmina creatinina (RAC) vigente (HTA)"], ageGroup, gender);
-        if ((p.presionSistolica ?? 0) >= 160 || (p.presionDiastolica ?? 0) >= 100) increment(secC["Con presión arterial igual o mayor 160/100 MMHG"], ageGroup, gender);
-        if (hasNefropatia) increment(secC["Con diagnóstico de enfermedad renal crónica (HTA)"], ageGroup, gender);
-        if (isProtocoloHearts) increment(secC["Protocolo Hearts"], ageGroup, gender);
+        if (isRacVigente) inc(secC, "Con razón albúmina creatinina (RAC), vigente (HTA)", ageGroup, gender);
+        if (isVfgVigente) inc(secC, "Con velocidad de filtración glomerular estimada (VFGE) vigente (HTA)", ageGroup, gender);
+        if (isRacVigente && isVfgVigente) inc(secC, "Con velocidad de filtración glomerular estimada (VFGE) y con razón albúmina creatinina (RAC) vigente (HTA)", ageGroup, gender);
+        if ((p.presionSistolica ?? 0) >= 160 || (p.presionDiastolica ?? 0) >= 100) inc(secC, "Con presión arterial igual o mayor 160/100 MMHG", ageGroup, gender);
+        if (hasNefropatia) inc(secC, "Con diagnóstico de enfermedad renal crónica (HTA)", ageGroup, gender);
+        if (isProtocoloHearts) inc(secC, "Protocolo Hearts", ageGroup, gender);
     }
 
     const imc = p.imc;
     if (age && imc) {
         if (age < 65) {
-            if (imc >= 25 && imc < 30) increment(secC["Sobrepeso: IMC entre 25 y 29.9 <65 años"], ageGroup, gender);
-            if (imc >= 30) increment(secC["Obesidad: IMC igual o Mayor a 30KG/M2 <65 años"], ageGroup, gender);
+            if (imc >= 25 && imc < 30) inc(secC, "Sobrepeso: IMC entre 25 y 29.9 <65 años", ageGroup, gender);
+            if (imc >= 30) inc(secC, "Obesidad: IMC igual o Mayor a 30KG/M2 <65 años", ageGroup, gender);
         } else {
-            if (imc >= 28 && imc < 32) increment(secC["Sobrepeso: IMC entre 28 y 31.9 >65 años"], ageGroup, gender);
-            if (imc >= 32) increment(secC["Obesidad: IMC igual o Mayor a 32KG/M2 >65 años"], ageGroup, gender);
+            if (imc >= 28 && imc < 32) inc(secC, "Sobrepeso: IMC entre 28 y 31.9 >65 años", ageGroup, gender);
+            if (imc >= 32) inc(secC, "Obesidad: IMC igual o Mayor a 32KG/M2 >65 años", ageGroup, gender);
         }
     }
     
-    if (!isSedentario) increment(secC["Personas en actividad física salud cardiovascular"], ageGroup, gender);
-    if (isSmoker) increment(secC["Fumador actual (TOTAL)"], ageGroup, gender);
+    if (!isSedentario) inc(secC, "Personas en actividad física salud cardiovascular", ageGroup, gender);
+    if (isSmoker) inc(secC, "Fumador actual (TOTAL)", ageGroup, gender);
 
     let ercCounted = false;
     if (pauta) {
         if (pauta.includes('sin enfermedad renal')) {
-            increment(secC["Sin enfermedad renal (S/ERC)"], ageGroup, gender); ercCounted = true;
+            inc(secC, "Sin enfermedad renal (S/ERC)", ageGroup, gender); ercCounted = true;
         } else if (pauta.includes('etapa g1')) {
-            increment(secC["Etapa G1"], ageGroup, gender); ercCounted = true;
+            inc(secC, "Etapa G1", ageGroup, gender); ercCounted = true;
         } else if (pauta.includes('etapa g2')) {
-            increment(secC["Etapa G2"], ageGroup, gender); ercCounted = true;
+            inc(secC, "Etapa G2", ageGroup, gender); ercCounted = true;
         } else if (pauta.includes('etapa g3a')) {
-            increment(secC["Etapa G3a"], ageGroup, gender); ercCounted = true;
+            inc(secC, "Etapa G3a", ageGroup, gender); ercCounted = true;
         } else if (pauta.includes('etapa g3b')) {
-            increment(secC["Etapa G3b"], ageGroup, gender); ercCounted = true;
+            inc(secC, "Etapa G3b", ageGroup, gender); ercCounted = true;
         } else if (pauta.includes('etapa g4')) {
-            increment(secC["Etapa G4"], ageGroup, gender); ercCounted = true;
+            inc(secC, "Etapa G4", ageGroup, gender); ercCounted = true;
         } else if (pauta.includes('etapa g5')) {
-            increment(secC["Etapa G5"], ageGroup, gender); ercCounted = true;
+            inc(secC, "Etapa G5", ageGroup, gender); ercCounted = true;
         }
     }
     
     if (!pauta || pauta === 'no evaluado') {
-        increment(secC["Desconoce si tiene ERC"], ageGroup, gender);
+        inc(secC, "Desconoce si tiene ERC", ageGroup, gender);
         ercCounted = true;
     }
     
     if(ercCounted) {
-        increment(secC["TOTAL ERC"], ageGroup, gender);
+        inc(secC, "TOTAL ERC", ageGroup, gender);
     }
   }
 
