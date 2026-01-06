@@ -425,9 +425,8 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
       setProgress(Math.round((i / cleanData.length) * 100));
       addLog(`--- Procesando Lote ${currentBatchNum}/${totalBatches} ---`, "info");
 
-      const chunk = cleanData.slice(i, i + BATCH_SIZE);
       const batch = writeBatch(firestore);
-      let opsInBatch = 0;
+      const chunk = cleanData.slice(i, i + BATCH_SIZE);
 
       for (const row of chunk) {
         try {
@@ -458,6 +457,11 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
               : sexoRaw === "F"
               ? "Femenino"
               : toStr(mappedRow.sexo) || "No especificado";
+
+          const createConditionValue = (headerText: string) => {
+            const cellValue = toStr(mappedRow[headerText]);
+            return cellValue ? headerText : undefined;
+          };
 
           const newData: any = {
             id: docId,
@@ -510,39 +514,38 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             tipoAtencion: toStr(mappedRow.tipoAtencion),
             pautaDeteccionEnfermedadRenalCronica: toStr(mappedRow.pautaDeteccionEnfermedadRenalCronica),
             vigenciaFondoOjo: toStr(mappedRow.vigenciaFondoOjo),
-            diabetes: toStr(mappedRow.diabetes),
-            hipertension: toStr(mappedRow.hipertension),
-            tabaquismo: toStr(mappedRow.tabaquismo),
-            sedentarismo: toStr(mappedRow.sedentarismo),
-            obesidad: toStr(mappedRow.obesidad),
-            dislipidemia: toStr(mappedRow.dislipidemia),
-            retinopatiaDiabetica: toStr(mappedRow.retinopatiaDiabetica),
-            antecedentesInfarto: toStr(mappedRow.antecedentesInfarto),
-            ulceraActivaPieDiabetico: toStr(mappedRow.ulceraActivaPieDiabetico),
-            nefropatia: toStr(mappedRow.nefropatia),
-            enfermedadArterialPeriferica: toStr(mappedRow.enfermedadArterialPeriferica),
-            pacienteAmputadoPieDiabetico: toStr(mappedRow.pacienteAmputadoPieDiabetico),
-            neuropatiaDiabeticaSensitiva: toStr(mappedRow.neuropatiaDiabeticaSensitiva),
-            insuficienciaCardiaca: toStr(mappedRow.insuficienciaCardiaca),
-            antecEnfCardioVascularAterosclerotica: toStr(mappedRow.antecEnfCardioVascularAterosclerotica),
-            sinComplicaciones: toStr(mappedRow.sinComplicaciones),
-            ulceraVenosaActiva: toStr(mappedRow.ulceraVenosaActiva),
-            accidenteCerebroVascularIsquemico: toStr(mappedRow.accidenteCerebroVascularIsquemico),
-            accidenteCerebroVascularHemorragico: toStr(mappedRow.accidenteCerebroVascularHemorragico),
-            hipoglicemiaEpisodios: toStr(mappedRow.hipoglicemiaEpisodios),
-            usandoProtocoloHearts: toStr(mappedRow.usandoProtocoloHearts),
-            hipoglicemiantesOrales: toStr(mappedRow.hipoglicemiantesOrales),
-            enalaprilLosartan: toStr(mappedRow.enalaprilLosartan),
-            insulina: toStr(mappedRow.insulina),
-            estatina: toStr(mappedRow.estatina),
-            acidoAcetilsalicilico: toStr(mappedRow.acidoAcetilsalicilico),
-            otrosAntihipertensivos: toStr(mappedRow.otrosAntihipertensivos),
+            diabetes: createConditionValue('diabetes'),
+            hipertension: createConditionValue('hipertension'),
+            tabaquismo: createConditionValue('tabaquismo'),
+            sedentarismo: createConditionValue('sedentarismo'),
+            obesidad: createConditionValue('obesidad'),
+            dislipidemia: createConditionValue('dislipidemia'),
+            retinopatiaDiabetica: createConditionValue('retinopatiaDiabetica'),
+            antecedentesInfarto: createConditionValue('antecedentesInfarto'),
+            ulceraActivaPieDiabetico: createConditionValue('ulceraActivaPieDiabetico'),
+            nefropatia: createConditionValue('nefropatia'),
+            enfermedadArterialPeriferica: createConditionValue('enfermedadArterialPeriferica'),
+            pacienteAmputadoPieDiabetico: createConditionValue('pacienteAmputadoPieDiabetico'),
+            neuropatiaDiabeticaSensitiva: createConditionValue('neuropatiaDiabeticaSensitiva'),
+            insuficienciaCardiaca: createConditionValue('insuficienciaCardiaca'),
+            antecEnfCardioVascularAterosclerotica: createConditionValue('antecEnfCardioVascularAterosclerotica'),
+            sinComplicaciones: createConditionValue('sinComplicaciones'),
+ulceraVenosaActiva: createConditionValue('ulceraVenosaActiva'),
+            accidenteCerebroVascularIsquemico: createConditionValue('accidenteCerebroVascularIsquemico'),
+            accidenteCerebroVascularHemorragico: createConditionValue('accidenteCerebroVascularHemorragico'),
+            hipoglicemiaEpisodios: createConditionValue('hipoglicemiaEpisodios'),
+            usandoProtocoloHearts: createConditionValue('usandoProtocoloHearts'),
+            hipoglicemiantesOrales: createConditionValue('hipoglicemiantesOrales'),
+            enalaprilLosartan: createConditionValue('enalaprilLosartan'),
+            insulina: createConditionValue('insulina'),
+            estatina: createConditionValue('estatina'),
+            acidoAcetilsalicilico: createConditionValue('acidoAcetilsalicilico'),
+            otrosAntihipertensivos: createConditionValue('otrosAntihipertensivos'),
           };
 
           const cleanedData = stripUndefined(newData);
           const docRef = doc(patientsCollection, docId);
           batch.set(docRef, cleanedData, { merge: true });
-          opsInBatch++;
         } catch (err) {
           addLog(
             `Error procesando fila: ${err instanceof Error ? err.message : "Error desconocido"}`,
@@ -552,16 +555,14 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         }
       }
 
-      if (opsInBatch > 0) {
-        try {
-          addLog(`Subiendo ${opsInBatch} registros...`, "info");
-          await batch.commit();
-          successCount += opsInBatch;
-          addLog(`✓ Lote guardado con éxito.`, "success");
-        } catch (e: any) {
-          errorCount += opsInBatch;
-          addLog(`Error en el lote: ${e.message}`, "error");
-        }
+      try {
+        addLog(`Subiendo ${chunk.length} registros...`, "info");
+        await batch.commit();
+        successCount += chunk.length;
+        addLog(`✓ Lote guardado con éxito.`, "success");
+      } catch (e: any) {
+        errorCount += chunk.length;
+        addLog(`Error en el lote: ${e.message}`, "error");
       }
     }
 
@@ -774,4 +775,3 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     </Dialog>
   );
 }
-```
