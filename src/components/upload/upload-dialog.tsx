@@ -300,21 +300,6 @@ const parseDate = (val: any) => {
   return formatDateDMY(date);
 };
 
-// Helper de Timeout
-const timeoutPromise = (ms: number, promise: Promise<any>) => {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("Timeout: Firebase tardó demasiado.")), ms);
-    promise
-      .then((value) => {
-        clearTimeout(timer);
-        resolve(value);
-      })
-      .catch((reason) => {
-        clearTimeout(timer);
-        reject(reason);
-      });
-  });
-};
 
 const toStr = (v: any) => {
   if (v === undefined || v === null) return undefined;
@@ -428,23 +413,21 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     addLog(`Datos válidos: ${cleanData.length} filas listas.`, "success");
 
     const patientsCollection = collection(firestore, "basedatos");
-    const BATCH_SIZE = 50;
+    const BATCH_SIZE = 400; // Un batch de Firestore tiene un límite de 500 operaciones
 
     let successCount = 0;
     let errorCount = 0;
 
     for (let i = 0; i < cleanData.length; i += BATCH_SIZE) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-
       const currentBatchNum = Math.floor(i / BATCH_SIZE) + 1;
       const totalBatches = Math.ceil(cleanData.length / BATCH_SIZE);
-
+      
       setProgress(Math.round((i / cleanData.length) * 100));
-      addLog(`--- Lote ${currentBatchNum}/${totalBatches} ---`, "info");
+      addLog(`--- Procesando Lote ${currentBatchNum}/${totalBatches} ---`, "info");
 
+      const chunk = cleanData.slice(i, i + BATCH_SIZE);
       const batch = writeBatch(firestore);
       let opsInBatch = 0;
-      const chunk = cleanData.slice(i, i + BATCH_SIZE);
 
       for (const row of chunk) {
         try {
@@ -463,11 +446,10 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
           for (const [headerName, schemaKey] of Object.entries(columnMapping)) {
             mappedRow[schemaKey] = getCell(row, rowKeyMap, headerName);
           }
-
+          
           let riesgo = toStr(mappedRow.riesgoCardiovascular);
           if (riesgo === "Moderado") riesgo = "Medio";
-          if (!riesgo) riesgo = undefined;
-          if (riesgo && !["Bajo", "Medio", "Alto"].includes(riesgo)) riesgo = undefined;
+          if (!riesgo || !["Bajo", "Medio", "Alto"].includes(riesgo)) riesgo = undefined;
 
           const sexoRaw = String(mappedRow.sexo || "").trim().toUpperCase();
           const sexo =
@@ -480,8 +462,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
           const newData: any = {
             id: docId,
             avatarId: `patient-${(parseInt(docId) % 6) + 1}`,
-
-            // Texto / números / fechas
             numero: toStr(mappedRow.numero),
             fechaAtencion: parseDate(mappedRow.fechaAtencion),
             rem: toStr(mappedRow.rem),
@@ -504,7 +484,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             diagnostico3: toStr(mappedRow.diagnostico3),
             estratificacionRiesgoActual: toStr(mappedRow.estratificacionRiesgoActual),
             riesgoCardiovascular: riesgo,
-
             resultadoHemoglobinaGlicosilada: parseNumber(mappedRow.resultadoHemoglobinaGlicosilada),
             colesterolTotal: parseNumber(mappedRow.colesterolTotal),
             pesoKg: parseNumber(mappedRow.pesoKg),
@@ -531,8 +510,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             tipoAtencion: toStr(mappedRow.tipoAtencion),
             pautaDeteccionEnfermedadRenalCronica: toStr(mappedRow.pautaDeteccionEnfermedadRenalCronica),
             vigenciaFondoOjo: toStr(mappedRow.vigenciaFondoOjo),
-            
-            // Condiciones se guardan como texto, no booleano
             diabetes: toStr(mappedRow.diabetes),
             hipertension: toStr(mappedRow.hipertension),
             tabaquismo: toStr(mappedRow.tabaquismo),
@@ -553,8 +530,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             accidenteCerebroVascularIsquemico: toStr(mappedRow.accidenteCerebroVascularIsquemico),
             accidenteCerebroVascularHemorragico: toStr(mappedRow.accidenteCerebroVascularHemorragico),
             hipoglicemiaEpisodios: toStr(mappedRow.hipoglicemiaEpisodios),
-            
-            // Tratamientos
             usandoProtocoloHearts: toStr(mappedRow.usandoProtocoloHearts),
             hipoglicemiantesOrales: toStr(mappedRow.hipoglicemiantesOrales),
             enalaprilLosartan: toStr(mappedRow.enalaprilLosartan),
@@ -580,7 +555,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
       if (opsInBatch > 0) {
         try {
           addLog(`Subiendo ${opsInBatch} registros...`, "info");
-          await timeoutPromise(60000, batch.commit());
+          await batch.commit();
           successCount += opsInBatch;
           addLog(`✓ Lote guardado con éxito.`, "success");
         } catch (e: any) {
@@ -606,7 +581,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
   // --- HANDLER PARA ARCHIVO ---
   const handleProcessFile = () => {
     if (!file) return;
-    setIsProcessing(true);
     setLogs([]);
     addLog("Leyendo Excel...", "info");
 
@@ -620,7 +594,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         processAndUpload(jsonData as any[]);
       } catch (error: any) {
         addLog(`Error lectura: ${error.message}`, "error");
-        setIsProcessing(false);
       }
     };
     reader.readAsArrayBuffer(file);
@@ -636,7 +609,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
       });
       return;
     }
-    setIsProcessing(true);
     setLogs([]);
     addLog("Procesando texto pegado...", "info");
 
@@ -658,7 +630,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
       processAndUpload(jsonData);
     } catch (e: any) {
       addLog(`Error al procesar texto: ${e.message}`, "error");
-      setIsProcessing(false);
     }
   };
 
@@ -803,3 +774,4 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     </Dialog>
   );
 }
+```
