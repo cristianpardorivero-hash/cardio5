@@ -300,7 +300,6 @@ const parseDate = (val: any) => {
   return formatDateDMY(date);
 };
 
-
 const toStr = (v: any) => {
   if (v === undefined || v === null) return undefined;
   const s = String(v).replace(/\r/g, "").trim();
@@ -413,21 +412,16 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     addLog(`Datos válidos: ${cleanData.length} filas listas.`, "success");
 
     const patientsCollection = collection(firestore, "basedatos");
-    const BATCH_SIZE = 400; // Un batch de Firestore tiene un límite de 500 operaciones
+    const BATCH_SIZE = 400;
 
     let successCount = 0;
     let errorCount = 0;
 
     for (let i = 0; i < cleanData.length; i += BATCH_SIZE) {
-      const currentBatchNum = Math.floor(i / BATCH_SIZE) + 1;
-      const totalBatches = Math.ceil(cleanData.length / BATCH_SIZE);
-      
-      setProgress(Math.round((i / cleanData.length) * 100));
-      addLog(`--- Procesando Lote ${currentBatchNum}/${totalBatches} ---`, "info");
-
       const batch = writeBatch(firestore);
       const chunk = cleanData.slice(i, i + BATCH_SIZE);
-
+      addLog(`--- Procesando Lote ${Math.floor(i / BATCH_SIZE) + 1}/${Math.ceil(cleanData.length / BATCH_SIZE)} (${chunk.length} filas) ---`, "info");
+      
       for (const row of chunk) {
         try {
           const rowKeyMap = buildRowKeyMap(row);
@@ -458,9 +452,10 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
               ? "Femenino"
               : toStr(mappedRow.sexo) || "No especificado";
 
-          const createConditionValue = (headerText: string) => {
-            const cellValue = toStr(mappedRow[headerText]);
-            return cellValue ? headerText : undefined;
+          const createConditionValue = (key: string) => {
+            const cellValue = toStr(mappedRow[key]);
+            // Si la celda tiene un valor (ej: "Diabetes"), guarda ese texto. Si no, es undefined.
+            return cellValue ? cellValue : undefined;
           };
 
           const newData: any = {
@@ -514,6 +509,8 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             tipoAtencion: toStr(mappedRow.tipoAtencion),
             pautaDeteccionEnfermedadRenalCronica: toStr(mappedRow.pautaDeteccionEnfermedadRenalCronica),
             vigenciaFondoOjo: toStr(mappedRow.vigenciaFondoOjo),
+            
+            // Guardar texto original
             diabetes: createConditionValue('diabetes'),
             hipertension: createConditionValue('hipertension'),
             tabaquismo: createConditionValue('tabaquismo'),
@@ -530,7 +527,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             insuficienciaCardiaca: createConditionValue('insuficienciaCardiaca'),
             antecEnfCardioVascularAterosclerotica: createConditionValue('antecEnfCardioVascularAterosclerotica'),
             sinComplicaciones: createConditionValue('sinComplicaciones'),
-ulceraVenosaActiva: createConditionValue('ulceraVenosaActiva'),
+            ulceraVenosaActiva: createConditionValue('ulceraVenosaActiva'),
             accidenteCerebroVascularIsquemico: createConditionValue('accidenteCerebroVascularIsquemico'),
             accidenteCerebroVascularHemorragico: createConditionValue('accidenteCerebroVascularHemorragico'),
             hipoglicemiaEpisodios: createConditionValue('hipoglicemiaEpisodios'),
@@ -556,18 +553,17 @@ ulceraVenosaActiva: createConditionValue('ulceraVenosaActiva'),
       }
 
       try {
-        addLog(`Subiendo ${chunk.length} registros...`, "info");
         await batch.commit();
         successCount += chunk.length;
         addLog(`✓ Lote guardado con éxito.`, "success");
+        setProgress(Math.round(((i + chunk.length) / cleanData.length) * 100));
       } catch (e: any) {
         errorCount += chunk.length;
-        addLog(`Error en el lote: ${e.message}`, "error");
+        addLog(`Error al guardar el lote: ${e.message}`, "error");
       }
     }
 
-    setProgress(100);
-    const finalMsg = `FIN. Subidos: ${successCount}. Omitidos/Errores: ${errorCount}`;
+    const finalMsg = `FIN. Registros subidos: ${successCount}. Errores/Omitidos: ${errorCount}`;
     addLog(finalMsg, successCount > 0 ? "success" : "error");
 
     if (successCount > 0) {
