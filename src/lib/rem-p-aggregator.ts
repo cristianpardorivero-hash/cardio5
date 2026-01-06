@@ -260,6 +260,7 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     if (isHypertensive) increment(secA["Hipertensión Arterial"], ageGroup, gender);
     if (isDiabetic) increment(secA["Diabetes Mellitus tipo 2"], ageGroup, gender);
     if (isDislipidemic) increment(secA["Dislipidemia"], ageGroup, gender);
+    
     if (isSmoker && age && age >= 55) increment(secA["Tabaquismo ≥ 55 años"], ageGroup, gender);
     if (hasIAM) increment(secA["Antecedentes de Infarto Agudo al Miocardio (IAM)"], ageGroup, gender);
     if (hasACV) increment(secA["Antecedentes de Ataque Cerebro Vascular (ACV)"], ageGroup, gender);
@@ -369,9 +370,3 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
 
   return data;
 };
-
-    
-
-    
-
-    
