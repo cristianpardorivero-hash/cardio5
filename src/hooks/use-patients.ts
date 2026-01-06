@@ -19,12 +19,15 @@ export function useFetchPatients() {
       const querySnapshot = await getDocs(q);
       const patientsData = querySnapshot.docs.map(doc => {
         const data = doc.data();
+        // Use a more permissive approach to handle data variations
         const parseResult = patientSchema.safeParse({ ...data, id: doc.id });
         if (parseResult.success) {
           return parseResult.data;
         }
-        console.warn(`Invalid patient data from Firestore (ID: ${doc.id}):`, parseResult.error.flatten());
-        return null;
+        // If validation fails, log it, but still return the raw data
+        // to ensure it's displayed in the UI.
+        console.warn(`Invalid patient data from Firestore (ID: ${doc.id}), but displaying anyway:`, parseResult.error.flatten());
+        return { ...data, id: doc.id } as Patient;
       });
       setPatients(patientsData.filter((p): p is Patient => p !== null));
     } catch (error) {
@@ -62,8 +65,8 @@ export function usePatient(id: string) {
           if (parseResult.success) {
             setPatient(parseResult.data);
           } else {
-            console.warn('Invalid patient data from Firestore:', parseResult.error.flatten());
-            setPatient(null);
+            console.warn('Invalid patient data from Firestore, but displaying anyway:', parseResult.error.flatten());
+            setPatient({ ...data, id: docSnap.id } as Patient);
           }
         } else {
           setPatient(null);

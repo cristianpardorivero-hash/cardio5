@@ -16,9 +16,7 @@ type PatientPageProps = {
 };
 
 export default function PatientPage({ params }: PatientPageProps) {
-  // `params` is a Promise, so we use `React.use()` to unwrap it.
-  const resolvedParams = React.use(params);
-  const { patient, loading } = usePatient(resolvedParams.id);
+  const { patient, loading } = usePatient(params.id);
 
   if (loading) {
     return (
@@ -35,7 +33,7 @@ export default function PatientPage({ params }: PatientPageProps) {
   return (
     <>
       <PageHeader
-        title={patient.nombre}
+        title={patient.nombre || "Sin Nombre"}
         description={`ID de Paciente: ${patient.id}`}
       >
         <Button variant="outline" asChild>
