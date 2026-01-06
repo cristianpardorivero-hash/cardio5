@@ -92,13 +92,13 @@ const createReportSections = (): RemPData => {
                 "En tratamiento con Estatina": createEmptyConcept(),
                 "Fumador actual": createEmptyConcept(),
                 "Personas bajo control con antecedentes de Infarto agudo al miocardio (IAM)": createEmptyConcept(),
-                "En tratamiento con Antiagregantes plaquetarios ": createEmptyConcept(),
-                "En tratamiento con Estatina ": createEmptyConcept(),
-                "Fumador actual ": createEmptyConcept(),
+                "En tratamiento con Antiagregantes plaquetarios (IAM)": createEmptyConcept(),
+                "En tratamiento con Estatina (IAM)": createEmptyConcept(),
+                "Fumador actual (IAM)": createEmptyConcept(),
                 "Personas bajo control con Antecedentes de Ataque Cerebrovascular (ACV)": createEmptyConcept(),
-                "En tratamiento con Antiagregantes plaquetarios  ": createEmptyConcept(),
-                "En tratamiento con Estatina  ": createEmptyConcept(),
-                "Fumador actual  ": createEmptyConcept(),
+                "En tratamiento con Antiagregantes plaquetarios (ACV)": createEmptyConcept(),
+                "En tratamiento con Estatina (ACV)": createEmptyConcept(),
+                "Fumador actual (ACV)": createEmptyConcept(),
             },
             C: {
                 "PERSONAS CON DIABETES EN PSCV": createEmptyConcept(),
@@ -111,7 +111,7 @@ const createReportSections = (): RemPData => {
                 "En tratamiento con insulina": createEmptyConcept(),
                 "En tratamiento con insulina que logra meta con HBA1C según edad": createEmptyConcept(),
                 "Con HBA1C >= 9 %": createEmptyConcept(),
-                "Fumador actual": createEmptyConcept(),
+                "Fumador actual (DM2)": createEmptyConcept(),
                 "Con ERC (todas las etapas) y en tratamiento con IECA o ARA II": createEmptyConcept(),
                 "Con un examen de colesterol LDL vigente": createEmptyConcept(),
                 "Con hipoglicemias recurrentes": createEmptyConcept(),
@@ -131,11 +131,11 @@ const createReportSections = (): RemPData => {
                 "Antecedentes de infarto agudo al miocardio": createEmptyConcept(),
                 "Retinopatía diabética": createEmptyConcept(),
                 "PERSONAS CON HIPERTENSION EN PSCV": createEmptyConcept(),
-                "Con razón albúmina creatinina (RAC), vigente ": createEmptyConcept(),
-                "Con velocidad de filtración glomerular estimada (VFGE) vigente": createEmptyConcept(),
-                "Con velocidad de filtración glomerular estimada (VFGE) y con razón albúmina creatinina (RAC) vigente ": createEmptyConcept(),
+                "Con razón albúmina creatinina (RAC), vigente (HTA)": createEmptyConcept(),
+                "Con velocidad de filtración glomerular estimada (VFGE) vigente (HTA)": createEmptyConcept(),
+                "Con velocidad de filtración glomerular estimada (VFGE) y con razón albúmina creatinina (RAC) vigente (HTA)": createEmptyConcept(),
                 "Con presión arterial igual o mayor 160/100 MMHG": createEmptyConcept(),
-                "Con diagnóstico de enfermedad renal crónica ": createEmptyConcept(),
+                "Con diagnóstico de enfermedad renal crónica (HTA)": createEmptyConcept(),
                 "Protocolo Hearts": createEmptyConcept(),
                 "TODAS LAS PERSONAS EN PSCV": createEmptyConcept(),
                 "Sobrepeso: IMC entre 25 y 29.9 <65 años": createEmptyConcept(),
@@ -143,7 +143,7 @@ const createReportSections = (): RemPData => {
                 "Obesidad: IMC igual o Mayor a 30KG/M2 <65 años": createEmptyConcept(),
                 "Obesidad: IMC igual o Mayor a 32KG/M2 >65 años": createEmptyConcept(),
                 "Personas en actividad física salud cardiovascular": createEmptyConcept(),
-                "Fumador actual ": createEmptyConcept(),
+                "Fumador actual (TOTAL)": createEmptyConcept(),
                 "Enfermedad Renal Crónica (ERC)": createEmptyConcept(),
                 "Sin enfermedad renal (S/ERC)": createEmptyConcept(),
                 "Etapa G1": createEmptyConcept(),
@@ -153,7 +153,7 @@ const createReportSections = (): RemPData => {
                 "Etapa G4": createEmptyConcept(),
                 "Etapa G5": createEmptyConcept(),
                 "Desconoce si tiene ERC": createEmptyConcept(),
-                "TOTAL": createEmptyConcept(),
+                "TOTAL ERC": createEmptyConcept(),
             }
         }
     };
@@ -204,25 +204,25 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     const gender = p.sexo === "Masculino" ? "hombres" : "mujeres";
     
     const isDiabetic = normalizeStr(p.diabetes) === 'diabetes';
-    const isHypertensive = normalizeStr(p.hipertension) === 'hipertensión';
+    const isHypertensive = normalizeStr(p.hipertension) === 'hipertension';
     const isSmoker = normalizeStr(p.tabaquismo) === 'tabaquismo';
     const isDislipidemic = normalizeStr(p.dislipidemia) === 'dislipidemia';
     
     const hasIAM = normalizeStr(p.antecedentesInfarto) === 'antecedentes de infarto (iam)';
-    const hasACV = normalizeStr(p.accidenteCerebroVascularIsquemico) === 'accidente cerebro vascular isquémico' || normalizeStr(p.accidenteCerebroVascularHemorragico) === 'accidente cerebro vascular hemorragico';
+    const hasACV = normalizeStr(p.accidenteCerebroVascularIsquemico) === 'accidente cerebro vascular isquemico' || normalizeStr(p.accidenteCerebroVascularHemorragico) === 'accidente cerebro vascular hemorragico';
 
-    const hasEAP = normalizeStr(p.enfermedadArterialPeriferica) === 'enfermedad arterial periférica (pulsos)';
-    const hasIC = normalizeStr(p.insuficienciaCardiaca) === 'insuficiencia cardíaca';
+    const hasEAP = normalizeStr(p.enfermedadArterialPeriferica) === 'enfermedad arterial periferica (pulsos)';
+    const hasIC = normalizeStr(p.insuficienciaCardiaca) === 'insuficiencia cardiaca';
     
-    const hasOtherECV = normalizeStr(p.antecEnfCardioVascularAterosclerotica) === 'antec. enf. cardiovascular aterosclerótica' && !hasIAM && !hasACV;
-    const hasNefropatia = normalizeStr(p.nefropatia) === 'nefropatía';
-    const hasRetinopatia = normalizeStr(p.retinopatiaDiabetica) === 'retinopatía diabética';
-    const isAmputado = normalizeStr(p.pacienteAmputadoPieDiabetico) === 'paciente amputado pie diabético';
+    const hasOtherECV = normalizeStr(p.antecEnfCardioVascularAterosclerotica) === 'antec. enf. cardiovascular aterosclerotica' && !hasIAM && !hasACV;
+    const hasNefropatia = normalizeStr(p.nefropatia) === 'nefropatia';
+    const hasRetinopatia = normalizeStr(p.retinopatiaDiabetica) === 'retinopatia diabetica';
+    const isAmputado = normalizeStr(p.pacienteAmputadoPieDiabetico) === 'paciente amputado pie diabetico';
     const hasHipoglicemia = normalizeStr(p.hipoglicemiaEpisodios) === 'si';
     const isProtocoloHearts = normalizeStr(p.usandoProtocoloHearts) === 'si';
-    const hasAntiagregantes = normalizeStr(p.acidoAcetilsalicilico) === 'ácido acetilsalicílico';
+    const hasAntiagregantes = normalizeStr(p.acidoAcetilsalicilico) === 'acido acetilsalicilico';
     const hasEstatinas = normalizeStr(p.estatina) === 'estatina';
-    const hasEnalapril = normalizeStr(p.enalaprilLosartan) === 'enalapril, losartán';
+    const hasEnalapril = normalizeStr(p.enalaprilLosartan) === 'enalapril, losartan';
     const hasInsulina = normalizeStr(p.insulina) === 'insulina';
     const isSedentario = normalizeStr(p.sedentarismo) === 'sedentarismo';
     
@@ -282,14 +282,14 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
         if(isSmoker) increment(secB["Fumador actual"], ageGroup, gender);
     }
     if (hasIAM) {
-        if(hasAntiagregantes) increment(secB["En tratamiento con Antiagregantes plaquetarios "], ageGroup, gender);
-        if(hasEstatinas) increment(secB["En tratamiento con Estatina "], ageGroup, gender);
-        if(isSmoker) increment(secB["Fumador actual "], ageGroup, gender);
+        if(hasAntiagregantes) increment(secB["En tratamiento con Antiagregantes plaquetarios (IAM)"], ageGroup, gender);
+        if(hasEstatinas) increment(secB["En tratamiento con Estatina (IAM)"], ageGroup, gender);
+        if(isSmoker) increment(secB["Fumador actual (IAM)"], ageGroup, gender);
     }
     if (hasACV) {
-        if(hasAntiagregantes) increment(secB["En tratamiento con Antiagregantes plaquetarios  "], ageGroup, gender);
-        if(hasEstatinas) increment(secB["En tratamiento con Estatina  "], ageGroup, gender);
-        if(isSmoker) increment(secB["Fumador actual  "], ageGroup, gender);
+        if(hasAntiagregantes) increment(secB["En tratamiento con Antiagregantes plaquetarios (ACV)"], ageGroup, gender);
+        if(hasEstatinas) increment(secB["En tratamiento con Estatina (ACV)"], ageGroup, gender);
+        if(isSmoker) increment(secB["Fumador actual (ACV)"], ageGroup, gender);
     }
 
     // --- SECCIÓN C ---
@@ -303,7 +303,7 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
         if (hasInsulina) increment(secC["En tratamiento con insulina"], ageGroup, gender);
         if (hasInsulina && hba1cCompensated7) increment(secC["En tratamiento con insulina que logra meta con HBA1C según edad"], ageGroup, gender); // Simplificado a <7
         if (hba1cOver9) increment(secC["Con HBA1C >= 9 %"], ageGroup, gender);
-        if (isSmoker) increment(secC["Fumador actual"], ageGroup, gender);
+        if (isSmoker) increment(secC["Fumador actual (DM2)"], ageGroup, gender);
         if (ercAv && hasEnalapril) increment(secC["Con ERC (todas las etapas) y en tratamiento con IECA o ARA II"], ageGroup, gender);
         if (p.colesterolLDL != null) increment(secC["Con un examen de colesterol LDL vigente"], ageGroup, gender);
         if (hasHipoglicemia) increment(secC["Con hipoglicemias recurrentes"], ageGroup, gender);
@@ -316,11 +316,11 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     }
     
     if (isHypertensive) {
-        if (isRacVigente) increment(secC["Con razón albúmina creatinina (RAC), vigente "], ageGroup, gender);
-        if (isVfgVigente) increment(secC["Con velocidad de filtración glomerular estimada (VFGE) vigente"], ageGroup, gender);
-        if (isRacVigente && isVfgVigente) increment(secC["Con velocidad de filtración glomerular estimada (VFGE) y con razón albúmina creatinina (RAC) vigente "], ageGroup, gender);
+        if (isRacVigente) increment(secC["Con razón albúmina creatinina (RAC), vigente (HTA)"], ageGroup, gender);
+        if (isVfgVigente) increment(secC["Con velocidad de filtración glomerular estimada (VFGE) vigente (HTA)"], ageGroup, gender);
+        if (isRacVigente && isVfgVigente) increment(secC["Con velocidad de filtración glomerular estimada (VFGE) y con razón albúmina creatinina (RAC) vigente (HTA)"], ageGroup, gender);
         if ((p.presionSistolica ?? 0) >= 160 || (p.presionDiastolica ?? 0) >= 100) increment(secC["Con presión arterial igual o mayor 160/100 MMHG"], ageGroup, gender);
-        if (hasNefropatia) increment(secC["Con diagnóstico de enfermedad renal crónica "], ageGroup, gender);
+        if (hasNefropatia) increment(secC["Con diagnóstico de enfermedad renal crónica (HTA)"], ageGroup, gender);
         if (isProtocoloHearts) increment(secC["Protocolo Hearts"], ageGroup, gender);
     }
 
@@ -336,7 +336,7 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     }
     
     if (!isSedentario) increment(secC["Personas en actividad física salud cardiovascular"], ageGroup, gender);
-    if (isSmoker) increment(secC["Fumador actual "], ageGroup, gender);
+    if (isSmoker) increment(secC["Fumador actual (TOTAL)"], ageGroup, gender);
 
     let ercCounted = false;
     if (pauta) {
@@ -363,7 +363,7 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     }
     
     if(ercCounted) {
-        increment(secC["TOTAL"], ageGroup, gender);
+        increment(secC["TOTAL ERC"], ageGroup, gender);
     }
   }
 

@@ -203,23 +203,6 @@ const parseNumber = (val: any) => {
   return Number.isFinite(num) ? num : undefined;
 };
 
-// Texto robusto (espacios raros + sin acentos)
-const normalizeText = (v: any) =>
-  String(v ?? "")
-    .replace(/\u00A0/g, " ") // NBSP
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
-
-// ✅ Regla: vacío => false. Si coincide con el texto esperado => true.
-const isMarked = (cellValue: any, expectedLabel: string) => {
-  const v = normalizeText(cellValue);
-  if (!v) return false;
-  return v === normalizeText(expectedLabel);
-};
-
 const formatDateDMY = (date: Date) => {
   const dd = String(date.getDate()).padStart(2, "0");
   const mm = String(date.getMonth() + 1).padStart(2, "0");
@@ -547,48 +530,38 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             tipoAmputacionPieDiabetico: toStr(mappedRow.tipoAmputacionPieDiabetico),
             tipoAtencion: toStr(mappedRow.tipoAtencion),
             pautaDeteccionEnfermedadRenalCronica: toStr(mappedRow.pautaDeteccionEnfermedadRenalCronica),
-            usandoProtocoloHearts: isMarked(mappedRow.usandoProtocoloHearts, "Usando Protocolo Hearts"),
-            hipoglicemiaEpisodios: isMarked(mappedRow.hipoglicemiaEpisodios, "Hipoglicemia (3 Episodios en 1 año)"),
             vigenciaFondoOjo: toStr(mappedRow.vigenciaFondoOjo),
-
-            // ✅ BOOLEANOS por texto exacto (vacío => false, ignora acentos/espacios/mayúsculas)
-            hipoglicemiantesOrales: isMarked(mappedRow.hipoglicemiantesOrales, "Hipoglicemiantes Orales"),
-            enalaprilLosartan: isMarked(mappedRow.enalaprilLosartan, "Enalapril, Losartán"),
-            insulina: isMarked(mappedRow.insulina, "Insulina"),
-            estatina: isMarked(mappedRow.estatina, "Estatina"),
-            acidoAcetilsalicilico: isMarked(mappedRow.acidoAcetilsalicilico, "Ácido Acetilsalicílico"),
-            otrosAntihipertensivos: isMarked(mappedRow.otrosAntihipertensivos, "Otros Antihipertensivos"),
-            sedentarismo: isMarked(mappedRow.sedentarismo, "Sedentarismo"),
-            tabaquismo: isMarked(mappedRow.tabaquismo, "Tabaquismo"),
-            dislipidemia: isMarked(mappedRow.dislipidemia, "Dislipidemia"),
-            obesidad: isMarked(mappedRow.obesidad, "Obesidad"),
-            hipertension: isMarked(mappedRow.hipertension, "Hipertensión"),
-            diabetes: isMarked(mappedRow.diabetes, "Diabetes"),
-            retinopatiaDiabetica: isMarked(mappedRow.retinopatiaDiabetica, "Retinopatía Diabética"),
-            antecedentesInfarto: isMarked(mappedRow.antecedentesInfarto, "Antecedentes de Infarto (IAM)"),
-            ulceraActivaPieDiabetico: isMarked(mappedRow.ulceraActivaPieDiabetico, "Ulcera Activa Pie Diabético"),
-            nefropatia: isMarked(mappedRow.nefropatia, "Nefropatía"),
-            enfermedadArterialPeriferica: isMarked(
-              mappedRow.enfermedadArterialPeriferica,
-              "Enfermedad Arterial Periférica (pulsos)"
-            ),
-            pacienteAmputadoPieDiabetico: isMarked(mappedRow.pacienteAmputadoPieDiabetico, "Paciente Amputado Pie Diabético"),
-            neuropatiaDiabeticaSensitiva: isMarked(mappedRow.neuropatiaDiabeticaSensitiva, "Neuropatía Diabética Sensitiva"),
-            insuficienciaCardiaca: isMarked(mappedRow.insuficienciaCardiaca, "Insuficiencia Cardíaca"),
-            antecEnfCardioVascularAterosclerotica: isMarked(
-              mappedRow.antecEnfCardioVascularAterosclerotica,
-              "Antec. Enf. CardioVascular Aterosclerótica"
-            ),
-            sinComplicaciones: isMarked(mappedRow.sinComplicaciones, "Sin Complicaciones"),
-            ulceraVenosaActiva: isMarked(mappedRow.ulceraVenosaActiva, "Ulcera Venosa Activa"),
-            accidenteCerebroVascularIsquemico: isMarked(
-              mappedRow.accidenteCerebroVascularIsquemico,
-              "Accidente Cerebro Vascular Isquémico"
-            ),
-            accidenteCerebroVascularHemorragico: isMarked(
-              mappedRow.accidenteCerebroVascularHemorragico,
-              "Accidente Cerebro Vascular Hemorragico"
-            ),
+            
+            // Condiciones se guardan como texto, no booleano
+            diabetes: toStr(mappedRow.diabetes),
+            hipertension: toStr(mappedRow.hipertension),
+            tabaquismo: toStr(mappedRow.tabaquismo),
+            sedentarismo: toStr(mappedRow.sedentarismo),
+            obesidad: toStr(mappedRow.obesidad),
+            dislipidemia: toStr(mappedRow.dislipidemia),
+            retinopatiaDiabetica: toStr(mappedRow.retinopatiaDiabetica),
+            antecedentesInfarto: toStr(mappedRow.antecedentesInfarto),
+            ulceraActivaPieDiabetico: toStr(mappedRow.ulceraActivaPieDiabetico),
+            nefropatia: toStr(mappedRow.nefropatia),
+            enfermedadArterialPeriferica: toStr(mappedRow.enfermedadArterialPeriferica),
+            pacienteAmputadoPieDiabetico: toStr(mappedRow.pacienteAmputadoPieDiabetico),
+            neuropatiaDiabeticaSensitiva: toStr(mappedRow.neuropatiaDiabeticaSensitiva),
+            insuficienciaCardiaca: toStr(mappedRow.insuficienciaCardiaca),
+            antecEnfCardioVascularAterosclerotica: toStr(mappedRow.antecEnfCardioVascularAterosclerotica),
+            sinComplicaciones: toStr(mappedRow.sinComplicaciones),
+            ulceraVenosaActiva: toStr(mappedRow.ulceraVenosaActiva),
+            accidenteCerebroVascularIsquemico: toStr(mappedRow.accidenteCerebroVascularIsquemico),
+            accidenteCerebroVascularHemorragico: toStr(mappedRow.accidenteCerebroVascularHemorragico),
+            hipoglicemiaEpisodios: toStr(mappedRow.hipoglicemiaEpisodios),
+            
+            // Tratamientos
+            usandoProtocoloHearts: toStr(mappedRow.usandoProtocoloHearts),
+            hipoglicemiantesOrales: toStr(mappedRow.hipoglicemiantesOrales),
+            enalaprilLosartan: toStr(mappedRow.enalaprilLosartan),
+            insulina: toStr(mappedRow.insulina),
+            estatina: toStr(mappedRow.estatina),
+            acidoAcetilsalicilico: toStr(mappedRow.acidoAcetilsalicilico),
+            otrosAntihipertensivos: toStr(mappedRow.otrosAntihipertensivos),
           };
 
           const cleanedData = stripUndefined(newData);

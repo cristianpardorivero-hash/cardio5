@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import * as React from "react";
@@ -53,6 +54,9 @@ type DashboardClientProps = {
   patients: Patient[];
 };
 
+const normalizeStr = (val: any): string => {
+    return String(val || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
 
 function IndicatorCard({
   title,
@@ -109,8 +113,8 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     totalLDL,
     uncompensatedDmPatients,
   } = React.useMemo(() => {
-    const htPatients = patients.filter((p) => p.hipertension === true);
-    const dmPatients = patients.filter((p) => p.diabetes === true);
+    const htPatients = patients.filter((p) => normalizeStr(p.hipertension) === 'hipertension');
+    const dmPatients = patients.filter((p) => normalizeStr(p.diabetes) === 'diabetes');
 
     const compensatedHtPatients = htPatients.filter((p) => {
         const edad = p.edadAnos ?? 0;

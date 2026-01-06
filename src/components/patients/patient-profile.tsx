@@ -22,6 +22,10 @@ type PatientProfileProps = {
   patient: Patient;
 };
 
+const normalizeStr = (val: any): string => {
+    return String(val || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
 function InfoItem({
   icon: Icon,
   label,
@@ -33,7 +37,9 @@ function InfoItem({
   value?: string | number | null;
   unit?: string;
 }) {
-  if (value === undefined || value === null || value === '') {
+  const displayValue = value ?? 'N/A';
+
+  if (displayValue === 'N/A' || displayValue === '') {
     return null;
   }
   
@@ -43,7 +49,7 @@ function InfoItem({
       <div className="flex-1">
         <p className="text-sm text-muted-foreground">{label}</p>
         <p className="font-medium">
-          {value} {unit ?? ''}
+          {displayValue} {unit ?? ''}
         </p>
       </div>
     </div>
@@ -57,20 +63,22 @@ function BooleanInfoItem({
 }: {
   icon: React.ElementType;
   label: string;
-  value?: boolean | null;
+  value?: boolean | string | null;
 }) {
-  if (typeof value !== 'boolean') {
+  const isTrue = value === true || normalizeStr(value) === 'si' || normalizeStr(value) === label.toLowerCase();
+  
+  if (!value) {
     return null;
   }
 
   return (
     <div className="flex items-center gap-3 text-sm">
-      {value ? (
+      {isTrue ? (
         <CheckCircle className="h-4 w-4 text-green-500 shrink-0" />
       ) : (
         <XCircle className="h-4 w-4 text-destructive shrink-0" />
       )}
-      <span className={value ? "" : "text-muted-foreground"}>{label}</span>
+      <span className={isTrue ? "" : "text-muted-foreground"}>{label}</span>
     </div>
   );
 }
@@ -115,9 +123,9 @@ export function PatientProfile({ patient }: PatientProfileProps) {
       { label: "ACV Hemorrágico", value: patient.accidenteCerebroVascularHemorragico, icon: Brain },
   ];
   
-  const hasTreatments = treatments.some(t => typeof t.value === 'boolean');
-  const hasComplications = complications.some(c => typeof c.value === 'boolean');
-  const activeConditions = conditionBadges.filter(b => b.condition === true);
+  const hasTreatments = treatments.some(t => t.value);
+  const hasComplications = complications.some(c => c.value);
+  const activeConditions = conditionBadges.filter(b => normalizeStr(b.condition) === normalizeStr(b.label));
 
 
   return (
