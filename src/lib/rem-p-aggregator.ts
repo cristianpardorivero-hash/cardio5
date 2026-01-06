@@ -1,3 +1,4 @@
+
 import type { Patient } from "@/lib/types";
 
 export const ageGroups = [
@@ -174,16 +175,17 @@ const normalizeStr = (val: any): string => {
 };
 
 const isConditionTrue = (value: any, textToMatch: string): boolean => {
-    if (typeof value === 'boolean') {
-        return value;
+    if (value === true) {
+        return true;
     }
-    if (value === undefined || value === null) {
+    if (value === undefined || value === null || value === false) {
         return false;
     }
     const normalizedValue = normalizeStr(value);
     if (normalizedValue === 'si' || normalizedValue === 'sí') return true;
     if (normalizedValue === 'no') return false;
-    return normalizedValue === textToMatch;
+    // Compara con el texto objetivo normalizado
+    return normalizedValue === normalizeStr(textToMatch);
 };
 
 
@@ -210,26 +212,26 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
 
     const gender = p.sexo === "Masculino" ? "hombres" : "mujeres";
 
-    const isDiabetic = isConditionTrue(p.diabetes, 'diabetes');
-    const isHypertensive = isConditionTrue(p.hipertension, 'hipertension');
-    const isDislipidemic = isConditionTrue(p.dislipidemia, 'dislipidemia');
-    const isSmoker = isConditionTrue(p.tabaquismo, 'tabaquismo');
+    const isDiabetic = isConditionTrue(p.diabetes, 'Diabetes');
+    const isHypertensive = isConditionTrue(p.hipertension, 'Hipertensión');
+    const isDislipidemic = isConditionTrue(p.dislipidemia, 'Dislipidemia');
+    const isSmoker = isConditionTrue(p.tabaquismo, 'Tabaquismo');
     
-    const hasIAM = isConditionTrue(p.antecedentesInfarto, 'antecedentes de infarto (iam)');
-    const hasACV = isConditionTrue(p.accidenteCerebroVascularIsquemico, 'accidente cerebro vascular isquemico') || isConditionTrue(p.accidenteCerebroVascularHemorragico, 'accidente cerebro vascular hemorragico');
-    const hasEAP = isConditionTrue(p.enfermedadArterialPeriferica, 'enfermedad arterial periferica (pulsos)');
-    const hasIC = isConditionTrue(p.insuficienciaCardiaca, 'insuficiencia cardiaca');
-    const hasOtherECV = isConditionTrue(p.antecEnfCardioVascularAterosclerotica, 'antec. enf. cardiovascular aterosclerotica') && !hasIAM && !hasACV;
-    const hasNefropatia = isConditionTrue(p.nefropatia, 'nefropatia');
-    const hasRetinopatia = isConditionTrue(p.retinopatiaDiabetica, 'retinopatia diabetica');
-    const isAmputado = isConditionTrue(p.pacienteAmputadoPieDiabetico, 'paciente amputado pie diabetico');
+    const hasIAM = isConditionTrue(p.antecedentesInfarto, 'Antecedentes de Infarto (IAM)');
+    const hasACV = isConditionTrue(p.accidenteCerebroVascularIsquemico, 'Accidente Cerebro Vascular Isquémico') || isConditionTrue(p.accidenteCerebroVascularHemorragico, 'Accidente Cerebro Vascular Hemorragico');
+    const hasEAP = isConditionTrue(p.enfermedadArterialPeriferica, 'Enfermedad Arterial Periférica (pulsos)');
+    const hasIC = isConditionTrue(p.insuficienciaCardiaca, 'Insuficiencia Cardíaca');
+    const hasOtherECV = isConditionTrue(p.antecEnfCardioVascularAterosclerotica, 'Antec. Enf. CardioVascular Aterosclerótica') && !hasIAM && !hasACV;
+    const hasNefropatia = isConditionTrue(p.nefropatia, 'Nefropatía');
+    const hasRetinopatia = isConditionTrue(p.retinopatiaDiabetica, 'Retinopatía Diabética');
+    const isAmputado = isConditionTrue(p.pacienteAmputadoPieDiabetico, 'Paciente Amputado Pie Diabético');
     const hasHipoglicemia = isConditionTrue(p.hipoglicemiaEpisodios, 'si');
     const isProtocoloHearts = isConditionTrue(p.usandoProtocoloHearts, 'si');
-    const hasAntiagregantes = isConditionTrue(p.acidoAcetilsalicilico, 'acido acetilsalicilico');
-    const hasEstatinas = isConditionTrue(p.estatina, 'estatina');
-    const hasEnalapril = isConditionTrue(p.enalaprilLosartan, 'enalapril, losartan');
-    const hasInsulina = isConditionTrue(p.insulina, 'insulina');
-    const isSedentario = isConditionTrue(p.sedentarismo, 'sedentarismo');
+    const hasAntiagregantes = isConditionTrue(p.acidoAcetilsalicilico, 'Ácido Acetilsalicílico');
+    const hasEstatinas = isConditionTrue(p.estatina, 'Estatina');
+    const hasEnalapril = isConditionTrue(p.enalaprilLosartan, 'Enalapril, Losartán');
+    const hasInsulina = isConditionTrue(p.insulina, 'Insulina');
+    const isSedentario = isConditionTrue(p.sedentarismo, 'Sedentarismo');
 
     const rcv = normalizeStr(p.riesgoCardiovascular);
     const pauta = normalizeStr(p.pautaDeteccionEnfermedadRenalCronica);
@@ -238,7 +240,7 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     const isRacVigente = fRAC && (today.getTime() - fRAC.getTime()) / (1000 * 3600 * 24) <= 365;
     
     const fCtrl = parseDate(p.fechaControl);
-    const isVfgVigente = fCtrl && (p.velocidadFiltracionGlomerular != null);
+    const isVfgVigente = !!(fCtrl && (p.velocidadFiltracionGlomerular != null));
     
     const fECG = parseDate(p.fechaUltimoElectrocardiograma);
     const isEcgVigente = fECG && (today.getTime() - fECG.getTime()) / (1000 * 3600 * 24) <= 365;
@@ -379,3 +381,5 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
 
   return data;
 };
+
+    
