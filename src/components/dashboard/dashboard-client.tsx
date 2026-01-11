@@ -1,5 +1,3 @@
-
-
 "use client";
 
 import * as React from "react";
@@ -113,7 +111,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     totalLDL,
     uncompensatedDmPatients,
   } = React.useMemo(() => {
-    const htPatients = patients.filter((p) => normalizeStr(p.hipertension).includes('hipertension'));
+    const htPatients = patients.filter((p) => normalizeStr(p.hipertension) === 'hipertension');
     const dmPatients = patients.filter((p) => normalizeStr(p.diabetes) === 'diabetes');
 
     const compensatedHtPatients = htPatients.filter((p) => {
