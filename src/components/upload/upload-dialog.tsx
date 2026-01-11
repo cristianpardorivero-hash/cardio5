@@ -300,6 +300,14 @@ const parseDate = (val: any) => {
   return formatDateDMY(date);
 };
 
+const normalizeStr = (val: any): string => {
+  return String(val || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
 const toStr = (v: any) => {
   if (v === undefined || v === null) return undefined;
   const s = String(v).replace(/\r/g, "").trim();
@@ -452,10 +460,12 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
               ? "Femenino"
               : toStr(mappedRow.sexo) || "No especificado";
 
-          const createConditionValue = (key: string) => {
-            const cellValue = toStr(mappedRow[key]);
-            // Si la celda tiene un valor (ej: "Diabetes"), guarda ese texto. Si no, es undefined.
-            return cellValue ? cellValue : undefined;
+          const createConditionValue = (key: string, expectedText: string) => {
+            const originalValue = toStr(mappedRow[key]);
+            if (originalValue && normalizeStr(originalValue).includes(normalizeStr(expectedText))) {
+                return originalValue;
+            }
+            return undefined;
           };
 
           const newData: any = {
@@ -510,34 +520,36 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             pautaDeteccionEnfermedadRenalCronica: toStr(mappedRow.pautaDeteccionEnfermedadRenalCronica),
             vigenciaFondoOjo: toStr(mappedRow.vigenciaFondoOjo),
             
-            // Guardar texto original
-            diabetes: createConditionValue('diabetes'),
-            hipertension: createConditionValue('hipertension'),
-            tabaquismo: createConditionValue('tabaquismo'),
-            sedentarismo: createConditionValue('sedentarismo'),
-            obesidad: createConditionValue('obesidad'),
-            dislipidemia: createConditionValue('dislipidemia'),
-            retinopatiaDiabetica: createConditionValue('retinopatiaDiabetica'),
-            antecedentesInfarto: createConditionValue('antecedentesInfarto'),
-            ulceraActivaPieDiabetico: createConditionValue('ulceraActivaPieDiabetico'),
-            nefropatia: createConditionValue('nefropatia'),
-            enfermedadArterialPeriferica: createConditionValue('enfermedadArterialPeriferica'),
-            pacienteAmputadoPieDiabetico: createConditionValue('pacienteAmputadoPieDiabetico'),
-            neuropatiaDiabeticaSensitiva: createConditionValue('neuropatiaDiabeticaSensitiva'),
-            insuficienciaCardiaca: createConditionValue('insuficienciaCardiaca'),
-            antecEnfCardioVascularAterosclerotica: createConditionValue('antecEnfCardioVascularAterosclerotica'),
-            sinComplicaciones: createConditionValue('sinComplicaciones'),
-            ulceraVenosaActiva: createConditionValue('ulceraVenosaActiva'),
-            accidenteCerebroVascularIsquemico: createConditionValue('accidenteCerebroVascularIsquemico'),
-            accidenteCerebroVascularHemorragico: createConditionValue('accidenteCerebroVascularHemorragico'),
-            hipoglicemiaEpisodios: createConditionValue('hipoglicemiaEpisodios'),
-            usandoProtocoloHearts: createConditionValue('usandoProtocoloHearts'),
-            hipoglicemiantesOrales: createConditionValue('hipoglicemiantesOrales'),
-            enalaprilLosartan: createConditionValue('enalaprilLosartan'),
-            insulina: createConditionValue('insulina'),
-            estatina: createConditionValue('estatina'),
-            acidoAcetilsalicilico: createConditionValue('acidoAcetilsalicilico'),
-            otrosAntihipertensivos: createConditionValue('otrosAntihipertensivos'),
+            // Condiciones
+            diabetes: createConditionValue('diabetes', 'Diabetes'),
+            hipertension: createConditionValue('hipertension', 'Hipertensión'),
+            tabaquismo: createConditionValue('tabaquismo', 'Tabaquismo'),
+            sedentarismo: createConditionValue('sedentarismo', 'Sedentarismo'),
+            obesidad: createConditionValue('obesidad', 'Obesidad'),
+            dislipidemia: createConditionValue('dislipidemia', 'Dislipidemia'),
+            retinopatiaDiabetica: createConditionValue('retinopatiaDiabetica', 'Retinopatía Diabética'),
+            antecedentesInfarto: createConditionValue('antecedentesInfarto', 'Infarto'),
+            ulceraActivaPieDiabetico: createConditionValue('ulceraActivaPieDiabetico', 'Ulcera Activa'),
+            nefropatia: createConditionValue('nefropatia', 'Nefropatía'),
+            enfermedadArterialPeriferica: createConditionValue('enfermedadArterialPeriferica', 'Arterial Periférica'),
+            pacienteAmputadoPieDiabetico: createConditionValue('pacienteAmputadoPieDiabetico', 'Amputado'),
+            neuropatiaDiabeticaSensitiva: createConditionValue('neuropatiaDiabeticaSensitiva', 'Neuropatía Diabética'),
+            insuficienciaCardiaca: createConditionValue('insuficienciaCardiaca', 'Insuficiencia Cardíaca'),
+            antecEnfCardioVascularAterosclerotica: createConditionValue('antecEnfCardioVascularAterosclerotica', 'CardioVascular Aterosclerótica'),
+            sinComplicaciones: createConditionValue('sinComplicaciones', 'Sin Complicaciones'),
+            ulceraVenosaActiva: createConditionValue('ulceraVenosaActiva', 'Ulcera Venosa'),
+            accidenteCerebroVascularIsquemico: createConditionValue('accidenteCerebroVascularIsquemico', 'Vascular Isquémico'),
+            accidenteCerebroVascularHemorragico: createConditionValue('accidenteCerebroVascularHemorragico', 'Vascular Hemorragico'),
+            hipoglicemiaEpisodios: createConditionValue('hipoglicemiaEpisodios', 'Hipoglicemia'),
+
+            // Tratamientos
+            usandoProtocoloHearts: createConditionValue('usandoProtocoloHearts', 'Hearts'),
+            hipoglicemiantesOrales: createConditionValue('hipoglicemiantesOrales', 'Hipoglicemiantes'),
+            enalaprilLosartan: createConditionValue('enalaprilLosartan', 'Enalapril'),
+            insulina: createConditionValue('insulina', 'Insulina'),
+            estatina: createConditionValue('estatina', 'Estatina'),
+            acidoAcetilsalicilico: createConditionValue('acidoAcetilsalicilico', 'Acetilsalicílico'),
+            otrosAntihipertensivos: createConditionValue('otrosAntihipertensivos', 'Otros Antihipertensivos'),
           };
 
           const cleanedData = stripUndefined(newData);
