@@ -119,8 +119,9 @@ export function DashboardClient({ patients }: DashboardClientProps) {
         const edad = p.edadAnos ?? 0;
         const sistolica = p.presionSistolica ?? 0;
         const diastolica = p.presionDiastolica ?? 0;
-        
-        if (diastolica >= 90) {
+
+        const isDiastolicCompensated = diastolica < 90;
+        if (!isDiastolicCompensated) {
             return false;
         }
 
