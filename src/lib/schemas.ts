@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
 export const patientSchema = z.object({
-  id: z.string(),
+  id: z.string(), // RUT del paciente
+  docId: z.string(), // ID único del documento de atención
   nombre: z.string().optional().nullable(),
   fechaAtencion: z.string().optional().nullable(),
   sexo: z.enum(['Masculino', 'Femenino', 'No especificado']).optional().nullable(),

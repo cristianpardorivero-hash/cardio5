@@ -1,9 +1,9 @@
 "use client";
 
 import * as React from 'react';
-import { usePatient } from "@/hooks/use-patients";
+import { usePatientHistory } from "@/hooks/use-patients";
 import { notFound } from "next/navigation";
-import { PatientProfile } from "@/components/patients/patient-profile";
+import { PatientHistory } from "@/components/patients/patient-history";
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, Loader2 } from 'lucide-react';
@@ -11,12 +11,12 @@ import { PageHeader } from "@/components/shared/page-header";
 
 type PatientPageProps = {
   params: {
-    id: string;
+    id: string; // Este ID es el RUT del paciente
   };
 };
 
 export default function PatientPage({ params }: PatientPageProps) {
-  const { patient, loading } = usePatient(params.id);
+  const { attentions, loading } = usePatientHistory(params.id);
 
   if (loading) {
     return (
@@ -26,15 +26,17 @@ export default function PatientPage({ params }: PatientPageProps) {
     );
   }
 
-  if (!patient) {
+  if (!attentions || attentions.length === 0) {
     notFound();
   }
+
+  const patientInfo = attentions[0]; // Usamos la atención más reciente para los datos generales
 
   return (
     <>
       <PageHeader
-        title={patient.nombre || "Sin Nombre"}
-        description={`ID de Paciente: ${patient.id}`}
+        title={patientInfo.nombre || "Sin Nombre"}
+        description={`RUT: ${patientInfo.id}`}
       >
         <Button variant="outline" asChild>
           <Link href="/patients">
@@ -43,7 +45,7 @@ export default function PatientPage({ params }: PatientPageProps) {
           </Link>
         </Button>
       </PageHeader>
-      <PatientProfile patient={patient} />
+      <PatientHistory attentions={attentions} />
     </>
   );
 }

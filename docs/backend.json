@@ -4,11 +4,15 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "title": "Patient",
       "type": "object",
-      "description": "Represents a patient with their demographic and medical information.",
+      "description": "Representa una atención única para un paciente, con sus datos demográficos y métricas médicas de ese momento.",
       "properties": {
         "id": {
           "type": "string",
-          "description": "Unique identifier for the Patient entity."
+          "description": "Identificador único del paciente (RUT), común a todas sus atenciones."
+        },
+        "docId": {
+            "type": "string",
+            "description": "Identificador único de este documento de atención."
         },
         "nombre": {
           "type": "string",
@@ -322,6 +326,7 @@
       },
       "required": [
         "id",
+        "docId",
         "nombre",
         "avatarId"
       ]
@@ -336,22 +341,22 @@
   "firestore": {
     "structure": [
       {
-        "path": "/basedatos/{docId}",
+        "path": "/basedatos/{attentionId}",
         "definition": {
           "entityName": "Patient",
           "schema": {
             "$ref": "#/backend/entities/Patient"
           },
-          "description": "Stores patient data. Each document represents a single patient. Includes patient identification and medical metrics for analysis.",
+          "description": "Stores patient attention data. Each document represents a single medical encounter for a patient. Includes patient identification (RUT) and all medical metrics for that specific analysis.",
           "params": [
             {
-              "name": "docId",
-              "description": "Unique identifier for the patient (RUT)."
+              "name": "attentionId",
+              "description": "Unique identifier for the attention document."
             }
           ]
         }
       }
     ],
-    "reasoning": "The database structure is designed to efficiently store and retrieve patient data, focusing on individual patient analysis as requested by the user.  The primary collection is `/basedatos/{docId}`, allowing direct access to individual patient records.  This structure avoids nested collections and complex queries, making it scalable and cost-effective.\n\nThis structure promotes Authorization Independence (CRITICAL). All data needed for security rules related to a specific patient is contained within that patient's document. No `get()` calls are necessary to validate ownership or roles.\n\nThe structure also enables secure `list` operations (QAPs). Since each document represents a single patient, listing documents within the `/basedatos` collection inherently respects security rules defined at the document level.\n\nFuture enhancements could include a separate `/users/{userId}/patient_access/{patientId}` collection if finer-grained access control (e.g., different roles for different users accessing the same patient data) is required.  However, for the stated MVP requirements, this direct patient storage model is optimal."
+    "reasoning": "The database structure is designed to store a history of patient encounters. The primary collection is `/basedatos/{attentionId}`, where each document is a unique medical attention. This allows for querying all attentions for a specific patient by their 'id' field (RUT). This structure avoids data overwriting and enables historical analysis.\n\nThis structure promotes Authorization Independence (CRITICAL). All data needed for security rules related to a specific patient is contained within that patient's document. No `get()` calls are necessary to validate ownership or roles.\n\nThe structure also enables secure `list` operations (QAPs). Since each document represents a single patient attention, listing documents within the `/basedatos` collection inherently respects security rules defined at the document level.\n"
   }
 }

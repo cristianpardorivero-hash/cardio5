@@ -386,6 +386,19 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
       setLogs([]);
     }
   };
+  
+  const createConditionValue = (originalValue: any, expectedText: string) => {
+    const valueStr = toStr(originalValue);
+    if (!valueStr) {
+      return undefined; // Si no hay valor o está vacío, no guardamos nada
+    }
+    // Comparamos el texto normalizado
+    if (normalizeStr(valueStr).includes(normalizeStr(expectedText))) {
+      return valueStr; // Si coincide, guardamos el valor original (ej: "Hipertensión")
+    }
+    return undefined; // Si no coincide, no guardamos nada
+  };
+
 
   // --- LÓGICA PRINCIPAL DE PROCESAMIENTO ---
   const processAndUpload = async (jsonData: any[]) => {
@@ -436,9 +449,9 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
 
           const patientStr = String(getCell(row, rowKeyMap, "Paciente") ?? "").trim();
           const idMatch = patientStr.match(/^(\d+)/);
-          const docId = idMatch ? idMatch[1] : null;
+          const patientId = idMatch ? idMatch[1] : null;
 
-          if (!docId) {
+          if (!patientId) {
             errorCount++;
             continue;
           }
@@ -459,18 +472,11 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
               : sexoRaw === "F"
               ? "Femenino"
               : toStr(mappedRow.sexo) || "No especificado";
-
-          const createConditionValue = (key: string, expectedText: string) => {
-            const originalValue = toStr(mappedRow[key]);
-            if (originalValue && normalizeStr(originalValue).includes(normalizeStr(expectedText))) {
-                return originalValue;
-            }
-            return undefined;
-          };
-
+              
           const newData: any = {
-            id: docId,
-            avatarId: `patient-${(parseInt(docId) % 6) + 1}`,
+            id: patientId, // Guardamos el RUT del paciente
+            docId: doc(collection(firestore, 'basedatos')).id, // ID único para esta atención
+            avatarId: `patient-${(parseInt(patientId) % 6) + 1}`,
             numero: toStr(mappedRow.numero),
             fechaAtencion: parseDate(mappedRow.fechaAtencion),
             rem: toStr(mappedRow.rem),
@@ -521,39 +527,39 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             vigenciaFondoOjo: toStr(mappedRow.vigenciaFondoOjo),
             
             // Condiciones
-            diabetes: createConditionValue('diabetes', 'Diabetes'),
-            hipertension: createConditionValue('hipertension', 'Hipertensión'),
-            tabaquismo: createConditionValue('tabaquismo', 'Tabaquismo'),
-            sedentarismo: createConditionValue('sedentarismo', 'Sedentarismo'),
-            obesidad: createConditionValue('obesidad', 'Obesidad'),
-            dislipidemia: createConditionValue('dislipidemia', 'Dislipidemia'),
-            retinopatiaDiabetica: createConditionValue('retinopatiaDiabetica', 'Retinopatía Diabética'),
-            antecedentesInfarto: createConditionValue('antecedentesInfarto', 'Infarto'),
-            ulceraActivaPieDiabetico: createConditionValue('ulceraActivaPieDiabetico', 'Ulcera Activa'),
-            nefropatia: createConditionValue('nefropatia', 'Nefropatía'),
-            enfermedadArterialPeriferica: createConditionValue('enfermedadArterialPeriferica', 'Arterial Periférica'),
-            pacienteAmputadoPieDiabetico: createConditionValue('pacienteAmputadoPieDiabetico', 'Amputado'),
-            neuropatiaDiabeticaSensitiva: createConditionValue('neuropatiaDiabeticaSensitiva', 'Neuropatía Diabética'),
-            insuficienciaCardiaca: createConditionValue('insuficienciaCardiaca', 'Insuficiencia Cardíaca'),
-            antecEnfCardioVascularAterosclerotica: createConditionValue('antecEnfCardioVascularAterosclerotica', 'CardioVascular Aterosclerótica'),
-            sinComplicaciones: createConditionValue('sinComplicaciones', 'Sin Complicaciones'),
-            ulceraVenosaActiva: createConditionValue('ulceraVenosaActiva', 'Ulcera Venosa'),
-            accidenteCerebroVascularIsquemico: createConditionValue('accidenteCerebroVascularIsquemico', 'Vascular Isquémico'),
-            accidenteCerebroVascularHemorragico: createConditionValue('accidenteCerebroVascularHemorragico', 'Vascular Hemorragico'),
-            hipoglicemiaEpisodios: createConditionValue('hipoglicemiaEpisodios', 'Hipoglicemia'),
+            diabetes: createConditionValue(mappedRow.diabetes, 'Diabetes'),
+            hipertension: createConditionValue(mappedRow.hipertension, 'Hipertensión'),
+            tabaquismo: createConditionValue(mappedRow.tabaquismo, 'Tabaquismo'),
+            sedentarismo: createConditionValue(mappedRow.sedentarismo, 'Sedentarismo'),
+            obesidad: createConditionValue(mappedRow.obesidad, 'Obesidad'),
+            dislipidemia: createConditionValue(mappedRow.dislipidemia, 'Dislipidemia'),
+            retinopatiaDiabetica: createConditionValue(mappedRow.retinopatiaDiabetica, 'Retinopatía Diabética'),
+            antecedentesInfarto: createConditionValue(mappedRow.antecedentesInfarto, 'Infarto'),
+            ulceraActivaPieDiabetico: createConditionValue(mappedRow.ulceraActivaPieDiabetico, 'Ulcera Activa'),
+            nefropatia: createConditionValue(mappedRow.nefropatia, 'Nefropatía'),
+            enfermedadArterialPeriferica: createConditionValue(mappedRow.enfermedadArterialPeriferica, 'Arterial Periférica'),
+            pacienteAmputadoPieDiabetico: createConditionValue(mappedRow.pacienteAmputadoPieDiabetico, 'Amputado'),
+            neuropatiaDiabeticaSensitiva: createConditionValue(mappedRow.neuropatiaDiabeticaSensitiva, 'Neuropatía Diabética'),
+            insuficienciaCardiaca: createConditionValue(mappedRow.insuficienciaCardiaca, 'Insuficiencia Cardíaca'),
+            antecEnfCardioVascularAterosclerotica: createConditionValue(mappedRow.antecEnfCardioVascularAterosclerotica, 'CardioVascular Aterosclerótica'),
+            sinComplicaciones: createConditionValue(mappedRow.sinComplicaciones, 'Sin Complicaciones'),
+            ulceraVenosaActiva: createConditionValue(mappedRow.ulceraVenosaActiva, 'Ulcera Venosa'),
+            accidenteCerebroVascularIsquemico: createConditionValue(mappedRow.accidenteCerebroVascularIsquemico, 'Vascular Isquémico'),
+            accidenteCerebroVascularHemorragico: createConditionValue(mappedRow.accidenteCerebroVascularHemorragico, 'Vascular Hemorragico'),
+            hipoglicemiaEpisodios: createConditionValue(mappedRow.hipoglicemiaEpisodios, 'si'),
 
             // Tratamientos
-            usandoProtocoloHearts: createConditionValue('usandoProtocoloHearts', 'Hearts'),
-            hipoglicemiantesOrales: createConditionValue('hipoglicemiantesOrales', 'Hipoglicemiantes'),
-            enalaprilLosartan: createConditionValue('enalaprilLosartan', 'Enalapril'),
-            insulina: createConditionValue('insulina', 'Insulina'),
-            estatina: createConditionValue('estatina', 'Estatina'),
-            acidoAcetilsalicilico: createConditionValue('acidoAcetilsalicilico', 'Acetilsalicílico'),
-            otrosAntihipertensivos: createConditionValue('otrosAntihipertensivos', 'Otros Antihipertensivos'),
+            usandoProtocoloHearts: createConditionValue(mappedRow.usandoProtocoloHearts, 'si'),
+            hipoglicemiantesOrales: createConditionValue(mappedRow.hipoglicemiantesOrales, 'Hipoglicemiantes'),
+            enalaprilLosartan: createConditionValue(mappedRow.enalaprilLosartan, 'Enalapril'),
+            insulina: createConditionValue(mappedRow.insulina, 'Insulina'),
+            estatina: createConditionValue(mappedRow.estatina, 'Estatina'),
+            acidoAcetilsalicilico: createConditionValue(mappedRow.acidoAcetilsalicilico, 'Acetilsalicílico'),
+            otrosAntihipertensivos: createConditionValue(mappedRow.otrosAntihipertensivos, 'Otros Antihipertensivos'),
           };
 
           const cleanedData = stripUndefined(newData);
-          const docRef = doc(patientsCollection, docId);
+          const docRef = doc(patientsCollection, cleanedData.docId);
           batch.set(docRef, cleanedData, { merge: true });
         } catch (err) {
           addLog(

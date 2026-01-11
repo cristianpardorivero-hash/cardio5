@@ -50,7 +50,7 @@ type IndicatorCardProps = {
 };
 
 type DashboardClientProps = {
-  patients: Patient[];
+  patients: Patient[]; // Esto ahora es una lista de todas las atenciones
 };
 
 const normalizeStr = (val: any): string => {
@@ -88,13 +88,40 @@ function IndicatorCard({
   );
 }
 
-export function DashboardClient({ patients }: DashboardClientProps) {
+export function DashboardClient({ patients: allAttentions }: DashboardClientProps) {
   const [modalState, setModalState] = React.useState<{
     isOpen: boolean;
     type: 'dm' | 'ht' | null;
   }>({ isOpen: false, type: null });
 
-  const totalPatients = patients.length;
+  // Agrupamos atenciones y nos quedamos solo con la más reciente de cada paciente
+  const latestAttentions = React.useMemo(() => {
+    const patientMap = new Map<string, Patient>();
+    allAttentions.forEach(attention => {
+      if (!attention.id) return;
+      const existing = patientMap.get(attention.id);
+      // Asumimos que las fechas están en formato D/M/A y las convertimos para comparar
+      const parseDate = (dateStr: string) => {
+        const parts = dateStr.split('/');
+        if (parts.length === 3) {
+            // new Date(year, monthIndex, day)
+            return new Date(parseInt(parts[2]), parseInt(parts[1]) - 1, parseInt(parts[0]));
+        }
+        return new Date(dateStr);
+      }
+      
+      const newDate = attention.fechaAtencion ? parseDate(attention.fechaAtencion) : new Date(0);
+      const existingDate = existing?.fechaAtencion ? parseDate(existing.fechaAtencion) : new Date(0);
+
+      if (!existing || newDate > existingDate) {
+        patientMap.set(attention.id, attention);
+      }
+    });
+    return Array.from(patientMap.values());
+  }, [allAttentions]);
+
+
+  const totalPatients = latestAttentions.length;
 
   const {
     htCompensated,
@@ -112,8 +139,8 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     totalLDL,
     uncompensatedDmPatients,
   } = React.useMemo(() => {
-    const htPatients = patients.filter(p => normalizeStr(p.hipertension) === 'hipertension');
-    const dmPatients = patients.filter(p => normalizeStr(p.diabetes) === 'diabetes');
+    const htPatients = latestAttentions.filter(p => normalizeStr(p.hipertension) === 'hipertension');
+    const dmPatients = latestAttentions.filter(p => normalizeStr(p.diabetes) === 'diabetes');
 
     const compensatedHtPatients = htPatients.filter((p) => {
         const edad = p.edadAnos ?? 0;
@@ -147,7 +174,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     const uncompensatedDmPatientsList = dmPatients.filter(p => !compensatedDmPatients.some(cp => cp.id === p.id));
 
 
-    const patientsWithLdl = patients.filter(p => p.colesterolLDL !== null && p.colesterolLDL !== undefined);
+    const patientsWithLdl = latestAttentions.filter(p => p.colesterolLDL !== null && p.colesterolLDL !== undefined);
     const ldlCompensatedCount = patientsWithLdl.filter(
       (p) => (p.colesterolLDL ?? 200) < 100
     ).length;
@@ -184,7 +211,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
       totalDM: dmPatients.length,
       totalLDL: patientsWithLdl.length,
     };
-  }, [patients]);
+  }, [latestAttentions]);
   
   const getNutritionalStatus = (imc?: number | null) => {
     if (!imc) return "Sin Datos";
@@ -203,7 +230,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
       "Sin Datos": 0,
     };
 
-    patients.forEach(p => {
+    latestAttentions.forEach(p => {
         const status = getNutritionalStatus(p.imc);
         counts[status]++;
     });
@@ -214,7 +241,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
       { name: "Sobrepeso", value: counts["Sobrepeso"], fill: "hsl(var(--chart-3))" },
       { name: "Obesidad", value: counts["Obesidad"], fill: "hsl(var(--chart-4))" },
     ];
-  }, [patients]);
+  }, [latestAttentions]);
   
   const chartConfig = {
     value: {
@@ -242,33 +269,33 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     <>
       <PageHeader
         title="Dashboard"
-        description="Vista general de los indicadores del programa cardiovascular."
+        description="Vista general de los indicadores del programa cardiovascular, basada en la última atención de cada paciente."
       />
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
         <IndicatorCard
-            title="Total Pacientes"
+            title="Total Pacientes Únicos"
             value={totalPatients.toString()}
-            description="Pacientes registrados en el sistema"
+            description="Pacientes con al menos una atención"
             icon={Users}
         />
         <IndicatorCard
             title="Compensación de P.A."
             value={`${htCompensatedPercent}%`}
-            description={`${htCompensated} pacientes compensados de ${totalHT} en total`}
+            description={`${htCompensated} de ${totalHT} hipertensos compensados`}
             icon={Activity}
             badgeValue="<140/90 (<150/90 >=80a)"
         />
         <IndicatorCard
             title="Compensación de Diabetes"
             value={`${dmCompensatedPercent}%`}
-            description={`${dmCompensated} pacientes compensados de ${totalDM} en total`}
+            description={`${dmCompensated} de ${totalDM} diabéticos compensados`}
             icon={Droplet}
             badgeValue="HbA1c <7% (<8% >=80a)"
         />
          <IndicatorCard
             title="Compensación Colesterol LDL"
             value={`${ldlCompensatedPercent}%`}
-            description={`${ldlCompensated} pacientes compensados de ${totalLDL} con medición`}
+            description={`${ldlCompensated} de ${totalLDL} con medición`}
             icon={Target}
             badgeValue="LDL < 100"
         />

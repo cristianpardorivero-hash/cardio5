@@ -54,13 +54,13 @@ function LabeledInput({
 const MODAL_CONFIGS = {
   dm: {
     title: "Pacientes Diabéticos No Compensados",
-    description: "Lista de pacientes que no cumplen las metas de hemoglobina glicosilada (HbA1c).",
+    description: "Lista de pacientes que no cumplen las metas de hemoglobina glicosilada (HbA1c), según su última atención.",
     valueHeader: "HbA1c (%)",
     getValue: (p: Patient) => p.resultadoHemoglobinaGlicosilada?.toFixed(1),
   },
   ht: {
     title: "Pacientes Hipertensos No Compensados",
-    description: "Lista de pacientes que no cumplen las metas de presión arterial.",
+    description: "Lista de pacientes que no cumplen las metas de presión arterial, según su última atención.",
     valueHeader: "P.A. (mmHg)",
     getValue: (p: Patient) => p.presionSistolica && p.presionDiastolica ? `${p.presionSistolica}/${p.presionDiastolica}` : 'N/A',
   }
@@ -261,13 +261,13 @@ export function UncompensatedPatientsModal({
                   <TableHead className="text-secondary-foreground">Nombre del Paciente</TableHead>
                   <TableHead className="text-center w-24 text-secondary-foreground">Edad</TableHead>
                   <TableHead className="text-center w-36 text-secondary-foreground">{config.valueHeader}</TableHead>
-                  <TableHead className="text-right w-20 text-secondary-foreground">Perfil</TableHead>
+                  <TableHead className="text-right w-20 text-secondary-foreground">Historial</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filteredPatients.length > 0 ? (
                   filteredPatients.map((p) => (
-                    <TableRow key={p.id}>
+                    <TableRow key={p.docId}>
                       <TableCell className="font-medium">{p.nombre}</TableCell>
                       <TableCell className="text-center">{p.edadAnos}</TableCell>
                       <TableCell className="text-center font-bold">
@@ -300,5 +300,3 @@ export function UncompensatedPatientsModal({
     </Dialog>
   );
 }
-
-    

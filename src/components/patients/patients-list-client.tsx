@@ -39,7 +39,7 @@ type PatientsListClientProps = {
   patients: Patient[];
 };
 
-export function PatientsListClient({ patients }: PatientsListClientProps) {
+export function PatientsListClient({ patients: allAttentions }: PatientsListClientProps) {
   const [isUploadDialogOpen, setIsUploadDialogOpen] = React.useState(false);
   const [isDeleting, setIsDeleting] = React.useState(false);
   const [isAlertOpen, setIsAlertOpen] = React.useState(false);
@@ -47,6 +47,20 @@ export function PatientsListClient({ patients }: PatientsListClientProps) {
   const firestore = useFirestore();
   const { refetchPatients } = usePatientsContext();
   const { toast } = useToast();
+
+  // Agrupamos las atenciones por paciente y nos quedamos con la más reciente
+  const patients = React.useMemo(() => {
+    const patientMap = new Map<string, Patient>();
+    allAttentions.forEach(attention => {
+      if (!attention.id) return;
+      const existing = patientMap.get(attention.id);
+      if (!existing || new Date(attention.fechaAtencion || 0) > new Date(existing.fechaAtencion || 0)) {
+        patientMap.set(attention.id, attention);
+      }
+    });
+    return Array.from(patientMap.values());
+  }, [allAttentions]);
+
 
   const getRiskVariant = (
     risk?: "Bajo" | "Medio" | "Alto"
@@ -120,13 +134,13 @@ export function PatientsListClient({ patients }: PatientsListClientProps) {
 
         toast({
             title: "Éxito",
-            description: `Se han eliminado ${querySnapshot.size} registros de pacientes.`,
+            description: `Se han eliminado ${querySnapshot.size} registros de atenciones.`,
         });
 
         await refetchPatients();
 
     } catch (error) {
-        console.error("Error eliminando los pacientes:", error);
+        console.error("Error eliminando las atenciones:", error);
         toast({
             variant: "destructive",
             title: "Error al Eliminar",
@@ -150,7 +164,7 @@ export function PatientsListClient({ patients }: PatientsListClientProps) {
                 <Upload className="mr-2 h-4 w-4" />
                 Subir Datos
             </Button>
-            <Button variant="destructive" onClick={() => setIsAlertOpen(true)} disabled={patients.length === 0}>
+            <Button variant="destructive" onClick={() => setIsAlertOpen(true)} disabled={allAttentions.length === 0}>
                 <Trash2 className="mr-2 h-4 w-4" />
                 Eliminar Registros
             </Button>
@@ -162,8 +176,8 @@ export function PatientsListClient({ patients }: PatientsListClientProps) {
             <TableHeader>
               <TableRow>
                 <TableHead>Nombre</TableHead>
-                <TableHead className="hidden sm:table-cell">F. Atención</TableHead>
-                <TableHead>Diagnóstico</TableHead>
+                <TableHead className="hidden sm:table-cell">Última Atención</TableHead>
+                <TableHead>Diagnóstico Principal</TableHead>
                 <TableHead>Riesgo</TableHead>
                 <TableHead>
                   <span className="sr-only">Acciones</span>
@@ -184,7 +198,7 @@ export function PatientsListClient({ patients }: PatientsListClientProps) {
                     </TableCell>
                     <TableCell className="hidden sm:table-cell">{formatDate(patient.fechaAtencion)}</TableCell>
                     <TableCell className="hidden md:table-cell truncate max-w-xs">
-                      {getDiagnoses(patient)}
+                      {patient.diagnostico1 || 'N/A'}
                     </TableCell>
                     <TableCell>
                       <Badge variant={getRiskVariant(patient.riesgoCardiovascular)}>
@@ -195,7 +209,7 @@ export function PatientsListClient({ patients }: PatientsListClientProps) {
                       <Button variant="ghost" size="icon" asChild>
                         <Link href={`/patients/${patient.id}`}>
                           <ChevronRight className="h-4 w-4" />
-                          <span className="sr-only">Ver Paciente</span>
+                          <span className="sr-only">Ver Historial</span>
                         </Link>
                       </Button>
                     </TableCell>
@@ -220,7 +234,7 @@ export function PatientsListClient({ patients }: PatientsListClientProps) {
             <AlertDialogTitle>¿Estás absolutamente seguro?</AlertDialogTitle>
             <AlertDialogDescription>
               Esta acción es irreversible y eliminará permanentemente los
-              {' '}<strong>{patients.length}</strong> registros de pacientes de la base de datos.
+              {' '}<strong>{allAttentions.length}</strong> registros de atenciones de la base de datos.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

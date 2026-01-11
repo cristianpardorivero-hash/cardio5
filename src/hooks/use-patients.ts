@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { collection, onSnapshot, doc, getDocs, query, orderBy } from 'firebase/firestore';
+import { collection, onSnapshot, doc, getDocs, query, orderBy, where } from 'firebase/firestore';
 import { useFirestore } from '@/firebase';
 import type { Patient } from '@/lib/types';
 import { patientSchema } from '@/lib/schemas';
@@ -15,17 +15,15 @@ export function useFetchPatients() {
     if (!firestore) return;
     setLoading(true);
     try {
-      const q = query(collection(firestore, 'basedatos'), orderBy('nombre'));
+      // Ordenamos por nombre y luego por fecha para agrupar
+      const q = query(collection(firestore, 'basedatos'), orderBy('nombre'), orderBy('fechaAtencion', 'desc'));
       const querySnapshot = await getDocs(q);
       const patientsData = querySnapshot.docs.map(doc => {
         const data = doc.data();
-        // Use a more permissive approach to handle data variations
         const parseResult = patientSchema.safeParse({ ...data, id: doc.id });
         if (parseResult.success) {
           return parseResult.data;
         }
-        // If validation fails, log it, but still return the raw data
-        // to ensure it's displayed in the UI.
         console.warn(`Invalid patient data from Firestore (ID: ${doc.id}), but displaying anyway:`, parseResult.error.flatten());
         return { ...data, id: doc.id } as Patient;
       });
@@ -45,42 +43,46 @@ export function useFetchPatients() {
 }
 
 
-export function usePatient(id: string) {
+export function usePatientHistory(patientId: string) {
   const firestore = useFirestore();
-  const [patient, setPatient] = useState<Patient | null>(null);
+  const [attentions, setAttentions] = useState<Patient[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!id || !firestore) {
+    if (!patientId || !firestore) {
         setLoading(false);
         return;
     };
     
-    const docRef = doc(firestore, 'basedatos', id);
-    const unsubscribe = onSnapshot(docRef, 
-      (docSnap) => {
-        if (docSnap.exists()) {
-          const data = docSnap.data();
-          const parseResult = patientSchema.safeParse({ ...data, id: docSnap.id });
-          if (parseResult.success) {
-            setPatient(parseResult.data);
-          } else {
-            console.warn('Invalid patient data from Firestore, but displaying anyway:', parseResult.error.flatten());
-            setPatient({ ...data, id: docSnap.id } as Patient);
-          }
-        } else {
-          setPatient(null);
-        }
+    // Buscamos todas las atenciones que coincidan con el ID (RUT) del paciente
+    const q = query(
+        collection(firestore, 'basedatos'), 
+        where("id", "==", patientId),
+        orderBy('fechaAtencion', 'desc')
+    );
+
+    const unsubscribe = onSnapshot(q, 
+      (querySnapshot) => {
+        const attentionsData = querySnapshot.docs.map(doc => {
+            const data = doc.data();
+            const parseResult = patientSchema.safeParse({ ...data, docId: doc.id });
+             if (parseResult.success) {
+                return parseResult.data;
+            }
+            console.warn('Invalid attention data from Firestore, but displaying anyway:', parseResult.error.flatten());
+            return { ...data, docId: doc.id } as Patient;
+        });
+        setAttentions(attentionsData);
         setLoading(false);
       },
       (error) => {
-        console.error("Error fetching patient:", error);
+        console.error("Error fetching patient history:", error);
         setLoading(false);
       }
     );
 
     return () => unsubscribe();
-  }, [firestore, id]);
+  }, [firestore, patientId]);
 
-  return { patient, loading };
+  return { attentions, loading };
 }

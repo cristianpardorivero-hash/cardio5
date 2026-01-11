@@ -17,7 +17,7 @@ import { Sparkles, Loader2 } from "lucide-react";
 import { ScrollArea } from "../ui/scroll-area";
 
 type RiskAnalysisProps = {
-  patient: Patient;
+  patient: Patient; // Representa la atención más reciente
 };
 
 export function RiskAnalysis({ patient }: RiskAnalysisProps) {
@@ -36,17 +36,20 @@ export function RiskAnalysis({ patient }: RiskAnalysisProps) {
       Nombre: ${patient.nombre}
       Edad: ${patient.edadAnos} años
       Sexo: ${patient.sexo}
+      Fecha de Atención: ${patient.fechaAtencion}
       Diagnóstico Principal: ${patient.diagnostico1}
       Métricas Clave:
-      - IMC: ${patient.imc.toFixed(1)}
+      - IMC: ${patient.imc?.toFixed(1)}
       - Presión Arterial: ${patient.presionSistolica}/${patient.presionDiastolica} mmHg
       - Glicemia: ${patient.glicemia} mg/dL
       - Colesterol Total: ${patient.colesterolTotal} mg/dL
       - Colesterol LDL: ${patient.colesterolLDL} mg/dL
+      - Hemoglobina Glicosilada: ${patient.resultadoHemoglobinaGlicosilada} %
       Condiciones:
       - Diabetes: ${patient.diabetes ? "Sí" : "No"}
       - Hipertensión: ${patient.hipertension ? "Sí" : "No"}
       - Tabaquismo: ${patient.tabaquismo ? "Sí" : "No"}
+      - Sedentarismo: ${patient.sedentarismo ? "Sí" : "No"}
       Riesgo Cardiovascular Actual: ${patient.riesgoCardiovascular}
     `;
 
@@ -77,7 +80,7 @@ export function RiskAnalysis({ patient }: RiskAnalysisProps) {
         ) : (
           <Sparkles className="mr-2 h-4 w-4" />
         )}
-        Analizar Factores de Riesgo
+        Analizar Última Atención
       </Button>
 
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
@@ -85,7 +88,7 @@ export function RiskAnalysis({ patient }: RiskAnalysisProps) {
           <DialogHeader>
             <DialogTitle>Análisis de Riesgo para {patient.nombre}</DialogTitle>
             <DialogDescription>
-              A continuación se presenta un análisis de los posibles factores de riesgo y progresión de la enfermedad generado por IA.
+              A continuación se presenta un análisis de la atención del {patient.fechaAtencion} generado por IA.
             </DialogDescription>
           </DialogHeader>
           <ScrollArea className="h-[50vh] pr-4">
