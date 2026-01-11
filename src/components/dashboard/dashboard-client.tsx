@@ -255,7 +255,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
             title="Compensación de P.A."
             value={`${htCompensatedPercent}%`}
             description={`${htCompensated} pacientes compensados de ${totalHT} en total`}
-            icon={HeartPulse}
+            icon={Activity}
             badgeValue="<140/90 (<150/90 >=80a)"
         />
         <IndicatorCard
@@ -318,17 +318,17 @@ export function DashboardClient({ patients }: DashboardClientProps) {
               onClick={() => setModalState({ isOpen: true, type: 'ht'})}
               className="cursor-pointer hover:bg-muted"
             />
-            <IndicatorCard
-                title="Cobertura de Podoscopía"
-                value={`${podoscopyCoveragePercent}%`}
-                description={`de ${totalDM} pacientes diabéticos`}
-                icon={Footprints}
-            />
-            <IndicatorCard
+             <IndicatorCard
                 title="Total Diabéticos"
                 value={totalDM.toString()}
                 description="Pacientes con diagnóstico de Diabetes"
                 icon={Biohazard}
+            />
+            <IndicatorCard
+                title="Total Hipertensos"
+                value={totalHT.toString()}
+                description="Pacientes con diagnóstico de Hipertensión"
+                icon={HeartPulse}
             />
         </div>
       </div>
