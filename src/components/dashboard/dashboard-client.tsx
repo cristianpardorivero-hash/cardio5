@@ -120,7 +120,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
         const sistolica = p.presionSistolica ?? 0;
         const diastolica = p.presionDiastolica ?? 0;
 
-        if (edad > 79) {
+        if (edad >= 80) {
             return sistolica < 150 && diastolica < 90;
         }
         return sistolica < 140 && diastolica < 90;
@@ -132,7 +132,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     const compensatedDmPatients = dmPatients.filter((p) => {
         const edad = p.edadAnos ?? 0;
         const hba1c = p.resultadoHemoglobinaGlicosilada ?? 100;
-        if (edad > 79) {
+        if (edad >= 80) {
             return hba1c < 8;
         }
         return hba1c < 7;
@@ -251,14 +251,14 @@ export function DashboardClient({ patients }: DashboardClientProps) {
             value={`${htCompensatedPercent}%`}
             description={`${htCompensated} pacientes compensados de ${totalHT} en total`}
             icon={HeartPulse}
-            badgeValue="<140/90 (<150/90 >79a)"
+            badgeValue="<140/90 (<150/90 >=80a)"
         />
         <IndicatorCard
             title="Compensación de Diabetes"
             value={`${dmCompensatedPercent}%`}
             description={`${dmCompensated} pacientes compensados de ${totalDM} en total`}
             icon={Droplet}
-            badgeValue="HbA1c <7% (<8% >79a)"
+            badgeValue="HbA1c <7% (<8% >=80a)"
         />
          <IndicatorCard
             title="Compensación Colesterol LDL"
@@ -336,6 +336,3 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     </>
   );
 }
-
-    
-
