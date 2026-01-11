@@ -53,6 +53,10 @@ type DashboardClientProps = {
   patients: Patient[];
 };
 
+const normalizeStr = (val: any): string => {
+    return String(val || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
 function IndicatorCard({
   title,
   value,
@@ -108,8 +112,8 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     totalLDL,
     uncompensatedDmPatients,
   } = React.useMemo(() => {
-    const htPatients = patients.filter(p => p.hipertension && String(p.hipertension).toLowerCase().includes('hipertension'));
-    const dmPatients = patients.filter(p => p.diabetes && String(p.diabetes).toLowerCase().includes('diabetes'));
+    const htPatients = patients.filter(p => normalizeStr(p.hipertension) === 'hipertension');
+    const dmPatients = patients.filter(p => normalizeStr(p.diabetes) === 'diabetes');
 
     const compensatedHtPatients = htPatients.filter((p) => {
         const edad = p.edadAnos ?? 0;
@@ -334,3 +338,4 @@ export function DashboardClient({ patients }: DashboardClientProps) {
 }
 
     
+
