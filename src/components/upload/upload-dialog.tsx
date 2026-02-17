@@ -292,7 +292,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         const data = new Uint8Array(e.target?.result as ArrayBuffer);
         const workbook = XLSX.read(data, { type: "array" });
         const sheet = workbook.Sheets[workbook.SheetNames[0]];
-        const jsonData = XLSX.utils.sheet_to_json(sheet, { defval: null });
+        const jsonData = XLSX.utils.sheet_to_json(sheet, { defval: null, raw: false });
         processAndUpload(jsonData as any[]);
       } catch (error: any) {
         addLog(`Error al leer el archivo Excel: ${error.message}`);
