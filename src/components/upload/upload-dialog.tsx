@@ -98,10 +98,9 @@ const getConditionValue = (row: any, rowKeyMap: Map<string, string>, key: string
     if (!originalValue) return undefined;
     
     const normalizedValue = normalizeHeader(String(originalValue));
-    const normalizedKey = normalizeHeader(key);
 
-    if (normalizedValue.includes(normalizedKey) || normalizedValue === 'si' || normalizedValue === 'sí') {
-        return String(originalValue).trim(); 
+    if (normalizedValue === 'si' || normalizedValue === 'sí') {
+        return key; 
     }
     return undefined;
 };
@@ -142,7 +141,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     addLog("Iniciando procesamiento de archivo...");
 
     const importId = doc(collection(firestore, 'imports')).id;
-    const importRef = doc(firestore, 'imports', importId);
+    const importRef = doc(collection(firestore, 'imports'), importId);
     let errorCount = 0;
     let processedRows = 0;
 
@@ -197,6 +196,9 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             dislipidemia: getConditionValue(row, rowKeyMap, 'Dislipidemia'),
             createdAt: serverTimestamp(),
             importBatchId: importId,
+            patientName: String(patientIdentifier || ''),
+            sexo: String(getCell(row, rowKeyMap, "Sexo") || ''),
+            edadAnos: parseNumber(getCell(row, rowKeyMap, "Edad"))
         };
 
         if (!patientEncountersMap.has(rut)) {
@@ -217,12 +219,16 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             const encounters = patientEncountersMap.get(rut)!;
 
             const mostRecentRow = encounters.sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
+            
+            const rawSexo = (mostRecentRow.sexo || '').toUpperCase();
+            const sexo = rawSexo.startsWith('M') ? 'Masculino' : rawSexo.startsWith('F') ? 'Femenino' : 'No especificado';
+            
             const patient: Patient = {
                 id: rut,
                 docId: rut,
                 nombre: String(mostRecentRow.patientName || 'Sin Nombre').replace(rut, '').replace('-', '').trim(),
-                sexo: mostRecentRow.sexo === "M" ? "Masculino" : "Femenino",
-                edadAnos: mostRecentRow.edadAnos,
+                sexo: sexo,
+                edadAnos: mostRecentRow.edadAnos ?? null,
                 lastEncounterDate: mostRecentRow.fechaAtencion,
                 avatarId: `patient-${(parseInt(rut.substring(0, 6)) % 6) + 1}`,
             }
@@ -360,4 +366,3 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     </Dialog>
   );
 }
-

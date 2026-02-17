@@ -95,10 +95,21 @@ export const encounterSchema = z.object({
   // Factores de riesgo y comorbilidades (booleanos para simplificar)
   factoresRiesgo: z.record(z.boolean()).optional(),
   complicaciones: z.record(z.boolean()).optional(),
+  
+  // Estas son condiciones del excel, las mantenemos para el motor clinico simulado
+  diabetes: z.string().optional().nullable(),
+  hipertension: z.string().optional().nullable(),
+  dislipidemia: z.string().optional().nullable(),
+
 
   // Metadatos
   importBatchId: z.string().optional().nullable(),
   createdAt: z.any(),
+
+  // Campos temporales para la construcción del resumen del paciente
+  patientName: z.string().optional().nullable(),
+  sexo: z.string().optional().nullable(),
+  edadAnos: z.number().optional().nullable(),
 });
 
 
