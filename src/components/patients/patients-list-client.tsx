@@ -90,52 +90,82 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
             throw new Error("Firestore no está disponible.");
         }
 
-        const patientsCollection = collection(firestore, "patients");
-        const querySnapshot = await getDocs(patientsCollection);
-
-        if (querySnapshot.empty) {
-            toast({ title: "No hay nada que borrar", description: "La base de datos ya está vacía." });
-            setIsAlertOpen(false);
-setIsDeleting(false);
-            return;
-        }
-
-        const BATCH_SIZE = 100;
+        let totalDocsDeleted = 0;
+        const BATCH_SIZE = 499;
         let batch = writeBatch(firestore);
-        let count = 0;
+        let opsInBatch = 0;
 
-        for (const docSnapshot of querySnapshot.docs) {
-            // También necesitamos eliminar la subcolección de encuentros
-            const encountersCollection = collection(firestore, `patients/${docSnapshot.id}/encounters`);
-            const encountersSnapshot = await getDocs(encountersCollection);
-            for (const encounterDoc of encountersSnapshot.docs) {
-                batch.delete(encounterDoc.ref);
-            }
-            batch.delete(docSnapshot.ref);
-            count++;
-            if (count % BATCH_SIZE === 0) {
+        const commitBatchIfNeeded = async () => {
+            if (opsInBatch >= BATCH_SIZE) {
                 await batch.commit();
                 batch = writeBatch(firestore);
+                opsInBatch = 0;
+            }
+        };
+
+        // 1. Delete all patients and their sub-collections
+        const patientsSnapshot = await getDocs(collection(firestore, "patients"));
+        if (!patientsSnapshot.empty) {
+            for (const patientDoc of patientsSnapshot.docs) {
+                // Delete encounters subcollection
+                const encountersSnapshot = await getDocs(collection(firestore, `patients/${patientDoc.id}/encounters`));
+                for (const encounterDoc of encountersSnapshot.docs) {
+                    batch.delete(encounterDoc.ref);
+                    opsInBatch++;
+                    await commitBatchIfNeeded();
+                }
+                // Delete patient document
+                batch.delete(patientDoc.ref);
+                opsInBatch++;
+                totalDocsDeleted++;
+                await commitBatchIfNeeded();
+            }
+        }
+
+        // 2. Delete all appointments
+        const appointmentsSnapshot = await getDocs(collection(firestore, "appointments"));
+        if (!appointmentsSnapshot.empty) {
+            for (const apptDoc of appointmentsSnapshot.docs) {
+                batch.delete(apptDoc.ref);
+                opsInBatch++;
+                totalDocsDeleted++;
+                await commitBatchIfNeeded();
             }
         }
         
-        if (count % BATCH_SIZE !== 0 || querySnapshot.size < BATCH_SIZE) {
+        // 3. Delete all imports
+        const importsSnapshot = await getDocs(collection(firestore, "imports"));
+        if (!importsSnapshot.empty) {
+            for (const importDoc of importsSnapshot.docs) {
+                batch.delete(importDoc.ref);
+                opsInBatch++;
+                totalDocsDeleted++;
+                await commitBatchIfNeeded();
+            }
+        }
+        
+        // Commit any remaining operations
+        if (opsInBatch > 0) {
             await batch.commit();
         }
 
-        toast({
-            title: "Éxito",
-            description: `Se han eliminado ${querySnapshot.size} pacientes y todos sus registros.`,
-        });
-
+        if (totalDocsDeleted > 0) {
+            toast({
+                title: "Éxito",
+                description: `Se han eliminado todos los datos de la aplicación.`,
+            });
+        } else {
+            toast({ title: "No hay nada que borrar", description: "La base de datos ya está vacía." });
+        }
+       
         refetchPatients();
 
-    } catch (error) {
-        console.error("Error eliminando los pacientes:", error);
+    } catch (error: any) {
+        console.error("Error eliminando los datos:", error);
         toast({
             variant: "destructive",
             title: "Error al Eliminar",
-            description: "No se pudieron eliminar los registros. Por favor, intente de nuevo.",
+            description: error.message || "No se pudieron eliminar los registros. Por favor, intente de nuevo.",
         });
     } finally {
         setIsDeleting(false);
