@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { usePatient, usePatientEncounters } from "@/hooks/use-patients";
-import { notFound } from "next/navigation";
+import { notFound, useParams } from "next/navigation";
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, Loader2 } from 'lucide-react';
@@ -10,15 +10,12 @@ import { PageHeader } from "@/components/shared/page-header";
 import { PatientSummaryCard } from '@/components/patients/patient-summary-card';
 import { EncounterCard } from '@/components/patients/encounter-card';
 
-type PatientPageProps = {
-  params: {
-    id: string; // Este ID es el RUT normalizado del paciente
-  };
-};
-
-export default function PatientPage({ params }: PatientPageProps) {
-  const { patient, loading: loadingPatient } = usePatient(params.id);
-  const { encounters, loading: loadingEncounters } = usePatientEncounters(params.id);
+export default function PatientPage() {
+  const params = useParams();
+  const patientId = params.id as string;
+  
+  const { patient, loading: loadingPatient } = usePatient(patientId);
+  const { encounters, loading: loadingEncounters } = usePatientEncounters(patientId);
 
   const isLoading = loadingPatient || loadingEncounters;
 
