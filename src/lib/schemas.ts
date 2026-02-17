@@ -29,6 +29,9 @@ export const patientSchema = z.object({
   compensationDM2: clinicalStatusSchema.optional(),
   compensationLDL: clinicalStatusSchema.optional(),
   
+  lastImc: z.number().optional().nullable(),
+  lastImcStatus: z.string().optional().nullable(),
+
   vigencias: z.object({
     ecg: vigenciaStatusSchema.optional(),
     rac: vigenciaStatusSchema.optional(),

@@ -1,4 +1,3 @@
-
 'use client';
 // ARCHIVO DE SIMULACIÓN - En producción, esta lógica debería vivir en Cloud Functions.
 
@@ -12,6 +11,20 @@ function getLatestEncounterWithValue<K extends keyof Encounter>(
   return encounters
     .filter(e => e[key] !== null && e[key] !== undefined && e[key] !== '')
     .sort((a, b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
+}
+
+function getImcStatus(imc: number, age: number): string {
+    if (age < 65) {
+        if (imc < 18.5) return 'Bajo Peso';
+        if (imc < 25) return 'Normal';
+        if (imc < 30) return 'Sobrepeso';
+        return 'Obesidad';
+    } else {
+        if (imc < 23) return 'Bajo Peso';
+        if (imc < 28) return 'Normal';
+        if (imc < 32) return 'Sobrepeso';
+        return 'Obesidad';
+    }
 }
 
 export function computeClinicalStatus(
@@ -54,11 +67,20 @@ export function computeClinicalStatus(
     }
   }
 
-  // 3. Nivel de Riesgo y Comorbilidades
-  const lastRiskEncounter = getLatestEncounterWithValue(encounters, 'riesgoCardiovascular');
-  const riskLevelFromNewEncounter = lastRiskEncounter?.riesgoCardiovascular;
-  if (riskLevelFromNewEncounter && ['Bajo', 'Medio', 'Alto', 'Muy Alto'].includes(riskLevelFromNewEncounter)) {
-    newPatientData.riskLevel = riskLevelFromNewEncounter as any;
+  // 3. Estado Nutricional
+  const lastImcEncounter = getLatestEncounterWithValue(encounters, 'imc');
+  if (lastImcEncounter && lastImcEncounter.imc) {
+      newPatientData.lastImc = lastImcEncounter.imc;
+      newPatientData.lastImcStatus = getImcStatus(lastImcEncounter.imc, edad);
+  }
+
+  // 4. Nivel de Riesgo y Comorbilidades
+  const lastRiskEncounter = encounters
+    .filter(e => e.riesgoCardiovascular && e.riesgoCardiovascular !== 'Desconocido')
+    .sort((a, b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
+  
+  if (lastRiskEncounter?.riesgoCardiovascular) {
+    newPatientData.riskLevel = lastRiskEncounter.riesgoCardiovascular as any;
   }
   
   const existingComorbidities = new Set<string>(patient.comorbidities || []);
@@ -67,7 +89,7 @@ export function computeClinicalStatus(
    if (getLatestEncounterWithValue(encounters, 'dislipidemia')) existingComorbidities.add('Dislipidemia');
   newPatientData.comorbidities = Array.from(existingComorbidities);
 
-  // 4. Próxima cita
+  // 5. Próxima cita
   let nextAppointment: Appointment | undefined = undefined;
   const lastEncounter = encounters.sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
   
@@ -79,7 +101,8 @@ export function computeClinicalStatus(
 
     // Lógica simple de secuenciación de profesionales
     const lastProfessional = lastEncounter.professional?.type?.toLowerCase() ?? '';
-    let nextProfessional = 'Enfermera'; // Default
+    let nextProfessional = 'Enfermera'; 
+    
     if (lastProfessional.includes('enfermera')) {
       nextProfessional = 'Médico';
     } else if (lastProfessional.includes('médico') || lastProfessional.includes('medico')) {
