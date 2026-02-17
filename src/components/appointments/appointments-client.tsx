@@ -3,7 +3,6 @@
 
 import * as React from "react";
 import * as XLSX from "xlsx";
-import { getApp } from "firebase/app";
 import { useCollection, useUser } from "@/firebase";
 import { collection, query, orderBy, where, Timestamp } from "firebase/firestore";
 import { useFirestore } from "@/firebase";
@@ -21,12 +20,17 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { format, startOfToday } from "date-fns";
+import { format, startOfToday, startOfDay } from "date-fns";
 import { es } from "date-fns/locale";
 import Link from 'next/link';
 import { Button } from "../ui/button";
-import { ChevronRight, Download } from "lucide-react";
+import { ChevronRight, Download, Calendar as CalendarIcon, X } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import { cn } from "@/lib/utils";
+import type { DateRange } from "react-day-picker";
+
 
 type AppointmentWithPatient = Appointment & { patientName?: string };
 
@@ -126,6 +130,7 @@ function AppointmentsTableWrapper({ appointments, isLoading }: { appointments: A
 export function AppointmentsClient() {
   const [activeTab, setActiveTab] = React.useState("upcoming");
   const [professionalFilter, setProfessionalFilter] = React.useState("all");
+  const [date, setDate] = React.useState<DateRange | undefined>(undefined);
 
   const firestore = useFirestore();
   const { user, isUserLoading } = useUser();
@@ -182,9 +187,27 @@ export function AppointmentsClient() {
 
   const filterAppointments = React.useCallback((appointments: AppointmentWithPatient[] | null) => {
     if (!appointments) return [];
-    if (professionalFilter === "all") return appointments;
-    return appointments.filter(appt => appt.professional === professionalFilter);
-  }, [professionalFilter]);
+
+    let filtered = [...appointments];
+
+    if (professionalFilter !== "all") {
+        filtered = filtered.filter(appt => appt.professional === professionalFilter);
+    }
+    
+    if (date?.from) {
+        const from = startOfDay(date.from);
+        // If no 'to' date is selected, filter for the single day.
+        const to = date.to ? startOfDay(date.to) : from;
+
+        filtered = filtered.filter(appt => {
+            if (!appt.scheduledDate) return false;
+            const scheduledDate = startOfDay(appt.scheduledDate?.toDate ? appt.scheduledDate.toDate() : new Date(appt.scheduledDate));
+            return scheduledDate >= from && scheduledDate <= to;
+        });
+    }
+
+    return filtered;
+  }, [professionalFilter, date]);
 
   const filteredUpcoming = React.useMemo(() => filterAppointments(upcomingAppointments), [upcomingAppointments, filterAppointments]);
   const filteredOverdue = React.useMemo(() => filterAppointments(overdueAppointments), [overdueAppointments, filterAppointments]);
@@ -241,24 +264,69 @@ export function AppointmentsClient() {
         </Button>
       </PageHeader>
       <Tabs defaultValue="upcoming" onValueChange={setActiveTab}>
-        <div className="flex flex-col md:flex-row gap-4 items-center">
-            <TabsList className="grid w-full grid-cols-3 md:w-[400px]">
+        <div className="flex flex-col md:flex-row justify-between items-center gap-4">
+            <TabsList className="grid w-full grid-cols-3 md:w-auto">
               <TabsTrigger value="upcoming">Próximas</TabsTrigger>
               <TabsTrigger value="overdue">Atrasadas</TabsTrigger>
               <TabsTrigger value="history">Historial</TabsTrigger>
             </TabsList>
-           <Select value={professionalFilter} onValueChange={setProfessionalFilter}>
-              <SelectTrigger className="w-full md:w-[280px]">
-                  <SelectValue placeholder="Filtrar por profesional..." />
-              </SelectTrigger>
-              <SelectContent>
-                  {professionals.map(prof => (
-                      <SelectItem key={prof} value={prof}>
-                          {prof === 'all' ? 'Todos los profesionales' : prof}
-                      </SelectItem>
-                  ))}
-              </SelectContent>
-          </Select>
+            <div className="flex flex-col sm:flex-row w-full md:w-auto items-center gap-2">
+                <Popover>
+                    <PopoverTrigger asChild>
+                        <Button
+                            id="date"
+                            variant={"outline"}
+                            className={cn(
+                                "w-full sm:w-[260px] justify-start text-left font-normal",
+                                !date && "text-muted-foreground"
+                            )}
+                        >
+                            <CalendarIcon className="mr-2 h-4 w-4" />
+                            {date?.from ? (
+                                date.to ? (
+                                    <>
+                                        {format(date.from, "d LLL, y", { locale: es })} -{" "}
+                                        {format(date.to, "d LLL, y", { locale: es })}
+                                    </>
+                                ) : (
+                                    format(date.from, "d LLL, y", { locale: es })
+                                )
+                            ) : (
+                                <span>Filtrar por fecha...</span>
+                            )}
+                        </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0" align="end">
+                        <Calendar
+                            initialFocus
+                            mode="range"
+                            defaultMonth={date?.from}
+                            selected={date}
+                            onSelect={setDate}
+                            numberOfMonths={2}
+                            locale={es}
+                        />
+                    </PopoverContent>
+                </Popover>
+                {date && (
+                    <Button variant="ghost" size="sm" onClick={() => setDate(undefined)} className="w-full sm:w-auto">
+                        <X className="h-4 w-4 mr-1" />
+                        Limpiar
+                    </Button>
+                )}
+                <Select value={professionalFilter} onValueChange={setProfessionalFilter}>
+                  <SelectTrigger className="w-full sm:w-[280px]">
+                      <SelectValue placeholder="Filtrar por profesional..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                      {professionals.map(prof => (
+                          <SelectItem key={prof} value={prof}>
+                              {prof === 'all' ? 'Todos los profesionales' : prof}
+                          </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+            </div>
         </div>
 
         <TabsContent value="upcoming" className="mt-4">
