@@ -3,6 +3,7 @@ import { z } from 'zod';
 const clinicalStatusSchema = z.object({
   status: z.enum(['Compensado', 'No Compensado', 'Sin Datos']),
   value: z.number().optional().nullable(),
+  value2: z.number().optional().nullable(), // Para almacenar PAD en HTA
   goal: z.string().optional().nullable(),
   date: z.string().optional().nullable(),
   isIndividualized: z.boolean().default(false),

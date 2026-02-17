@@ -13,24 +13,32 @@ import { HistoricalDataChart } from '@/components/patients/historical-data-chart
 
 export default function PatientPage() {
   const params = useParams();
-  const patientId = params.id as string;
+  const rawId = params?.id;
+  // Normalizamos el ID de la URL
+  const patientId = rawId ? decodeURIComponent(rawId as string) : null;
   
   const [isChartOpen, setIsChartOpen] = React.useState(false);
 
-  const { patient, loading: loadingPatient } = usePatient(patientId);
-  const { encounters, loading: loadingEncounters } = usePatientEncounters(patientId);
+  // Pasamos patientId o undefined para que usePatient maneje el estado de carga
+  const { patient, loading: loadingPatient } = usePatient(patientId || undefined);
+  const { encounters, loading: loadingEncounters } = usePatientEncounters(patientId || undefined);
 
-  const isLoading = loadingPatient || loadingEncounters;
+  // Mientras el patientId no se resuelva de useParams o el paciente esté cargando, mostramos el loader
+  const isLoading = !patientId || loadingPatient || loadingEncounters;
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      <div className="flex items-center justify-center h-[60vh]">
+        <div className="text-center">
+            <Loader2 className="h-10 w-10 animate-spin text-primary mx-auto mb-4" />
+            <p className="text-muted-foreground font-medium">Cargando perfil del paciente...</p>
+        </div>
       </div>
     );
   }
 
-  if (!patient) {
+  // Solo disparamos notFound si la carga terminó (isLoading=false), tenemos un ID y el paciente es nulo
+  if (patientId && !patient) {
     notFound();
   }
 
@@ -39,8 +47,8 @@ export default function PatientPage() {
   return (
     <>
       <PageHeader
-        title={patient.nombre || "Sin Nombre"}
-        description={`RUT: ${patient.id}`}
+        title={patient?.nombre || "Sin Nombre"}
+        description={`RUT: ${patient?.id}`}
       >
         <Button variant="outline" asChild>
           <Link href="/patients">
@@ -52,7 +60,7 @@ export default function PatientPage() {
       
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="lg:col-span-4 xl:col-span-3 space-y-6">
-            <PatientSummaryCard patient={patient} />
+            <PatientSummaryCard patient={patient!} />
         </div>
 
         <div className="lg:col-span-8 xl:col-span-9 space-y-6">
@@ -70,14 +78,14 @@ export default function PatientPage() {
                     <EncounterCard key={encounter.id} encounter={encounter} />
                 ))
             ) : (
-                <div className="text-center py-12 text-muted-foreground">
+                <div className="text-center py-12 text-muted-foreground border rounded-lg bg-muted/20">
                     <p>No se encontraron atenciones para este paciente.</p>
                 </div>
             )}
         </div>
       </div>
       
-      {hasMultipleEncounters && (
+      {hasMultipleEncounters && patientId && (
         <HistoricalDataChart
           isOpen={isChartOpen}
           onOpenChange={setIsChartOpen}

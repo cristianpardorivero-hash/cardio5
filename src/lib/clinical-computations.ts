@@ -43,10 +43,12 @@ export function computeClinicalStatus(
     const meta = edad >= 80 ? rules.metasHTA.mayorIgual80 : rules.metasHTA.menor80;
     
     if (pas < meta.pas && pad < meta.pad) {
-      newPatientData.compensationHTA = { status: 'Compensado', value: pas, goal: `<${meta.pas}/${meta.pad}`, date: fechaAtencion };
+      newPatientData.compensationHTA = { status: 'Compensado', value: pas, value2: pad, goal: `<${meta.pas}/${meta.pad}`, date: fechaAtencion };
     } else {
-      newPatientData.compensationHTA = { status: 'No Compensado', value: pas, goal: `<${meta.pas}/${meta.pad}`, date: fechaAtencion };
+      newPatientData.compensationHTA = { status: 'No Compensado', value: pas, value2: pad, goal: `<${meta.pas}/${meta.pad}`, date: fechaAtencion };
     }
+  } else if (!lastPAEncounter && patient.compensationHTA) {
+      // Preservamos el estado anterior si no hay nuevos encuentros con PA
   }
 
   // 2. Compensación DM2
@@ -99,7 +101,7 @@ export function computeClinicalStatus(
     const monthsToAdd = rules.frecuenciaCitasMeses[riskForAppointment as keyof typeof rules.frecuenciaCitasMeses] || 6;
     const nextDate = add(new Date(lastEncounter.fechaAtencion), { months: monthsToAdd });
 
-    // Lógica simple de secuenciación de profesionales
+    // Lógica de secuenciación: Enfermera -> Médico -> Nutricionista
     const lastProfessional = lastEncounter.professional?.type?.toLowerCase() ?? '';
     let nextProfessional = 'Enfermera'; 
     

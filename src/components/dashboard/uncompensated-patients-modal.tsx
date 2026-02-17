@@ -22,7 +22,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import Link from "next/link";
 import { Button } from "../ui/button";
 import { ExternalLink, FileDown } from "lucide-react";
-import jsPDF from "jspdf";
+import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 
 type ModalType = 'dm' | 'hta' | null;
@@ -50,9 +50,8 @@ const MODAL_CONFIGS = {
     goalHeader: "Meta P.A.",
     getValue: (p: Patient) => {
       const hta = p.compensationHTA;
-      // Esto es un placeholder, la data PAS/PAD no está en el doc resumen.
-      // En una implementación real, se traería el último encounter o se agregaría al resumen.
-      return hta?.value ? `${hta.value}/${p.compensationHTA?.value}` : 'N/A';
+      if (!hta || hta.value == null) return 'N/A';
+      return hta.value2 ? `${hta.value}/${hta.value2}` : `${hta.value} (Sist.)`;
     },
     getGoal: (p: Patient) => p.compensationHTA?.goal ?? 'N/A',
   }
@@ -101,10 +100,10 @@ export function UncompensatedPatientsModal({
         config.getValue(p),
         config.getGoal(p)
       ]),
-      headStyles: { fillColor: [38, 128, 235] }
+      headStyles: { fillColor: [0, 191, 255] }
     });
 
-    doc.save("pacientes_no_compensados.pdf");
+    doc.save(`pacientes_no_compensados_${type}.pdf`);
   };
 
   if (!config) return null;
@@ -156,9 +155,10 @@ export function UncompensatedPatientsModal({
                         {config.getGoal(p)}
                       </TableCell>
                       <TableCell className="text-right">
-                         <Button variant="ghost" size="icon" asChild>
+                         <Button variant="ghost" size="icon" asChild title="Ver Ficha Completa">
                            <Link href={`/patients/${p.id}`} target="_blank">
                              <ExternalLink className="h-4 w-4" />
+                             <span className="sr-only">Ver Perfil</span>
                            </Link>
                          </Button>
                       </TableCell>
