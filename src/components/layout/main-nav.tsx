@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Users, ClipboardList } from "lucide-react";
+import { Home, Users, ClipboardList, Upload, CalendarDays } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import {
@@ -17,6 +17,8 @@ export function MainNav() {
   const menuItems = [
     { href: "/", label: "Dashboard", icon: Home },
     { href: "/patients", label: "Pacientes", icon: Users },
+    { href: "/appointments", label: "Citas", icon: CalendarDays },
+    { href: "/imports", label: "Importaciones", icon: Upload },
     { href: "/reports", label: "Reporte REM", icon: ClipboardList },
   ];
 

@@ -1,5 +1,5 @@
 import { type z } from 'zod';
-import { type patientSchema, type encounterSchema, type appointmentSchema, type clinicalRulesSchema } from '@/lib/schemas';
+import { type patientSchema, type encounterSchema, type appointmentSchema, type clinicalRulesSchema, type importBatchSchema } from '@/lib/schemas';
 
 // Representa el documento de resumen de un paciente en la colección /patients
 export type Patient = z.infer<typeof patientSchema>;
@@ -12,3 +12,6 @@ export type Appointment = z.infer<typeof appointmentSchema>;
 
 // Representa la configuración de reglas clínicas
 export type ClinicalRules = z.infer<typeof clinicalRulesSchema>;
+
+// Representa un lote de importación
+export type ImportBatch = z.infer<typeof importBatchSchema>;

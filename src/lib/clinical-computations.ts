@@ -1,7 +1,8 @@
 'use client';
 // ARCHIVO DE SIMULACIÓN - En producción, esta lógica debería vivir en Cloud Functions.
 
-import type { Patient, Encounter, ClinicalRules } from './types';
+import type { Patient, Encounter, ClinicalRules, Appointment } from './types';
+import { add } from 'date-fns';
 
 function getLatestEncounterWithValue<K extends keyof Encounter>(
   encounters: Encounter[],
@@ -16,7 +17,7 @@ export function computeClinicalStatus(
     patient: Patient, 
     encounters: Encounter[], 
     rules: ClinicalRules
-): { updatedPatient: Patient } {
+): { updatedPatient: Patient, nextAppointment?: Appointment } {
 
   const edad = patient.edadAnos ?? 0;
   const newPatientData = { ...patient };
@@ -62,17 +63,46 @@ export function computeClinicalStatus(
   newPatientData.riskLevel = ['Bajo', 'Medio', 'Alto', 'Muy Alto'].includes(riskLevel) ? riskLevel as any : 'Desconocido';
   
   const comorbidities = new Set<string>();
-  encounters.forEach(e => {
-    if (e.factoresRiesgo) {
-        Object.entries(e.factoresRiesgo).forEach(([key, value]) => {
-            if(value) comorbidities.add(key);
-        })
-    }
-  });
+   if (getLatestEncounterWithValue(encounters, 'diabetes')) comorbidities.add('Diabetes');
+   if (getLatestEncounterWithValue(encounters, 'hipertension')) comorbidities.add('Hipertensión');
+   if (getLatestEncounterWithValue(encounters, 'dislipidemia')) comorbidities.add('Dislipidemia');
   newPatientData.comorbidities = Array.from(comorbidities);
 
-
-  // Aquí irían más cálculos (LDL, Vigencias, Próxima Cita, etc.)
+  // 4. Próxima cita
+  let nextAppointment: Appointment | undefined = undefined;
+  const lastEncounter = encounters.sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
   
-  return { updatedPatient: newPatientData };
+  if (lastEncounter && newPatientData.riskLevel && newPatientData.riskLevel !== 'Desconocido') {
+    const monthsToAdd = rules.frecuenciaCitasMeses[newPatientData.riskLevel as keyof typeof rules.frecuenciaCitasMeses] || 6;
+    const nextDate = add(new Date(lastEncounter.fechaAtencion), { months: monthsToAdd });
+
+    // Lógica simple de secuenciación de profesionales
+    const lastProfessional = lastEncounter.professional?.type;
+    let nextProfessional = 'Enfermera'; // Default
+    if (lastProfessional?.toLowerCase().includes('enfermera')) {
+      nextProfessional = 'Médico';
+    }
+
+    newPatientData.nextAppointment = {
+        professional: nextProfessional,
+        date: nextDate.toISOString().split("T")[0],
+        status: 'Programada'
+    };
+    
+    nextAppointment = {
+        id: '', // Se generará en Firestore
+        patientId: newPatientData.id,
+        patientName: newPatientData.nombre,
+        patientRut: newPatientData.id,
+        professional: nextProfessional,
+        scheduledDate: nextDate.toISOString().split("T")[0],
+        status: 'Programada',
+        reason: 'Control Programático PSCV',
+        riskLevel: newPatientData.riskLevel,
+        createdAt: new Date(),
+        updatedAt: new Date()
+    };
+  }
+  
+  return { updatedPatient: newPatientData, nextAppointment };
 }

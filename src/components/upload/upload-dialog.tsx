@@ -21,31 +21,17 @@ import {
   Terminal,
   X,
 } from "lucide-react";
-import { useFirestore } from "@/firebase";
-import { collection, writeBatch, doc, serverTimestamp } from "firebase/firestore";
+import { useAuth, useFirestore, useUser } from "@/firebase";
+import { collection, writeBatch, doc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import { usePatientsContext } from "@/contexts/patients-context";
-import type { Patient, Encounter } from "@/lib/types";
-
-// --- TIPOS ---
-type LogType = "info" | "success" | "warning" | "error";
-interface LogEntry {
-  id: string;
-  timestamp: string;
-  type: LogType;
-  message: string;
-}
+import type { Patient, Encounter, Appointment, ImportBatch } from "@/lib/types";
+import { useClinicalRules } from "@/contexts/clinical-rules-context";
+import { computeClinicalStatus } from "@/lib/clinical-computations";
 
 type UploadDialogProps = {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
 };
-
-// --- Colaborador Clínico (Simulación de Cloud Function) ---
-// En una app real, esto estaría en el backend.
-// Aquí lo simulamos en el cliente para demostrar la funcionalidad.
-import { useClinicalRules } from "@/contexts/clinical-rules-context";
-import { computeClinicalStatus } from "@/lib/clinical-computations";
-
 
 const normalizeHeader = (s: string): string => String(s ?? "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[.\u00BA\u00B0]/g, "").replace(/[-_/]+/g, " ").replace(/\s+/g, " ");
 
@@ -104,157 +90,172 @@ const normalizeRut = (rut: string): string | null => {
     let r = String(rut).trim().toUpperCase().replace(/[^0-9K]/g, '');
     if (r.length < 2) return null;
     return r;
-}
-
-const getConditionValue = (row: any, rowKeyMap: Map<string, string>, key: string): boolean => {
-    const val = getCell(row, rowKeyMap, key);
-    if (val === true || String(val).toLowerCase().trim() === 'si' || String(val).toLowerCase().trim() === 'sí') {
-        return true;
-    }
-    const normalizedVal = normalizeHeader(String(val));
-    const normalizedKey = normalizeHeader(key);
-    // e.g. if cell value is "Diabetes" and key is "Diabetes"
-    return normalizedVal.includes(normalizedKey) || normalizedVal.includes(key.toLowerCase());
 };
 
-const getAllDiagnoses = (row: any, rowKeyMap: Map<string, string>): string[] => {
-    const diagnoses = [];
-    const d1 = getCell(row, rowKeyMap, "Diagnostico 1");
-    const d2 = getCell(row, rowKeyMap, "Diagnostico 2");
-    const d3 = getCell(row, rowKeyMap, "Diagnostico 3");
-    if(d1) diagnoses.push(String(d1));
-    if(d2) diagnoses.push(String(d2));
-    if(d3) diagnoses.push(String(d3));
-    return diagnoses;
-}
+const getConditionValue = (row: any, rowKeyMap: Map<string, string>, key: string): string | undefined => {
+    const originalValue = getCell(row, rowKeyMap, key);
+    if (!originalValue) return undefined;
+    
+    const normalizedValue = normalizeHeader(String(originalValue));
+    const normalizedKey = normalizeHeader(key);
+
+    if (normalizedValue.includes(normalizedKey) || normalizedValue === 'si' || normalizedValue === 'sí') {
+        // Devolvemos el valor original para preservar el texto (ej: "Hipertensión")
+        return String(originalValue).trim(); 
+    }
+    return undefined;
+};
+
 
 export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
   const [file, setFile] = React.useState<File | null>(null);
   const [isProcessing, setIsProcessing] = React.useState(false);
-  const [logs, setLogs] = React.useState<LogEntry[]>([]);
+  const [logs, setLogs] = React.useState<string[]>([]);
   const { rules } = useClinicalRules();
+  const { user } = useUser();
 
   const { toast } = useToast();
   const firestore = useFirestore();
   const { refetchPatients } = usePatientsContext();
 
-  const addLog = (message: string, type: LogType = "info") => {
-    const entry: LogEntry = {
-      id: Math.random().toString(36).substring(7),
-      timestamp: new Date().toLocaleTimeString(),
-      type,
-      message,
-    };
-    setLogs((prev) => [...prev, entry]);
+  const addLog = (message: string) => {
+    setLogs((prev) => [`[${new Date().toLocaleTimeString()}] ${message}`, ...prev]);
   };
 
   const processAndUpload = async (jsonData: any[]) => {
-    if (!firestore) {
-      addLog("Error: Firestore no está disponible.", "error");
-      return;
-    }
-     if (!rules) {
-      addLog("Error: Reglas clínicas no cargadas. Intente de nuevo.", "error");
-      return;
-    }
+    if (!firestore) { addLog("Error: Firestore no está disponible."); return; }
+    if (!rules) { addLog("Error: Reglas clínicas no cargadas. Intente de nuevo."); return; }
+    if (!file) { addLog("Error: No se ha seleccionado ningún archivo."); return; }
 
     setIsProcessing(true);
     setLogs([]);
-    addLog("Iniciando procesamiento de archivo...", "info");
+    addLog("Iniciando procesamiento de archivo...");
+
+    const importId = doc(collection(firestore, 'imports')).id;
+    const importRef = doc(firestore, 'imports', importId);
+    let errorCount = 0;
+    let processedRows = 0;
+
+    const importBatchData: ImportBatch = {
+        id: importId,
+        originalFileName: file.name,
+        userId: user?.uid ?? 'anonymous',
+        createdAt: serverTimestamp(),
+        status: 'Procesando',
+        totalRows: jsonData.length,
+        processedRows: 0,
+        errorCount: 0,
+    };
+    await setDoc(importRef, importBatchData);
 
     const BATCH_SIZE = 400;
-    const patientCache: Map<string, Patient> = new Map();
+    const patientEncountersMap: Map<string, Encounter[]> = new Map();
 
-    for (let i = 0; i < jsonData.length; i += BATCH_SIZE) {
-      const batch = writeBatch(firestore);
-      const chunk = jsonData.slice(i, i + BATCH_SIZE);
-      addLog(`--- Procesando lote ${i / BATCH_SIZE + 1} (${chunk.length} filas) ---`, "info");
-      
-      for (const row of chunk) {
+    for (const row of jsonData) {
+        processedRows++;
         const rowKeyMap = new Map(Object.keys(row).map(k => [normalizeHeader(k), k]));
 
         const patientIdentifier = getCell(row, rowKeyMap, "Paciente") || getCell(row, rowKeyMap, "RUT");
         const rut = normalizeRut(String(patientIdentifier));
 
         if (!rut) {
-          addLog(`Fila ${i + 1}: Omitida. No se pudo encontrar o normalizar el RUT.`, "warning");
-          continue;
+            errorCount++;
+            addLog(`Fila ${processedRows}: OMITIDA. No se pudo encontrar o normalizar el RUT.`);
+            continue;
         }
 
         const encounterId = doc(collection(firestore, `patients/${rut}/encounters`)).id;
-        const encounterRef = doc(firestore, `patients/${rut}/encounters`, encounterId);
         
         const encounter: Encounter = {
-          id: encounterId,
-          patientId: rut,
-          fechaAtencion: parseDate(getCell(row, rowKeyMap, "F.Atención")) || new Date().toISOString().split('T')[0],
-          professional: {
-            name: String(getCell(row, rowKeyMap, "Funcionario") || "N/A"),
-            type: String(getCell(row, rowKeyMap, "Tipo-Funcionario") || "N/A"),
-          },
-          presionSistolica: parseNumber(getCell(row, rowKeyMap, "Presión Arterial Sistólica")),
-          presionDiastolica: parseNumber(getCell(row, rowKeyMap, "Presión Arterial Diastólica")),
-          pesoKg: parseNumber(getCell(row, rowKeyMap, "Peso (kg)")),
-          tallaCm: parseNumber(getCell(row, rowKeyMap, "Talla (cm)")),
-          imc: parseNumber(getCell(row, rowKeyMap, "IMC")),
-          circunferenciaCintura: parseNumber(getCell(row, rowKeyMap, "Circunferencia de Cintura")),
-          resultadoHemoglobinaGlicosilada: parseNumber(getCell(row, rowKeyMap, "Resultado-Hemoglobina-Glicosilada")),
-          colesterolLDL: parseNumber(getCell(row, rowKeyMap, "Colesterol LDL")),
-          colesterolHDL: parseNumber(getCell(row, rowKeyMap, "Colesterol HDL")),
-          colesterolTotal: parseNumber(getCell(row, rowKeyMap, "Colesterol-Total")),
-          trigliceridos: parseNumber(getCell(row, rowKeyMap, "Triglicéridos")),
-          glicemia: parseNumber(getCell(row, rowKeyMap, "Glicemia")),
-          creatinina: parseNumber(getCell(row, rowKeyMap, "Creatinina")),
-          velocidadFiltracionGlomerular: parseNumber(getCell(row, rowKeyMap, "Velocidad de Filtración Glomerular")),
-          razonAlbuminaCreatinina: parseNumber(getCell(row, rowKeyMap, "Razón Albúmina Creatinina")),
-          diagnosticos: getAllDiagnoses(row, rowKeyMap),
-          riesgoCardiovascular: String(getCell(row, rowKeyMap, "Riesgo Cardiovascular") || "Desconocido"),
-          createdAt: serverTimestamp(),
+            id: encounterId,
+            patientId: rut,
+            fechaAtencion: parseDate(getCell(row, rowKeyMap, "F.Atención")) || new Date().toISOString().split('T')[0],
+            professional: {
+                name: String(getCell(row, rowKeyMap, "Funcionario") || "N/A"),
+                type: String(getCell(row, rowKeyMap, "Tipo-Funcionario") || "N/A"),
+            },
+            presionSistolica: parseNumber(getCell(row, rowKeyMap, "Presión Arterial Sistólica")),
+            presionDiastolica: parseNumber(getCell(row, rowKeyMap, "Presión Arterial Diastólica")),
+            pesoKg: parseNumber(getCell(row, rowKeyMap, "Peso (kg)")),
+            tallaCm: parseNumber(getCell(row, rowKeyMap, "Talla (cm)")),
+            imc: parseNumber(getCell(row, rowKeyMap, "IMC")),
+            resultadoHemoglobinaGlicosilada: parseNumber(getCell(row, rowKeyMap, "Resultado-Hemoglobina-Glicosilada")),
+            colesterolLDL: parseNumber(getCell(row, rowKeyMap, "Colesterol LDL")),
+            riesgoCardiovascular: String(getCell(row, rowKeyMap, "Riesgo Cardiovascular") || "Desconocido"),
+            diabetes: getConditionValue(row, rowKeyMap, 'Diabetes'),
+            hipertension: getConditionValue(row, rowKeyMap, 'Hipertensión'),
+            dislipidemia: getConditionValue(row, rowKeyMap, 'Dislipidemia'),
+            createdAt: serverTimestamp(),
+            importBatchId: importId,
         };
 
-        batch.set(encounterRef, encounter);
-
-        // Actualizar o crear el resumen del paciente en caché
-        let patientSummary = patientCache.get(rut) || {
-          id: rut,
-          docId: rut,
-          nombre: String(patientIdentifier).replace(rut, '').replace('-', '').trim(),
-          sexo: getCell(row, rowKeyMap, "Sexo") === "M" ? "Masculino" : "Femenino",
-          edadAnos: parseNumber(getCell(row, rowKeyMap, "Edad Expresada en Años")),
-          lastEncounterDate: encounter.fechaAtencion,
-          avatarId: `patient-${(parseInt(rut.substring(0, 6)) % 6) + 1}`,
-          createdAt: serverTimestamp(),
-        };
-
-        if (!patientSummary.lastEncounterDate || new Date(encounter.fechaAtencion) > new Date(patientSummary.lastEncounterDate)) {
-             patientSummary.lastEncounterDate = encounter.fechaAtencion;
-             patientSummary.edadAnos = parseNumber(getCell(row, rowKeyMap, "Edad Expresada en Años")) || patientSummary.edadAnos;
+        if (!patientEncountersMap.has(rut)) {
+            patientEncountersMap.set(rut, []);
         }
-
-        const { updatedPatient } = computeClinicalStatus(patientSummary, [encounter], rules);
-        patientCache.set(rut, { ...updatedPatient, updatedAt: serverTimestamp() });
-      }
-
-      try {
-        // Escribir los resúmenes de paciente actualizados en el batch
-        patientCache.forEach((patient, rut) => {
-            const patientRef = doc(firestore, 'patients', rut);
-            batch.set(patientRef, patient, { merge: true });
-        });
-        
-        await batch.commit();
-        addLog(`Lote ${i / BATCH_SIZE + 1} guardado con éxito.`, "success");
-      } catch (e: any) {
-        addLog(`Error al guardar lote: ${e.message}`, "error");
-      }
-      patientCache.clear(); // Limpiar caché para el siguiente lote
+        patientEncountersMap.get(rut)!.push(encounter);
     }
+    
+    addLog(`Análisis de archivo completo. ${patientEncountersMap.size} pacientes únicos encontrados. Escribiendo en base de datos...`);
 
-    addLog("Proceso de carga finalizado.", "success");
+    const patientRuts = Array.from(patientEncountersMap.keys());
+    for (let i = 0; i < patientRuts.length; i += BATCH_SIZE) {
+        const batch = writeBatch(firestore);
+        const chunkRuts = patientRuts.slice(i, i + BATCH_SIZE);
+        addLog(`--- Procesando lote de escritura ${i / BATCH_SIZE + 1} (${chunkRuts.length} pacientes) ---`);
+
+        for (const rut of chunkRuts) {
+            const encounters = patientEncountersMap.get(rut)!;
+
+            // TODO: obtener paciente existente para no sobreescribir datos demográficos
+            const patientDoc = (encounters.find(e => e.patientId === rut) || {}) as any;
+            const patient: Patient = {
+                id: rut,
+                docId: rut,
+                nombre: String(getCell(patientDoc, new Map(), "Paciente") || 'Sin Nombre').replace(rut, '').replace('-', '').trim(),
+                sexo: getCell(patientDoc, new Map(), "Sexo") === "M" ? "Masculino" : "Femenino",
+                edadAnos: parseNumber(getCell(patientDoc, new Map(), "Edad Expresada en Años")),
+                lastEncounterDate: encounters.sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0].fechaAtencion,
+                avatarId: `patient-${(parseInt(rut.substring(0, 6)) % 6) + 1}`,
+            }
+
+            const { updatedPatient, nextAppointment } = computeClinicalStatus(patient, encounters, rules);
+            
+            const patientRef = doc(firestore, 'patients', rut);
+            batch.set(patientRef, { ...updatedPatient, updatedAt: serverTimestamp() }, { merge: true });
+
+            encounters.forEach(enc => {
+                const encounterRef = doc(firestore, `patients/${rut}/encounters`, enc.id);
+                batch.set(encounterRef, enc);
+            });
+
+            if (nextAppointment) {
+                const appointmentRef = doc(collection(firestore, 'appointments'));
+                nextAppointment.id = appointmentRef.id; // Asignar el ID autogenerado
+                batch.set(appointmentRef, { ...nextAppointment, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+            }
+        }
+        
+        try {
+            await batch.commit();
+            addLog(`Lote ${i / BATCH_SIZE + 1} guardado con éxito.`);
+        } catch (e: any) {
+            errorCount += chunkRuts.length;
+            addLog(`Error al guardar lote: ${e.message}`);
+        }
+    }
+    
+    await updateDoc(importRef, {
+        status: errorCount > 0 ? 'Fallido' : 'Terminado',
+        processedRows: processedRows,
+        errorCount: errorCount,
+        logs: logs,
+    });
+
+    addLog("Proceso de carga finalizado.");
     toast({ title: "Carga Finalizada", description: "Los datos de los pacientes han sido importados y procesados." });
     refetchPatients();
     setIsProcessing(false);
-    onOpenChange(false); // Cerrar diálogo al finalizar
+    // onOpenChange(false); // No cerrar para ver los logs
   };
 
   const handleProcessFile = () => {
@@ -268,15 +269,22 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         const jsonData = XLSX.utils.sheet_to_json(sheet, { defval: null });
         processAndUpload(jsonData as any[]);
       } catch (error: any) {
-        addLog(`Error al leer el archivo Excel: ${error.message}`, "error");
+        addLog(`Error al leer el archivo Excel: ${error.message}`);
       }
     };
     reader.readAsArrayBuffer(file);
   };
+  
+  const handleClose = () => {
+    if (isProcessing) return;
+    setFile(null);
+    setLogs([]);
+    onOpenChange(false);
+  }
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !isProcessing && onOpenChange(open)}>
-      <DialogContent className="sm:max-w-xl">
+    <Dialog open={isOpen} onOpenChange={handleClose}>
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Importar Controles de Pacientes</DialogTitle>
           <DialogDescription>
@@ -313,19 +321,14 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             )}
             
             {logs.length > 0 && (
-                 <div className="border rounded-md bg-slate-950 text-slate-50 p-3 h-40 font-mono text-xs flex flex-col shadow-inner mt-2">
+                 <div className="border rounded-md bg-slate-950 text-slate-50 p-3 h-48 font-mono text-xs flex flex-col shadow-inner mt-2">
                     <div className="flex items-center gap-2 border-b border-slate-800 pb-2 mb-2">
                         <Terminal className="h-3 w-3 text-slate-400" />
                         <span className="text-slate-400 font-bold">Consola de Carga</span>
                     </div>
                     <div className="flex-1 overflow-y-auto space-y-1 pr-2">
-                        {logs.map((log) => (
-                        <div key={log.id} className="flex gap-2">
-                            <span className="text-slate-500 shrink-0">[{log.timestamp}]</span>
-                            <span className={ log.type === "error" ? "text-red-400" : log.type === "success" ? "text-green-400" : log.type === "warning" ? "text-yellow-400" : "text-blue-300" }>
-                            {log.message}
-                            </span>
-                        </div>
+                        {logs.map((log, index) => (
+                         <p key={index} className="whitespace-pre-wrap">{log}</p>
                         ))}
                     </div>
                 </div>
@@ -333,7 +336,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         </div>
 
         <DialogFooter className="mt-4">
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isProcessing}>
+          <Button variant="outline" onClick={handleClose} disabled={isProcessing}>
             Cerrar
           </Button>
           <Button onClick={handleProcessFile} disabled={!file || isProcessing}>

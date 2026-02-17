@@ -105,10 +105,13 @@ export const encounterSchema = z.object({
 export const appointmentSchema = z.object({
     id: z.string(),
     patientId: z.string(),
+    patientName: z.string().optional().nullable(),
+    patientRut: z.string().optional().nullable(),
     professional: z.string(),
     scheduledDate: z.string(),
     status: z.enum(['Programada', 'Confirmada', 'Realizada', 'Reprogramada', 'Cancelada', 'Atrasada']),
     reason: z.string().optional().nullable(),
+    riskLevel: z.string().optional().nullable(),
     createdAt: z.any(),
     updatedAt: z.any(),
 });
@@ -118,7 +121,6 @@ export const clinicalRulesSchema = z.object({
   metasHTA: z.object({
     menor80: z.object({ pas: z.number(), pad: z.number() }),
     mayorIgual80: z.object({ pas: z.number(), pad: z.number() }),
-    riesgoAlto: z.object({ pas: z.number(), pad: z.number() }).optional(),
   }),
   metasDM2: z.object({
     menor80: z.object({ hba1c: z.number() }),
@@ -142,4 +144,16 @@ export const clinicalRulesSchema = z.object({
     MuyAlto: z.number(),
   }),
   updatedAt: z.any(),
+});
+
+export const importBatchSchema = z.object({
+  id: z.string(),
+  originalFileName: z.string(),
+  userId: z.string().optional().nullable(),
+  createdAt: z.any(),
+  status: z.enum(['Procesando', 'Terminado', 'Fallido']),
+  totalRows: z.number().optional().nullable(),
+  processedRows: z.number().optional().nullable(),
+  errorCount: z.number().optional().nullable(),
+  logs: z.array(z.string()).optional(),
 });

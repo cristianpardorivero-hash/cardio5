@@ -1,0 +1,173 @@
+"use client";
+
+import * as React from "react";
+import { useCollection } from "@/firebase";
+import { collection, query, orderBy, where } from "firebase/firestore";
+import { useFirestore } from "@/firebase";
+import type { Appointment } from "@/lib/types";
+import { PageHeader } from "@/components/shared/page-header";
+import { Card, CardContent } from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { format } from "date-fns";
+import { es } from "date-fns/locale";
+import Link from 'next/link';
+import { Button } from "../ui/button";
+import { ChevronRight } from "lucide-react";
+
+type AppointmentWithPatient = Appointment & { patientName?: string };
+
+const statusVariantMap: Record<Appointment['status'], "default" | "secondary" | "destructive" | "outline"> = {
+    'Programada': 'default',
+    'Confirmada': 'secondary',
+    'Realizada': 'outline',
+    'Reprogramada': 'default',
+    'Cancelada': 'destructive',
+    'Atrasada': 'destructive',
+};
+
+function AppointmentsTable({ appointments, isLoading }: { appointments: AppointmentWithPatient[], isLoading: boolean }) {
+    if (isLoading) {
+        return (
+            Array.from({ length: 5 }).map((_, i) => (
+                <TableRow key={i}>
+                    <TableCell><Skeleton className="h-5 w-32" /></TableCell>
+                    <TableCell><Skeleton className="h-5 w-48" /></TableCell>
+                    <TableCell><Skeleton className="h-5 w-24" /></TableCell>
+                    <TableCell><Skeleton className="h-5 w-28" /></TableCell>
+                    <TableCell><Skeleton className="h-5 w-24" /></TableCell>
+                </TableRow>
+            ))
+        )
+    }
+
+    if (!appointments || appointments.length === 0) {
+        return (
+            <TableRow>
+                <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
+                    No se encontraron citas para esta categoría.
+                </TableCell>
+            </TableRow>
+        )
+    }
+
+    return (
+        <>
+            {appointments.map((appt) => (
+                <TableRow key={appt.id}>
+                    <TableCell>
+                        <div className="font-medium">{format(new Date(appt.scheduledDate), 'PPP', { locale: es })}</div>
+                        <div className="text-sm text-muted-foreground">{format(new Date(appt.scheduledDate), 'p', { locale: es })}</div>
+                    </TableCell>
+                    <TableCell>
+                        <div className="font-medium">{appt.patientName || 'Nombre no disponible'}</div>
+                        <div className="text-sm text-muted-foreground">RUT: {appt.patientRut || 'N/A'}</div>
+                    </TableCell>
+                    <TableCell>{appt.professional}</TableCell>
+                    <TableCell>
+                        <Badge variant={statusVariantMap[appt.status] || 'default'}>{appt.status}</Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                        <Button variant="ghost" size="icon" asChild>
+                          <Link href={`/patients/${appt.patientId}`}>
+                            <ChevronRight className="h-4 w-4" />
+                            <span className="sr-only">Ver Paciente</span>
+                          </Link>
+                        </Button>
+                      </TableCell>
+                </TableRow>
+            ))}
+        </>
+    )
+}
+
+export function AppointmentsClient() {
+  const firestore = useFirestore();
+  const today = new Date().toISOString().split("T")[0];
+
+  const upcomingQuery = React.useMemo(() => {
+    if (!firestore) return null;
+    return query(
+      collection(firestore, "appointments"),
+      where("scheduledDate", ">=", today),
+      where("status", "in", ["Programada", "Confirmada"]),
+      orderBy("scheduledDate", "asc")
+    );
+  }, [firestore, today]);
+
+  const overdueQuery = React.useMemo(() => {
+    if (!firestore) return null;
+    return query(
+      collection(firestore, "appointments"),
+      where("scheduledDate", "<", today),
+      where("status", "in", ["Programada", "Confirmada"]),
+      orderBy("scheduledDate", "desc")
+    );
+  }, [firestore, today]);
+
+  const historyQuery = React.useMemo(() => {
+    if (!firestore) return null;
+    return query(
+      collection(firestore, "appointments"),
+      where("status", "in", ["Realizada", "Cancelada", "Reprogramada"]),
+      orderBy("scheduledDate", "desc")
+    );
+  }, [firestore]);
+
+  const { data: upcomingAppointments, isLoading: loadingUpcoming } = useCollection<Appointment>(upcomingQuery);
+  const { data: overdueAppointments, isLoading: loadingOverdue } = useCollection<Appointment>(overdueQuery);
+  const { data: historyAppointments, isLoading: loadingHistory } = useCollection<Appointment>(historyQuery);
+
+  return (
+    <>
+      <PageHeader
+        title="Gestión de Citas"
+        description="Administra las citas programadas, atrasadas y el historial de atenciones."
+      />
+      <Tabs defaultValue="upcoming">
+        <TabsList className="grid w-full grid-cols-3 md:w-[400px]">
+          <TabsTrigger value="upcoming">Próximas</TabsTrigger>
+          <TabsTrigger value="overdue">Atrasadas</TabsTrigger>
+          <TabsTrigger value="history">Historial</TabsTrigger>
+        </TabsList>
+        <Card className="mt-4">
+            <CardContent className="p-0">
+                <div className="border-t rounded-lg overflow-hidden">
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>Fecha Programada</TableHead>
+                                <TableHead>Paciente</TableHead>
+                                <TableHead>Profesional</TableHead>
+                                <TableHead>Estado</TableHead>
+                                <TableHead><span className="sr-only">Acciones</span></TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            <TabsContent value="upcoming" className="contents">
+                                <AppointmentsTable appointments={upcomingAppointments || []} isLoading={loadingUpcoming} />
+                            </TabsContent>
+                            <TabsContent value="overdue" className="contents">
+                                <AppointmentsTable appointments={overdueAppointments || []} isLoading={loadingOverdue} />
+                            </TabsContent>
+                            <TabsContent value="history" className="contents">
+                                <AppointmentsTable appointments={historyAppointments || []} isLoading={loadingHistory} />
+                            </TabsContent>
+                        </TableBody>
+                    </Table>
+                </div>
+            </CardContent>
+        </Card>
+      </Tabs>
+    </>
+  );
+}
