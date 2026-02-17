@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from "react";
@@ -21,7 +22,7 @@ import {
   Terminal,
   X,
 } from "lucide-react";
-import { useAuth, useFirestore, useUser } from "@/firebase";
+import { useFirestore, useUser } from "@/firebase";
 import { collection, writeBatch, doc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import { usePatientsContext } from "@/contexts/patients-context";
 import type { Patient, Encounter, Appointment, ImportBatch } from "@/lib/types";
@@ -100,7 +101,6 @@ const getConditionValue = (row: any, rowKeyMap: Map<string, string>, key: string
     const normalizedKey = normalizeHeader(key);
 
     if (normalizedValue.includes(normalizedKey) || normalizedValue === 'si' || normalizedValue === 'sí') {
-        // Devolvemos el valor original para preservar el texto (ej: "Hipertensión")
         return String(originalValue).trim(); 
     }
     return undefined;
@@ -112,7 +112,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
   const [isProcessing, setIsProcessing] = React.useState(false);
   const [logs, setLogs] = React.useState<string[]>([]);
   const { rules } = useClinicalRules();
-  const { user } = useUser();
+  const { user, isUserLoading } = useUser();
 
   const { toast } = useToast();
   const firestore = useFirestore();
@@ -123,6 +123,16 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
   };
 
   const processAndUpload = async (jsonData: any[]) => {
+    if (!user) {
+      addLog("Error: Autenticación requerida. Por favor, inicie sesión para importar datos.");
+      toast({
+        variant: "destructive",
+        title: "Error de Permisos",
+        description: "Debes iniciar sesión para poder importar archivos.",
+      });
+      setIsProcessing(false);
+      return;
+    }
     if (!firestore) { addLog("Error: Firestore no está disponible."); return; }
     if (!rules) { addLog("Error: Reglas clínicas no cargadas. Intente de nuevo."); return; }
     if (!file) { addLog("Error: No se ha seleccionado ningún archivo."); return; }
@@ -139,7 +149,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     const importBatchData: ImportBatch = {
         id: importId,
         originalFileName: file.name,
-        userId: user?.uid ?? 'anonymous',
+        userId: user.uid,
         createdAt: serverTimestamp(),
         status: 'Procesando',
         totalRows: jsonData.length,
@@ -206,19 +216,18 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         for (const rut of chunkRuts) {
             const encounters = patientEncountersMap.get(rut)!;
 
-            // TODO: obtener paciente existente para no sobreescribir datos demográficos
-            const patientDoc = (encounters.find(e => e.patientId === rut) || {}) as any;
+            const mostRecentRow = encounters.sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
             const patient: Patient = {
                 id: rut,
                 docId: rut,
-                nombre: String(getCell(patientDoc, new Map(), "Paciente") || 'Sin Nombre').replace(rut, '').replace('-', '').trim(),
-                sexo: getCell(patientDoc, new Map(), "Sexo") === "M" ? "Masculino" : "Femenino",
-                edadAnos: parseNumber(getCell(patientDoc, new Map(), "Edad Expresada en Años")),
-                lastEncounterDate: encounters.sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0].fechaAtencion,
+                nombre: String(mostRecentRow.patientName || 'Sin Nombre').replace(rut, '').replace('-', '').trim(),
+                sexo: mostRecentRow.sexo === "M" ? "Masculino" : "Femenino",
+                edadAnos: mostRecentRow.edadAnos,
+                lastEncounterDate: mostRecentRow.fechaAtencion,
                 avatarId: `patient-${(parseInt(rut.substring(0, 6)) % 6) + 1}`,
             }
 
-            const { updatedPatient, nextAppointment } = computeClinicalStatus(patient, encounters, rules);
+            const { updatedPatient, nextAppointment } = computeClinicalStatus(patient, encounters, rules!);
             
             const patientRef = doc(firestore, 'patients', rut);
             batch.set(patientRef, { ...updatedPatient, updatedAt: serverTimestamp() }, { merge: true });
@@ -255,7 +264,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     toast({ title: "Carga Finalizada", description: "Los datos de los pacientes han sido importados y procesados." });
     refetchPatients();
     setIsProcessing(false);
-    // onOpenChange(false); // No cerrar para ver los logs
   };
 
   const handleProcessFile = () => {
@@ -339,7 +347,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
           <Button variant="outline" onClick={handleClose} disabled={isProcessing}>
             Cerrar
           </Button>
-          <Button onClick={handleProcessFile} disabled={!file || isProcessing}>
+          <Button onClick={handleProcessFile} disabled={!file || isProcessing || isUserLoading || !user}>
               {isProcessing ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               ) : (
@@ -352,3 +360,4 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     </Dialog>
   );
 }
+
