@@ -240,37 +240,37 @@ export function AppointmentsClient() {
           Descargar Reporte
         </Button>
       </PageHeader>
-      <div className="flex flex-col md:flex-row gap-4 items-center">
-        <Tabs defaultValue="upcoming" onValueChange={setActiveTab} className="w-full md:w-auto">
-          <TabsList className="grid w-full grid-cols-3 md:w-[400px]">
-            <TabsTrigger value="upcoming">Próximas</TabsTrigger>
-            <TabsTrigger value="overdue">Atrasadas</TabsTrigger>
-            <TabsTrigger value="history">Historial</TabsTrigger>
-          </TabsList>
-        </Tabs>
-         <Select value={professionalFilter} onValueChange={setProfessionalFilter}>
-            <SelectTrigger className="w-full md:w-[280px]">
-                <SelectValue placeholder="Filtrar por profesional..." />
-            </SelectTrigger>
-            <SelectContent>
-                {professionals.map(prof => (
-                    <SelectItem key={prof} value={prof}>
-                        {prof === 'all' ? 'Todos los profesionales' : prof}
-                    </SelectItem>
-                ))}
-            </SelectContent>
-        </Select>
-      </div>
+      <Tabs defaultValue="upcoming" onValueChange={setActiveTab}>
+        <div className="flex flex-col md:flex-row gap-4 items-center">
+            <TabsList className="grid w-full grid-cols-3 md:w-[400px]">
+              <TabsTrigger value="upcoming">Próximas</TabsTrigger>
+              <TabsTrigger value="overdue">Atrasadas</TabsTrigger>
+              <TabsTrigger value="history">Historial</TabsTrigger>
+            </TabsList>
+           <Select value={professionalFilter} onValueChange={setProfessionalFilter}>
+              <SelectTrigger className="w-full md:w-[280px]">
+                  <SelectValue placeholder="Filtrar por profesional..." />
+              </SelectTrigger>
+              <SelectContent>
+                  {professionals.map(prof => (
+                      <SelectItem key={prof} value={prof}>
+                          {prof === 'all' ? 'Todos los profesionales' : prof}
+                      </SelectItem>
+                  ))}
+              </SelectContent>
+          </Select>
+        </div>
 
-      <TabsContent value="upcoming" className="mt-0">
-          <AppointmentsTableWrapper appointments={filteredUpcoming} isLoading={isLoading || loadingUpcoming} />
-      </TabsContent>
-      <TabsContent value="overdue" className="mt-0">
-          <AppointmentsTableWrapper appointments={filteredOverdue} isLoading={isLoading || loadingOverdue} />
-      </TabsContent>
-      <TabsContent value="history" className="mt-0">
-          <AppointmentsTableWrapper appointments={filteredHistory} isLoading={isLoading || loadingHistory} />
-      </TabsContent>
+        <TabsContent value="upcoming" className="mt-4">
+            <AppointmentsTableWrapper appointments={filteredUpcoming} isLoading={isLoading || loadingUpcoming} />
+        </TabsContent>
+        <TabsContent value="overdue" className="mt-4">
+            <AppointmentsTableWrapper appointments={filteredOverdue} isLoading={isLoading || loadingOverdue} />
+        </TabsContent>
+        <TabsContent value="history" className="mt-4">
+            <AppointmentsTableWrapper appointments={filteredHistory} isLoading={isLoading || loadingHistory} />
+        </TabsContent>
+      </Tabs>
     </>
   );
 }
