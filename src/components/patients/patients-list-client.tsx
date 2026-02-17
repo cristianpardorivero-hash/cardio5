@@ -52,6 +52,7 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
   const [isDeleting, setIsDeleting] = React.useState(false);
   const [isAlertOpen, setIsAlertOpen] = React.useState(false);
   const [searchTerm, setSearchTerm] = React.useState("");
+  const [deletionStep, setDeletionStep] = React.useState('');
 
   const firestore = useFirestore();
   const { refetchPatients } = usePatientsContext();
@@ -90,7 +91,6 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
             throw new Error("Firestore no está disponible.");
         }
 
-        let totalDocsDeleted = 0;
         const BATCH_SIZE = 499;
         let batch = writeBatch(firestore);
         let opsInBatch = 0;
@@ -104,52 +104,54 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
         };
 
         // 1. Delete all patients and their sub-collections
+        setDeletionStep("Buscando pacientes...");
         const patientsSnapshot = await getDocs(collection(firestore, "patients"));
         if (!patientsSnapshot.empty) {
+            let patientCount = 0;
             for (const patientDoc of patientsSnapshot.docs) {
-                // Delete encounters subcollection
+                patientCount++;
+                setDeletionStep(`Eliminando controles del paciente ${patientCount}/${patientsSnapshot.size}...`);
                 const encountersSnapshot = await getDocs(collection(firestore, `patients/${patientDoc.id}/encounters`));
                 for (const encounterDoc of encountersSnapshot.docs) {
                     batch.delete(encounterDoc.ref);
                     opsInBatch++;
                     await commitBatchIfNeeded();
                 }
-                // Delete patient document
                 batch.delete(patientDoc.ref);
                 opsInBatch++;
-                totalDocsDeleted++;
                 await commitBatchIfNeeded();
             }
         }
 
         // 2. Delete all appointments
+        setDeletionStep("Eliminando citas...");
         const appointmentsSnapshot = await getDocs(collection(firestore, "appointments"));
         if (!appointmentsSnapshot.empty) {
             for (const apptDoc of appointmentsSnapshot.docs) {
                 batch.delete(apptDoc.ref);
                 opsInBatch++;
-                totalDocsDeleted++;
                 await commitBatchIfNeeded();
             }
         }
         
         // 3. Delete all imports
+        setDeletionStep("Eliminando importaciones...");
         const importsSnapshot = await getDocs(collection(firestore, "imports"));
         if (!importsSnapshot.empty) {
             for (const importDoc of importsSnapshot.docs) {
                 batch.delete(importDoc.ref);
                 opsInBatch++;
-                totalDocsDeleted++;
                 await commitBatchIfNeeded();
             }
         }
         
         // Commit any remaining operations
         if (opsInBatch > 0) {
+            setDeletionStep("Finalizando...");
             await batch.commit();
         }
 
-        if (totalDocsDeleted > 0) {
+        if (initialPatients.length > 0) {
             toast({
                 title: "Éxito",
                 description: `Se han eliminado todos los datos de la aplicación.`,
@@ -170,6 +172,7 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
     } finally {
         setIsDeleting(false);
         setIsAlertOpen(false);
+        setDeletionStep('');
     }
   };
 
@@ -262,26 +265,39 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
       
       <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
         <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>¿Estás absolutamente seguro?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Esta acción es irreversible y eliminará permanentemente los
-              {' '}<strong>{initialPatients.length}</strong> pacientes y todos sus controles de la base de datos.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={isDeleting}>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleDeleteAll}
-              disabled={isDeleting}
-              className="bg-destructive hover:bg-destructive/90"
-            >
-              {isDeleting ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              ) : null}
-              {isDeleting ? "Eliminando..." : "Sí, eliminar todo"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
+          {isDeleting ? (
+            <>
+              <AlertDialogHeader>
+                  <AlertDialogTitle>Eliminando Datos</AlertDialogTitle>
+                  <AlertDialogDescription>
+                      Por favor, espera. Esta operación puede tardar varios minutos y no se puede deshacer.
+                  </AlertDialogDescription>
+              </AlertDialogHeader>
+              <div className="flex items-center justify-center gap-4 py-4">
+                  <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                  <p className="text-sm text-muted-foreground font-medium">{deletionStep || 'Iniciando...'}</p>
+              </div>
+            </>
+          ) : (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogTitle>¿Estás absolutamente seguro?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Esta acción es irreversible y eliminará permanentemente los
+                  {' '}<strong>{initialPatients.length}</strong> pacientes y todos sus controles de la base de datos.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={handleDeleteAll}
+                  className="bg-destructive hover:bg-destructive/90"
+                >
+                  Sí, eliminar todo
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </>
+          )}
         </AlertDialogContent>
       </AlertDialog>
     </>
