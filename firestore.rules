@@ -9,25 +9,8 @@ service cloud.firestore {
 
     // --- REGLAS DE DESARROLLO ---
     // Para facilitar el desarrollo, permitimos a cualquier usuario autenticado
-    // leer y escribir en las colecciones principales.
-    
-    match /patients/{patientId} {
-      allow read, write: if isSignedIn();
-
-      match /encounters/{encounterId} {
-        allow read, write: if isSignedIn();
-      }
-    }
-
-    match /appointments/{appointmentId} {
-      allow read, write: if isSignedIn();
-    }
-    
-    match /imports/{importId} {
-      allow read, write: if isSignedIn();
-    }
-
-    match /rulesConfig/{ruleId} {
+    // leer y escribir en toda la base de datos.
+    match /{document=**} {
       allow read, write: if isSignedIn();
     }
   }
