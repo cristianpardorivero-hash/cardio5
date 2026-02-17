@@ -26,28 +26,26 @@ service cloud.firestore {
 
     // Reglas para la colección de pacientes
     match /patients/{patientId} {
-      // Los administradores y clínicos pueden leer y escribir.
-      allow read, write: if hasRole('admin') || hasRole('clinico');
-      // Los analistas solo pueden leer.
-      allow read: if hasRole('analista');
+      // Cualquier usuario autenticado puede leer y escribir para fines de desarrollo.
+      allow read, write: if isSignedIn();
       
       // Reglas para la subcolección de encuentros (controles)
       match /encounters/{encounterId} {
          // Las mismas reglas que el documento padre.
-         allow read, write: if hasRole('admin') || hasRole('clinico');
-         allow read: if hasRole('analista');
+         allow read, write: if isSignedIn();
       }
     }
 
     // Reglas para las citas
     match /appointments/{appointmentId} {
-      allow read, write: if hasRole('admin') || hasRole('clinico');
-      allow read: if hasRole('analista');
+      // Cualquier usuario autenticado puede leer y escribir para fines de desarrollo.
+      allow read, write: if isSignedIn();
     }
 
     // Reglas para los lotes de importación
     match /imports/{importId} {
-       allow read, write: if hasRole('admin') || hasRole('clinico');
+       // Cualquier usuario autenticado puede leer y escribir para fines de desarrollo.
+       allow read, write: if isSignedIn();
     }
 
     // Reglas para los logs de auditoría
