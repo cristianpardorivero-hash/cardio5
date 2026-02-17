@@ -53,14 +53,22 @@ const getCell = (row: any, rowKeyMap: Map<string, string>, expectedHeader: strin
 const parseNumber = (val: any): number | null => {
   if (val === null || val === undefined) return null;
 
-  // If cellDates:true converted a misformatted number cell (like HbA1c) to a Date object,
-  // we should ignore it to prevent storing a huge date serial number.
+  // Excel date serial numbers are large integers (e.g., > 40000 for recent dates).
+  // The xlsx library with `cellDates: true` should convert these to Date objects,
+  // but if a cell is mis-formatted, we might get the raw serial number.
+  // This check filters them out, as no valid clinical value we parse is a large integer.
+  if (typeof val === 'number' && val > 1000 && Math.floor(val) === val) {
+    return null;
+  }
+  
+  // Also check if it's a Date object, just in case `cellDates:true` works for some cells.
   if (val instanceof Date) {
       return null;
   }
 
   const raw = String(val).trim();
   if (raw === "" || isNaN(parseFloat(raw.replace(",", ".")))) return null;
+  
   const num = Number(raw.replace(",", "."));
   return isFinite(num) ? num : null;
 };
