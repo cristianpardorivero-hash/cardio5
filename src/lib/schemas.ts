@@ -119,7 +119,7 @@ export const appointmentSchema = z.object({
     patientName: z.string().optional().nullable(),
     patientRut: z.string().optional().nullable(),
     professional: z.string(),
-    scheduledDate: z.string(),
+    scheduledDate: z.any(),
     status: z.enum(['Programada', 'Confirmada', 'Realizada', 'Reprogramada', 'Cancelada', 'Atrasada']),
     reason: z.string().optional().nullable(),
     riskLevel: z.string().optional().nullable(),

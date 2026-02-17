@@ -85,7 +85,7 @@ export function computeClinicalStatus(
 
     newPatientData.nextAppointment = {
         professional: nextProfessional,
-        date: nextDate.toISOString().split("T")[0],
+        date: nextDate.toISOString(),
         status: 'Programada'
     };
     
@@ -95,7 +95,7 @@ export function computeClinicalStatus(
         patientName: newPatientData.nombre,
         patientRut: newPatientData.id,
         professional: nextProfessional,
-        scheduledDate: nextDate.toISOString().split("T")[0],
+        scheduledDate: nextDate,
         status: 'Programada',
         reason: 'Control Programático PSCV',
         riskLevel: newPatientData.riskLevel,

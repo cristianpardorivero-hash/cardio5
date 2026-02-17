@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useCollection, useUser } from "@/firebase";
-import { collection, query, orderBy, where } from "firebase/firestore";
+import { collection, query, orderBy, where, Timestamp } from "firebase/firestore";
 import { useFirestore } from "@/firebase";
 import type { Appointment } from "@/lib/types";
 import { PageHeader } from "@/components/shared/page-header";
@@ -18,7 +18,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { format } from "date-fns";
+import { format, startOfToday } from "date-fns";
 import { es } from "date-fns/locale";
 import Link from 'next/link';
 import { Button } from "../ui/button";
@@ -66,30 +66,33 @@ function AppointmentsTable({ appointments, isLoading }: { appointments: Appointm
 
     return (
         <TableBody>
-            {appointments.map((appt) => (
-                <TableRow key={appt.id}>
-                    <TableCell>
-                        <div className="font-medium">{format(new Date(appt.scheduledDate), 'PPP', { locale: es })}</div>
-                        <div className="text-sm text-muted-foreground">{format(new Date(appt.scheduledDate), 'p', { locale: es })}</div>
-                    </TableCell>
-                    <TableCell>
-                        <div className="font-medium">{appt.patientName || 'Nombre no disponible'}</div>
-                        <div className="text-sm text-muted-foreground">RUT: {appt.patientRut || 'N/A'}</div>
-                    </TableCell>
-                    <TableCell>{appt.professional}</TableCell>
-                    <TableCell>
-                        <Badge variant={statusVariantMap[appt.status] || 'default'}>{appt.status}</Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                        <Button variant="ghost" size="icon" asChild>
-                          <Link href={`/patients/${appt.patientId}`}>
-                            <ChevronRight className="h-4 w-4" />
-                            <span className="sr-only">Ver Paciente</span>
-                          </Link>
-                        </Button>
-                      </TableCell>
-                </TableRow>
-            ))}
+            {appointments.map((appt) => {
+                const scheduledDateObject = appt.scheduledDate?.toDate ? appt.scheduledDate.toDate() : new Date(appt.scheduledDate);
+                return (
+                    <TableRow key={appt.id}>
+                        <TableCell>
+                            <div className="font-medium">{format(scheduledDateObject, 'PPP', { locale: es })}</div>
+                            <div className="text-sm text-muted-foreground">{format(scheduledDateObject, 'p', { locale: es })}</div>
+                        </TableCell>
+                        <TableCell>
+                            <div className="font-medium">{appt.patientName || 'Nombre no disponible'}</div>
+                            <div className="text-sm text-muted-foreground">RUT: {appt.patientRut || 'N/A'}</div>
+                        </TableCell>
+                        <TableCell>{appt.professional}</TableCell>
+                        <TableCell>
+                            <Badge variant={statusVariantMap[appt.status] || 'default'}>{appt.status}</Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
+                            <Button variant="ghost" size="icon" asChild>
+                              <Link href={`/patients/${appt.patientId}`}>
+                                <ChevronRight className="h-4 w-4" />
+                                <span className="sr-only">Ver Paciente</span>
+                              </Link>
+                            </Button>
+                          </TableCell>
+                    </TableRow>
+                )
+            })}
         </TableBody>
     )
 }
@@ -120,27 +123,27 @@ function AppointmentsTableWrapper({ appointments, isLoading }: { appointments: A
 export function AppointmentsClient() {
   const firestore = useFirestore();
   const { user, isUserLoading } = useUser();
-  const today = new Date().toISOString().split("T")[0];
+  const todayTs = React.useMemo(() => Timestamp.fromDate(startOfToday()), []);
 
   const upcomingQuery = React.useMemo(() => {
     if (!firestore || isUserLoading || !user) return null;
     return query(
       collection(firestore, "appointments"),
-      where("scheduledDate", ">=", today),
+      where("scheduledDate", ">=", todayTs),
       where("status", "in", ["Programada", "Confirmada"]),
       orderBy("scheduledDate", "asc")
     );
-  }, [firestore, today, user, isUserLoading]);
+  }, [firestore, todayTs, user, isUserLoading]);
 
   const overdueQuery = React.useMemo(() => {
     if (!firestore || isUserLoading || !user) return null;
     return query(
       collection(firestore, "appointments"),
-      where("scheduledDate", "<", today),
+      where("scheduledDate", "<", todayTs),
       where("status", "in", ["Programada", "Confirmada"]),
       orderBy("scheduledDate", "desc")
     );
-  }, [firestore, today, user, isUserLoading]);
+  }, [firestore, todayTs, user, isUserLoading]);
 
   const historyQuery = React.useMemo(() => {
     if (!firestore || isUserLoading || !user) return null;
@@ -155,6 +158,8 @@ export function AppointmentsClient() {
   const { data: overdueAppointments, isLoading: loadingOverdue } = useCollection<Appointment>(overdueQuery);
   const { data: historyAppointments, isLoading: loadingHistory } = useCollection<Appointment>(historyQuery);
 
+  const isLoading = isUserLoading || (!user && (loadingUpcoming || loadingOverdue || loadingHistory));
+
   return (
     <>
       <PageHeader
@@ -168,13 +173,13 @@ export function AppointmentsClient() {
           <TabsTrigger value="history">Historial</TabsTrigger>
         </TabsList>
         <TabsContent value="upcoming">
-          <AppointmentsTableWrapper appointments={upcomingAppointments || []} isLoading={loadingUpcoming} />
+          <AppointmentsTableWrapper appointments={upcomingAppointments || []} isLoading={isLoading || loadingUpcoming} />
         </TabsContent>
         <TabsContent value="overdue">
-          <AppointmentsTableWrapper appointments={overdueAppointments || []} isLoading={loadingOverdue} />
+          <AppointmentsTableWrapper appointments={overdueAppointments || []} isLoading={isLoading || loadingOverdue} />
         </TabsContent>
         <TabsContent value="history">
-          <AppointmentsTableWrapper appointments={historyAppointments || []} isLoading={loadingHistory} />
+          <AppointmentsTableWrapper appointments={historyAppointments || []} isLoading={isLoading || loadingHistory} />
         </TabsContent>
       </Tabs>
     </>
