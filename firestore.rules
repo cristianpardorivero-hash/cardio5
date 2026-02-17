@@ -3,11 +3,12 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     
-    // Función para verificar roles de usuario
+    // Función para verificar que un usuario ha iniciado sesión.
     function isSignedIn() {
       return request.auth != null;
     }
     
+    // Función para verificar roles de usuario (se mantiene para futura implementación).
     function hasRole(role) {
       return isSignedIn() && request.auth.token.role == role;
     }
@@ -16,42 +17,38 @@ service cloud.firestore {
       return request.auth.uid == userId;
     }
 
+    // --- REGLAS DE DESARROLLO ---
+    // Durante el desarrollo, permitimos a cualquier usuario autenticado leer y escribir
+    // en las colecciones principales para facilitar las pruebas y el desarrollo.
+
     // Reglas para la configuración clínica
     match /rulesConfig/{version} {
-      // Todos los usuarios autenticados pueden leer las reglas.
-      allow read: if isSignedIn();
-      // Solo los administradores pueden escribir/actualizar las reglas.
-      allow write: if hasRole('admin');
+      allow read, write: if isSignedIn();
     }
 
-    // Reglas para la colección de pacientes
+    // Reglas para la colección de pacientes y su subcolección de encuentros
     match /patients/{patientId} {
-      // Cualquier usuario autenticado puede leer y escribir para fines de desarrollo.
       allow read, write: if isSignedIn();
       
-      // Reglas para la subcolección de encuentros (controles)
       match /encounters/{encounterId} {
-         // Las mismas reglas que el documento padre.
          allow read, write: if isSignedIn();
       }
     }
 
     // Reglas para las citas
     match /appointments/{appointmentId} {
-      // Cualquier usuario autenticado puede leer y escribir para fines de desarrollo.
       allow read, write: if isSignedIn();
     }
 
     // Reglas para los lotes de importación
     match /imports/{importId} {
-       // Cualquier usuario autenticado puede leer y escribir para fines de desarrollo.
        allow read, write: if isSignedIn();
     }
 
     // Reglas para los logs de auditoría
     match /auditLogs/{logId} {
-      // Solo los administradores pueden leer y escribir logs de auditoría.
-      allow read, write: if hasRole('admin');
+      // Simplificado para desarrollo. En producción, debería restringirse a roles específicos.
+      allow read, write: if isSignedIn();
     }
   }
 }
