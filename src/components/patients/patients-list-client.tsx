@@ -52,6 +52,7 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
   const [isDeleting, setIsDeleting] = React.useState(false);
   const [isAlertOpen, setIsAlertOpen] = React.useState(false);
   const [deletionStep, setDeletionStep] = React.useState('');
+  const [searchTerm, setSearchTerm] = React.useState("");
 
   const firestore = useFirestore();
   const { refetchPatients } = usePatientsContext();
