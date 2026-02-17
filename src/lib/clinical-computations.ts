@@ -1,3 +1,4 @@
+
 'use client';
 // ARCHIVO DE SIMULACIÓN - En producción, esta lógica debería vivir en Cloud Functions.
 
@@ -9,7 +10,7 @@ function getLatestEncounterWithValue<K extends keyof Encounter>(
   key: K
 ): Encounter | undefined {
   return encounters
-    .filter(e => e[key] !== null && e[key] !== undefined)
+    .filter(e => e[key] !== null && e[key] !== undefined && e[key] !== '')
     .sort((a, b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
 }
 
@@ -33,8 +34,6 @@ export function computeClinicalStatus(
     } else {
       newPatientData.compensationHTA = { status: 'No Compensado', value: pas, goal: `<${meta.pas}/${meta.pad}`, date: fechaAtencion };
     }
-  } else {
-    newPatientData.compensationHTA = { status: 'Sin Datos' };
   }
 
   // 2. Compensación DM2
@@ -53,27 +52,29 @@ export function computeClinicalStatus(
     } else {
         newPatientData.compensationDM2 = { status: 'No Compensado', value: hba1c, goal: `<${meta.hba1c}%`, date: fechaAtencion };
     }
-  } else {
-     newPatientData.compensationDM2 = { status: 'Sin Datos' };
   }
 
   // 3. Nivel de Riesgo y Comorbilidades
   const lastRiskEncounter = getLatestEncounterWithValue(encounters, 'riesgoCardiovascular');
-  const riskLevel = lastRiskEncounter?.riesgoCardiovascular ?? 'Desconocido';
-  newPatientData.riskLevel = ['Bajo', 'Medio', 'Alto', 'Muy Alto'].includes(riskLevel) ? riskLevel as any : 'Desconocido';
+  const riskLevelFromNewEncounter = lastRiskEncounter?.riesgoCardiovascular;
+  if (riskLevelFromNewEncounter && ['Bajo', 'Medio', 'Alto', 'Muy Alto'].includes(riskLevelFromNewEncounter)) {
+    newPatientData.riskLevel = riskLevelFromNewEncounter as any;
+  }
   
-  const comorbidities = new Set<string>();
-   if (getLatestEncounterWithValue(encounters, 'diabetes')) comorbidities.add('Diabetes');
-   if (getLatestEncounterWithValue(encounters, 'hipertension')) comorbidities.add('Hipertensión');
-   if (getLatestEncounterWithValue(encounters, 'dislipidemia')) comorbidities.add('Dislipidemia');
-  newPatientData.comorbidities = Array.from(comorbidities);
+  const existingComorbidities = new Set<string>(patient.comorbidities || []);
+   if (getLatestEncounterWithValue(encounters, 'diabetes')) existingComorbidities.add('Diabetes');
+   if (getLatestEncounterWithValue(encounters, 'hipertension')) existingComorbidities.add('Hipertensión');
+   if (getLatestEncounterWithValue(encounters, 'dislipidemia')) existingComorbidities.add('Dislipidemia');
+  newPatientData.comorbidities = Array.from(existingComorbidities);
 
   // 4. Próxima cita
   let nextAppointment: Appointment | undefined = undefined;
   const lastEncounter = encounters.sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
   
-  if (lastEncounter && newPatientData.riskLevel && newPatientData.riskLevel !== 'Desconocido') {
-    const monthsToAdd = rules.frecuenciaCitasMeses[newPatientData.riskLevel as keyof typeof rules.frecuenciaCitasMeses] || 6;
+  const riskForAppointment = newPatientData.riskLevel;
+
+  if (lastEncounter && riskForAppointment && riskForAppointment !== 'Desconocido') {
+    const monthsToAdd = rules.frecuenciaCitasMeses[riskForAppointment as keyof typeof rules.frecuenciaCitasMeses] || 6;
     const nextDate = add(new Date(lastEncounter.fechaAtencion), { months: monthsToAdd });
 
     // Lógica simple de secuenciación de profesionales
@@ -98,7 +99,7 @@ export function computeClinicalStatus(
         scheduledDate: nextDate,
         status: 'Programada',
         reason: 'Control Programático PSCV',
-        riskLevel: newPatientData.riskLevel,
+        riskLevel: riskForAppointment,
         createdAt: new Date(),
         updatedAt: new Date()
     };

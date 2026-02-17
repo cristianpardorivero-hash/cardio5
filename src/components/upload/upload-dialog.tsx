@@ -143,7 +143,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
 
   const { toast } = useToast();
   const firestore = useFirestore();
-  const { refetchPatients } = usePatientsContext();
+  const { refetchPatients, patients: existingPatients } = usePatientsContext();
 
   const addLog = (message: string) => {
     setLogs((prev) => [`[${new Date().toLocaleTimeString()}] ${message}`, ...prev]);
@@ -273,15 +273,18 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             const rawSexo = (mostRecentRow.sexo || '').toUpperCase();
             const sexo = rawSexo.startsWith('M') ? 'Masculino' : rawSexo.startsWith('F') ? 'Femenino' : 'No especificado';
             
+            const existingPatient = existingPatients.find(p => p.id === rut);
+
             const patient: Patient = {
+                ...(existingPatient as Patient || {}),
                 id: rut,
                 docId: rut,
                 nombre: String(mostRecentRow.patientName || 'Sin Nombre').replace(rut, '').replace('-', '').trim(),
                 sexo: sexo,
-                edadAnos: mostRecentRow.edadAnos ?? null,
+                edadAnos: mostRecentRow.edadAnos ?? existingPatient?.edadAnos ?? null,
                 lastEncounterDate: mostRecentRow.fechaAtencion,
-                avatarId: `patient-${(parseInt(rut.substring(0, 6)) % 6) + 1}`,
-            }
+                avatarId: existingPatient?.avatarId || `patient-${(parseInt(rut.substring(0, 6)) % 6) + 1}`,
+            };
 
             const { updatedPatient, nextAppointment } = computeClinicalStatus(patient, encounters, rules!);
             const patientRef = doc(firestore, 'patients', rut);
