@@ -5,15 +5,18 @@ import { usePatient, usePatientEncounters } from "@/hooks/use-patients";
 import { notFound, useParams } from "next/navigation";
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { ArrowLeft, Loader2, TrendingUp } from 'lucide-react';
 import { PageHeader } from "@/components/shared/page-header";
 import { PatientSummaryCard } from '@/components/patients/patient-summary-card';
 import { EncounterCard } from '@/components/patients/encounter-card';
+import { HistoricalDataChart } from '@/components/patients/historical-data-chart';
 
 export default function PatientPage() {
   const params = useParams();
   const patientId = params.id as string;
   
+  const [isChartOpen, setIsChartOpen] = React.useState(false);
+
   const { patient, loading: loadingPatient } = usePatient(patientId);
   const { encounters, loading: loadingEncounters } = usePatientEncounters(patientId);
 
@@ -30,6 +33,8 @@ export default function PatientPage() {
   if (!patient) {
     notFound();
   }
+
+  const hasMultipleEncounters = encounters && encounters.length > 1;
 
   return (
     <>
@@ -51,7 +56,15 @@ export default function PatientPage() {
         </div>
 
         <div className="lg:col-span-8 xl:col-span-9 space-y-6">
-            <h2 className="text-xl font-bold">Historial de Atenciones ({encounters?.length ?? 0})</h2>
+            <div className="flex justify-between items-center">
+              <h2 className="text-xl font-bold">Historial de Atenciones ({encounters?.length ?? 0})</h2>
+              {hasMultipleEncounters && (
+                <Button variant="outline" size="sm" onClick={() => setIsChartOpen(true)}>
+                  <TrendingUp className="mr-2 h-4 w-4" />
+                  Ver Gráficos
+                </Button>
+              )}
+            </div>
             {encounters && encounters.length > 0 ? (
                 encounters.map((encounter) => (
                     <EncounterCard key={encounter.id} encounter={encounter} />
@@ -63,6 +76,15 @@ export default function PatientPage() {
             )}
         </div>
       </div>
+      
+      {hasMultipleEncounters && (
+        <HistoricalDataChart
+          isOpen={isChartOpen}
+          onOpenChange={setIsChartOpen}
+          encounters={encounters}
+          patientId={patientId}
+        />
+      )}
     </>
   );
 }
