@@ -73,7 +73,6 @@ function AppointmentsTable({ appointments, isLoading }: { appointments: Appointm
                     <TableRow key={appt.id}>
                         <TableCell>
                             <div className="font-medium">{format(scheduledDateObject, 'PPP', { locale: es })}</div>
-                            <div className="text-sm text-muted-foreground">{format(scheduledDateObject, 'p', { locale: es })}</div>
                         </TableCell>
                         <TableCell>
                             <div className="font-medium">{appt.patientName || 'Nombre no disponible'}</div>
