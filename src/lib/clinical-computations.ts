@@ -1,0 +1,78 @@
+'use client';
+// ARCHIVO DE SIMULACIÓN - En producción, esta lógica debería vivir en Cloud Functions.
+
+import type { Patient, Encounter, ClinicalRules } from './types';
+
+function getLatestEncounterWithValue<K extends keyof Encounter>(
+  encounters: Encounter[],
+  key: K
+): Encounter | undefined {
+  return encounters
+    .filter(e => e[key] !== null && e[key] !== undefined)
+    .sort((a, b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
+}
+
+export function computeClinicalStatus(
+    patient: Patient, 
+    encounters: Encounter[], 
+    rules: ClinicalRules
+): { updatedPatient: Patient } {
+
+  const edad = patient.edadAnos ?? 0;
+  const newPatientData = { ...patient };
+
+  // 1. Compensación HTA
+  const lastPAEncounter = getLatestEncounterWithValue(encounters, 'presionSistolica');
+  if (lastPAEncounter && lastPAEncounter.presionSistolica && lastPAEncounter.presionDiastolica) {
+    const { presionSistolica: pas, presionDiastolica: pad, fechaAtencion } = lastPAEncounter;
+    const meta = edad >= 80 ? rules.metasHTA.mayorIgual80 : rules.metasHTA.menor80;
+    
+    if (pas < meta.pas && pad < meta.pad) {
+      newPatientData.compensationHTA = { status: 'Compensado', value: pas, goal: `<${meta.pas}/${meta.pad}`, date: fechaAtencion };
+    } else {
+      newPatientData.compensationHTA = { status: 'No Compensado', value: pas, goal: `<${meta.pas}/${meta.pad}`, date: fechaAtencion };
+    }
+  } else {
+    newPatientData.compensationHTA = { status: 'Sin Datos' };
+  }
+
+  // 2. Compensación DM2
+  const lastHba1cEncounter = getLatestEncounterWithValue(encounters, 'resultadoHemoglobinaGlicosilada');
+  if (lastHba1cEncounter && lastHba1cEncounter.resultadoHemoglobinaGlicosilada) {
+    const { resultadoHemoglobinaGlicosilada: hba1c, fechaAtencion } = lastHba1cEncounter;
+    const meta = edad >= 80 ? rules.metasDM2.mayorIgual80 : rules.metasDM2.menor80;
+
+    const vigenciaDate = new Date(fechaAtencion);
+    vigenciaDate.setMonth(vigenciaDate.getMonth() + rules.metasDM2.vigenciaMeses);
+
+    if (new Date() > vigenciaDate) {
+        newPatientData.compensationDM2 = { status: 'Sin Datos', value: hba1c, goal: 'Examen vencido', date: fechaAtencion };
+    } else if (hba1c < meta.hba1c) {
+        newPatientData.compensationDM2 = { status: 'Compensado', value: hba1c, goal: `<${meta.hba1c}%`, date: fechaAtencion };
+    } else {
+        newPatientData.compensationDM2 = { status: 'No Compensado', value: hba1c, goal: `<${meta.hba1c}%`, date: fechaAtencion };
+    }
+  } else {
+     newPatientData.compensationDM2 = { status: 'Sin Datos' };
+  }
+
+  // 3. Nivel de Riesgo y Comorbilidades
+  const lastRiskEncounter = getLatestEncounterWithValue(encounters, 'riesgoCardiovascular');
+  const riskLevel = lastRiskEncounter?.riesgoCardiovascular ?? 'Desconocido';
+  newPatientData.riskLevel = ['Bajo', 'Medio', 'Alto', 'Muy Alto'].includes(riskLevel) ? riskLevel as any : 'Desconocido';
+  
+  const comorbidities = new Set<string>();
+  encounters.forEach(e => {
+    if (e.factoresRiesgo) {
+        Object.entries(e.factoresRiesgo).forEach(([key, value]) => {
+            if(value) comorbidities.add(key);
+        })
+    }
+  });
+  newPatientData.comorbidities = Array.from(comorbidities);
+
+
+  // Aquí irían más cálculos (LDL, Vigencias, Próxima Cita, etc.)
+  
+  return { updatedPatient: newPatientData };
+}

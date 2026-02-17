@@ -1,0 +1,108 @@
+"use client";
+
+import type { Encounter } from "@/lib/types";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import {
+    Heart, Weight, Ruler, BarChart3, Droplets, TestTube2, Thermometer,
+    Beaker, Filter, Scaling, UserMd
+} from "lucide-react";
+
+type EncounterCardProps = {
+  encounter: Encounter;
+};
+
+function InfoItem({
+  icon: Icon,
+  label,
+  value,
+  unit,
+}: {
+  icon: React.ElementType;
+  label: string;
+  value?: string | number | null;
+  unit?: string;
+}) {
+  const displayValue = value ?? 'N/A';
+
+  if (displayValue === 'N/A' || displayValue === '') {
+    return null;
+  }
+  
+  return (
+    <div className="flex items-start gap-3">
+      <Icon className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0" />
+      <div className="flex-1">
+        <p className="text-xs text-muted-foreground">{label}</p>
+        <p className="text-sm font-medium">
+          {displayValue} {unit ?? ''}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+export function EncounterCard({ encounter }: EncounterCardProps) {
+  
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base flex justify-between items-center">
+            <span>Atención del {new Date(encounter.fechaAtencion).toLocaleDateString('es-CL')}</span>
+            {encounter.riesgoCardiovascular && <Badge variant="outline">{encounter.riesgoCardiovascular}</Badge>}
+        </CardTitle>
+        <CardDescription className="flex items-center gap-2 !mt-2 text-xs">
+            <UserMd className="h-3 w-3"/> 
+            <span>{encounter.professional?.name || 'Profesional no registrado'} ({encounter.professional?.type || 'N/A'})</span>
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        <div>
+            <h4 className="font-semibold text-sm mb-4">Métricas Vitales</h4>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <InfoItem icon={Weight} label="Peso" value={encounter.pesoKg} unit="kg" />
+                <InfoItem icon={Ruler} label="Talla" value={encounter.tallaCm} unit="cm" />
+                <InfoItem icon={BarChart3} label="IMC" value={encounter.imc?.toFixed(1)} />
+                <InfoItem icon={Ruler} label="Circ. Cintura" value={encounter.circunferenciaCintura} unit="cm" />
+                <InfoItem
+                  icon={Heart}
+                  label="P. Arterial"
+                  value={encounter.presionSistolica && encounter.presionDiastolica ? `${encounter.presionSistolica} / ${encounter.presionDiastolica}` : undefined}
+                  unit="mmHg"
+                />
+                <InfoItem icon={Thermometer} label="Glicemia" value={encounter.glicemia} unit="mg/dL" />
+            </div>
+        </div>
+
+         <div>
+            <h4 className="font-semibold text-sm mb-4">Resultados de Laboratorio</h4>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <InfoItem icon={TestTube2} label="Colesterol Total" value={encounter.colesterolTotal} unit="mg/dL" />
+                <InfoItem icon={TestTube2} label="Colesterol HDL" value={encounter.colesterolHDL} unit="mg/dL" />
+                <InfoItem icon={TestTube2} label="Colesterol LDL" value={encounter.colesterolLDL} unit="mg/dL" />
+                <InfoItem icon={Droplets} label="Triglicéridos" value={encounter.trigliceridos} unit="mg/dL" />
+                <InfoItem icon={Beaker} label="Hb Glicosilada" value={encounter.resultadoHemoglobinaGlicosilada?.toFixed(1)} unit="%" />
+                <InfoItem icon={Filter} label="VFG" value={encounter.velocidadFiltracionGlomerular} unit="ml/min/1.73m²" />
+                <InfoItem icon={Scaling} label="RAC" value={encounter.razonAlbuminaCreatinina} unit="mg/g" />
+            </div>
+        </div>
+        
+        {encounter.diagnosticos && encounter.diagnosticos.length > 0 && (
+            <div>
+                 <h4 className="font-semibold text-sm mb-4">Diagnósticos (CIE-10)</h4>
+                 <div className="flex flex-wrap gap-2">
+                    {encounter.diagnosticos.map(dx => <Badge key={dx} variant="secondary">{dx}</Badge>)}
+                 </div>
+            </div>
+        )}
+
+      </CardContent>
+    </Card>
+  );
+}

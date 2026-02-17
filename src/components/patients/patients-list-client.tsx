@@ -1,4 +1,3 @@
-
 "use client";
 
 import * as React from "react";
@@ -20,9 +19,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { ChevronRight, Upload, Trash2, Loader2 } from "lucide-react";
-import { format, parseISO } from "date-fns";
-import { es } from "date-fns/locale";
+import { ChevronRight, Upload, Trash2, Loader2, ShieldCheck, ShieldAlert, AlertTriangle } from "lucide-react";
 import { UploadDialog } from "@/components/upload/upload-dialog";
 import {
   AlertDialog,
@@ -34,39 +31,49 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Input } from "../ui/input";
 
 type PatientsListClientProps = {
   patients: Patient[];
 };
 
-export function PatientsListClient({ patients: allAttentions }: PatientsListClientProps) {
+const CompensationBadge = ({ status }: { status?: 'Compensado' | 'No Compensado' | 'Sin Datos' }) => {
+  if (status === 'Compensado') {
+    return <Badge variant="default" className="bg-green-600 hover:bg-green-700"><ShieldCheck className="mr-1.5 h-3.5 w-3.5" />Compensado</Badge>;
+  }
+  if (status === 'No Compensado') {
+    return <Badge variant="destructive"><ShieldAlert className="mr-1.5 h-3.5 w-3.5" />No Compensado</Badge>;
+  }
+  return <Badge variant="secondary">Sin Datos</Badge>;
+};
+
+export function PatientsListClient({ patients: initialPatients }: PatientsListClientProps) {
   const [isUploadDialogOpen, setIsUploadDialogOpen] = React.useState(false);
   const [isDeleting, setIsDeleting] = React.useState(false);
   const [isAlertOpen, setIsAlertOpen] = React.useState(false);
-  
+  const [searchTerm, setSearchTerm] = React.useState("");
+
   const firestore = useFirestore();
   const { refetchPatients } = usePatientsContext();
   const { toast } = useToast();
 
-  // Agrupamos las atenciones por paciente y nos quedamos con la más reciente
   const patients = React.useMemo(() => {
-    const patientMap = new Map<string, Patient>();
-    allAttentions.forEach(attention => {
-      if (!attention.id) return;
-      const existing = patientMap.get(attention.id);
-      if (!existing || new Date(attention.fechaAtencion || 0) > new Date(existing.fechaAtencion || 0)) {
-        patientMap.set(attention.id, attention);
-      }
+    if (!searchTerm) return initialPatients;
+    const lowercasedFilter = searchTerm.toLowerCase();
+    return initialPatients.filter(patient => {
+        return (
+            patient.nombre.toLowerCase().includes(lowercasedFilter) ||
+            patient.id.includes(lowercasedFilter)
+        );
     });
-    return Array.from(patientMap.values());
-  }, [allAttentions]);
-
+  }, [initialPatients, searchTerm]);
 
   const getRiskVariant = (
-    risk?: "Bajo" | "Medio" | "Alto"
+    risk?: "Bajo" | "Medio" | "Alto" | "Muy Alto"
   ): "default" | "secondary" | "destructive" => {
     switch (risk) {
       case "Alto":
+      case "Muy Alto":
         return "destructive";
       case "Medio":
         return "secondary";
@@ -75,29 +82,7 @@ export function PatientsListClient({ patients: allAttentions }: PatientsListClie
         return "default";
     }
   };
-
-  const formatDate = (dateValue?: string | number) => {
-    if (!dateValue) {
-      return "N/A";
-    }
-    try {
-      if (typeof dateValue === 'number') {
-        const excelEpoch = new Date(Date.UTC(1899, 11, 30));
-        const date = new Date(excelEpoch.getTime() + dateValue * 24 * 60 * 60 * 1000);
-        return format(date, "dd/MM/yyyy", { locale: es });
-      }
-      const date = parseISO(String(dateValue));
-      return format(date, "dd/MM/yyyy", { locale: es });
-    } catch {
-      return String(dateValue);
-    }
-  };
   
-  const getDiagnoses = (patient: Patient) => {
-    const diagnoses = [patient.diagnostico1, patient.diagnostico2, patient.diagnostico3].filter(Boolean);
-    return diagnoses.length > 0 ? diagnoses.join(', ') : 'N/A';
-  }
-
   const handleDeleteAll = async () => {
     setIsDeleting(true);
     try {
@@ -105,22 +90,28 @@ export function PatientsListClient({ patients: allAttentions }: PatientsListClie
             throw new Error("Firestore no está disponible.");
         }
 
-        const patientsCollection = collection(firestore, "basedatos");
+        const patientsCollection = collection(firestore, "patients");
         const querySnapshot = await getDocs(patientsCollection);
 
         if (querySnapshot.empty) {
             toast({ title: "No hay nada que borrar", description: "La base de datos ya está vacía." });
             setIsAlertOpen(false);
-            setIsDeleting(false);
+setIsDeleting(false);
             return;
         }
 
-        const BATCH_SIZE = 500;
+        const BATCH_SIZE = 100;
         let batch = writeBatch(firestore);
         let count = 0;
 
-        for (const doc of querySnapshot.docs) {
-            batch.delete(doc.ref);
+        for (const docSnapshot of querySnapshot.docs) {
+            // También necesitamos eliminar la subcolección de encuentros
+            const encountersCollection = collection(firestore, `patients/${docSnapshot.id}/encounters`);
+            const encountersSnapshot = await getDocs(encountersCollection);
+            for (const encounterDoc of encountersSnapshot.docs) {
+                batch.delete(encounterDoc.ref);
+            }
+            batch.delete(docSnapshot.ref);
             count++;
             if (count % BATCH_SIZE === 0) {
                 await batch.commit();
@@ -128,19 +119,19 @@ export function PatientsListClient({ patients: allAttentions }: PatientsListClie
             }
         }
         
-        if (count % BATCH_SIZE !== 0) {
+        if (count % BATCH_SIZE !== 0 || querySnapshot.size < BATCH_SIZE) {
             await batch.commit();
         }
 
         toast({
             title: "Éxito",
-            description: `Se han eliminado ${querySnapshot.size} registros de atenciones.`,
+            description: `Se han eliminado ${querySnapshot.size} pacientes y todos sus registros.`,
         });
 
-        await refetchPatients();
+        refetchPatients();
 
     } catch (error) {
-        console.error("Error eliminando las atenciones:", error);
+        console.error("Error eliminando los pacientes:", error);
         toast({
             variant: "destructive",
             title: "Error al Eliminar",
@@ -157,73 +148,84 @@ export function PatientsListClient({ patients: allAttentions }: PatientsListClie
     <>
       <PageHeader
         title="Pacientes"
-        description="Explore y gestione los registros de todos los pacientes."
+        description="Explore y gestione los registros de todos los pacientes del programa."
       >
         <div className="flex items-center gap-2">
             <Button onClick={() => setIsUploadDialogOpen(true)}>
                 <Upload className="mr-2 h-4 w-4" />
-                Subir Datos
+                Importar Datos
             </Button>
-            <Button variant="destructive" onClick={() => setIsAlertOpen(true)} disabled={allAttentions.length === 0}>
+            <Button variant="destructive" onClick={() => setIsAlertOpen(true)} disabled={initialPatients.length === 0}>
                 <Trash2 className="mr-2 h-4 w-4" />
-                Eliminar Registros
+                Eliminar Todo
             </Button>
         </div>
       </PageHeader>
       <Card>
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Nombre</TableHead>
-                <TableHead className="hidden sm:table-cell">Última Atención</TableHead>
-                <TableHead>Diagnóstico Principal</TableHead>
-                <TableHead>Riesgo</TableHead>
-                <TableHead>
-                  <span className="sr-only">Acciones</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {patients.length > 0 ? (
-                patients.map((patient) => (
-                  <TableRow key={patient.id}>
-                    <TableCell className="font-medium">
-                      <div className="flex flex-col">
-                        <span>{patient.nombre}</span>
-                        <span className="text-xs text-muted-foreground md:hidden">
-                          {formatDate(patient.fechaAtencion)}
-                        </span>
-                      </div>
-                    </TableCell>
-                    <TableCell className="hidden sm:table-cell">{formatDate(patient.fechaAtencion)}</TableCell>
-                    <TableCell className="hidden md:table-cell truncate max-w-xs">
-                      {patient.diagnostico1 || 'N/A'}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={getRiskVariant(patient.riesgoCardiovascular)}>
-                        {patient.riesgoCardiovascular || 'N/A'}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button variant="ghost" size="icon" asChild>
-                        <Link href={`/patients/${patient.id}`}>
-                          <ChevronRight className="h-4 w-4" />
-                          <span className="sr-only">Ver Historial</span>
-                        </Link>
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))
-              ) : (
+        <CardContent className="p-4 space-y-4">
+          <Input 
+            placeholder="Buscar por nombre o RUT..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
+          <div className="border rounded-lg overflow-hidden">
+            <Table>
+              <TableHeader>
                 <TableRow>
-                    <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
-                        No hay pacientes registrados. Sube un archivo para empezar.
-                    </TableCell>
+                  <TableHead>Nombre</TableHead>
+                  <TableHead>Edad</TableHead>
+                  <TableHead>Comp. HTA</TableHead>
+                  <TableHead>Comp. DM2</TableHead>
+                  <TableHead>Riesgo CV</TableHead>
+                  <TableHead>
+                    <span className="sr-only">Acciones</span>
+                  </TableHead>
                 </TableRow>
-              )}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {patients.length > 0 ? (
+                  patients.map((patient) => (
+                    <TableRow key={patient.id}>
+                      <TableCell className="font-medium">
+                        <div className="flex flex-col">
+                          <span>{patient.nombre}</span>
+                          <span className="text-xs text-muted-foreground">
+                            RUT: {patient.id}
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell>{patient.edadAnos}</TableCell>
+                      <TableCell>
+                        <CompensationBadge status={patient.compensationHTA?.status} />
+                      </TableCell>
+                      <TableCell>
+                        <CompensationBadge status={patient.compensationDM2?.status} />
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={getRiskVariant(patient.riskLevel)}>
+                           {patient.riskLevel || 'N/A'}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button variant="ghost" size="icon" asChild>
+                          <Link href={`/patients/${patient.id}`}>
+                            <ChevronRight className="h-4 w-4" />
+                            <span className="sr-only">Ver Historial</span>
+                          </Link>
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                ) : (
+                  <TableRow>
+                      <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
+                          No hay pacientes registrados. Sube un archivo para empezar.
+                      </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </div>
         </CardContent>
       </Card>
       <UploadDialog isOpen={isUploadDialogOpen} onOpenChange={setIsUploadDialogOpen} />
@@ -234,7 +236,7 @@ export function PatientsListClient({ patients: allAttentions }: PatientsListClie
             <AlertDialogTitle>¿Estás absolutamente seguro?</AlertDialogTitle>
             <AlertDialogDescription>
               Esta acción es irreversible y eliminará permanentemente los
-              {' '}<strong>{allAttentions.length}</strong> registros de atenciones de la base de datos.
+              {' '}<strong>{initialPatients.length}</strong> pacientes y todos sus controles de la base de datos.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

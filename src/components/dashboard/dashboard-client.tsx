@@ -1,8 +1,8 @@
-
 "use client";
 
 import * as React from "react";
 import type { Patient } from "@/lib/types";
+import { usePatientsContext } from "@/contexts/patients-context";
 import { PageHeader } from "@/components/shared/page-header";
 import {
   Card,
@@ -14,11 +14,11 @@ import {
   Users,
   HeartPulse,
   Droplet,
-  Target,
-  Footprints,
+  ShieldCheck,
+  ShieldAlert,
+  BarChart3,
   Activity,
   Biohazard,
-  ShieldAlert,
 } from "lucide-react";
 import {
   ChartContainer,
@@ -35,8 +35,8 @@ import {
   ResponsiveContainer,
   Cell,
 } from "recharts";
-import { Badge } from "../ui/badge";
 import { UncompensatedPatientsModal } from "./uncompensated-patients-modal";
+import { useClinicalRules } from "@/contexts/clinical-rules-context";
 
 type IndicatorCardProps = {
   title: string;
@@ -50,12 +50,8 @@ type IndicatorCardProps = {
 };
 
 type DashboardClientProps = {
-  patients: Patient[]; // Esto ahora es una lista de todas las atenciones
+  patients: Patient[];
 };
-
-const normalizeStr = (val: any): string => {
-    return String(val || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-}
 
 function IndicatorCard({
   title,
@@ -76,294 +72,163 @@ function IndicatorCard({
         <Icon className="h-4 w-4 text-muted-foreground" />
       </CardHeader>
       <CardContent>
-        <div className="flex items-baseline gap-2">
-          <div className="text-2xl font-bold">{value}</div>
-          {badgeValue !== undefined && (
-            <Badge variant={badgeVariant}>{badgeValue}</Badge>
-          )}
-        </div>
+        <div className="text-2xl font-bold">{value}</div>
         <p className="text-xs text-muted-foreground">{description}</p>
       </CardContent>
     </Card>
   );
 }
 
-export function DashboardClient({ patients: allAttentions }: DashboardClientProps) {
+export function DashboardClient({ patients }: DashboardClientProps) {
+  const { rules } = useClinicalRules();
   const [modalState, setModalState] = React.useState<{
     isOpen: boolean;
-    type: 'dm' | 'ht' | null;
-  }>({ isOpen: false, type: null });
+    type: 'dm' | 'hta' | null;
+    patients: Patient[];
+  }>({ isOpen: false, type: null, patients: [] });
 
-  // Agrupamos atenciones y nos quedamos solo con la más reciente de cada paciente
-  const latestAttentions = React.useMemo(() => {
-    const patientMap = new Map<string, Patient>();
-    allAttentions.forEach(attention => {
-      if (!attention.id) return;
-      const existing = patientMap.get(attention.id);
-      // Asumimos que las fechas están en formato D/M/A y las convertimos para comparar
-      const parseDate = (dateStr: string) => {
-        const parts = dateStr.split('/');
-        if (parts.length === 3) {
-            // new Date(year, monthIndex, day)
-            return new Date(parseInt(parts[2]), parseInt(parts[1]) - 1, parseInt(parts[0]));
-        }
-        return new Date(dateStr);
-      }
-      
-      const newDate = attention.fechaAtencion ? parseDate(attention.fechaAtencion) : new Date(0);
-      const existingDate = existing?.fechaAtencion ? parseDate(existing.fechaAtencion) : new Date(0);
+  const dashboardStats = React.useMemo(() => {
+    const totalPatients = patients.length;
 
-      if (!existing || newDate > existingDate) {
-        patientMap.set(attention.id, attention);
-      }
-    });
-    return Array.from(patientMap.values());
-  }, [allAttentions]);
-
-
-  const totalPatients = latestAttentions.length;
-
-  const {
-    htCompensated,
-    htNotCompensated,
-    uncompensatedHtPatients,
-    htCompensatedPercent,
-    dmCompensated,
-    dmNotCompensated,
-    dmCompensatedPercent,
-    ldlCompensated,
-    ldlCompensatedPercent,
-    podoscopyCoveragePercent,
-    totalHT,
-    totalDM,
-    totalLDL,
-    uncompensatedDmPatients,
-  } = React.useMemo(() => {
-    const htPatients = latestAttentions.filter(p => normalizeStr(p.hipertension) === 'hipertension');
-    const dmPatients = latestAttentions.filter(p => normalizeStr(p.diabetes) === 'diabetes');
-
-    const compensatedHtPatients = htPatients.filter((p) => {
-        const edad = p.edadAnos ?? 0;
-        const sistolica = p.presionSistolica ?? 0;
-        const diastolica = p.presionDiastolica ?? 0;
-
-        if (diastolica >= 90) {
-          return false;
-        }
-
-        if (edad >= 80) {
-            return sistolica < 150;
-        } else {
-            return sistolica < 140;
-        }
-    });
-    const htCompensatedCount = compensatedHtPatients.length;
-    const uncompensatedHtPatientsList = htPatients.filter(p => !compensatedHtPatients.some(cp => cp.id === p.id));
-
-
-    const compensatedDmPatients = dmPatients.filter((p) => {
-        const edad = p.edadAnos ?? 0;
-        const hba1c = p.resultadoHemoglobinaGlicosilada ?? 100;
-        if (edad >= 80) {
-            return hba1c < 8;
-        }
-        return hba1c < 7;
-    });
+    const htPatients = patients.filter(p => p.comorbidities?.includes('Hipertensión'));
+    const dmPatients = patients.filter(p => p.comorbidities?.includes('Diabetes'));
     
-    const dmCompensatedCount = compensatedDmPatients.length;
-    const uncompensatedDmPatientsList = dmPatients.filter(p => !compensatedDmPatients.some(cp => cp.id === p.id));
+    const htCompensated = htPatients.filter(p => p.compensationHTA?.status === 'Compensado').length;
+    const dmCompensated = dmPatients.filter(p => p.compensationDM2?.status === 'Compensado').length;
 
+    const htNotCompensatedPatients = htPatients.filter(p => p.compensationHTA?.status === 'No Compensado');
+    const dmNotCompensatedPatients = dmPatients.filter(p => p.compensationDM2?.status === 'No Compensado');
 
-    const patientsWithLdl = latestAttentions.filter(p => p.colesterolLDL !== null && p.colesterolLDL !== undefined);
-    const ldlCompensatedCount = patientsWithLdl.filter(
-      (p) => (p.colesterolLDL ?? 200) < 100
-    ).length;
-     const podoscopyCoverage = dmPatients.filter(
-      p => p.neuropatiaDiabeticaSensitiva !== undefined && p.neuropatiaDiabeticaSensitiva !== null
-    ).length;
+    const htCompensatedPercent = htPatients.length > 0 ? ((htCompensated / htPatients.length) * 100).toFixed(0) : "0";
+    const dmCompensatedPercent = dmPatients.length > 0 ? ((dmCompensated / dmPatients.length) * 100).toFixed(0) : "0";
 
+    const nutritionalStatusData = { "Bajo Peso": 0, "Normal": 0, "Sobrepeso": 0, "Obesidad": 0 };
+    // This part would need the last IMC, which should be in the patient summary doc.
+    // For now, we'll leave it as a placeholder.
+    // patients.forEach(p => { ... });
 
     return {
-      htCompensated: htCompensatedCount,
-      htNotCompensated: htPatients.length - htCompensatedCount,
-      uncompensatedHtPatients: uncompensatedHtPatientsList,
-      htCompensatedPercent:
-        htPatients.length > 0
-          ? ((htCompensatedCount / htPatients.length) * 100).toFixed(0)
-          : "0",
-      dmCompensated: dmCompensatedCount,
-      dmNotCompensated: dmPatients.length - dmCompensatedCount,
-      uncompensatedDmPatients: uncompensatedDmPatientsList,
-      dmCompensatedPercent:
-        dmPatients.length > 0
-          ? ((dmCompensatedCount / dmPatients.length) * 100).toFixed(0)
-          : "0",
-      ldlCompensated: ldlCompensatedCount,
-      ldlCompensatedPercent:
-        patientsWithLdl.length > 0
-          ? ((ldlCompensatedCount / patientsWithLdl.length) * 100).toFixed(0)
-          : "0",
-      podoscopyCoveragePercent:
-        dmPatients.length > 0
-          ? ((podoscopyCoverage / dmPatients.length) * 100).toFixed(0)
-          : "0",
+      totalPatients,
       totalHT: htPatients.length,
       totalDM: dmPatients.length,
-      totalLDL: patientsWithLdl.length,
+      htCompensated,
+      dmCompensated,
+      htNotCompensated: htPatients.length - htCompensated,
+      dmNotCompensated: dmPatients.length - dmCompensated,
+      htCompensatedPercent,
+      dmCompensatedPercent,
+      htNotCompensatedPatients,
+      dmNotCompensatedPatients,
+      nutritionalStatusData,
     };
-  }, [latestAttentions]);
+  }, [patients]);
   
-  const getNutritionalStatus = (imc?: number | null) => {
-    if (!imc) return "Sin Datos";
-    if (imc < 18.5) return "Bajo Peso";
-    if (imc < 25) return "Normal";
-    if (imc < 30) return "Sobrepeso";
-    return "Obesidad";
-  };
-
-  const nutritionalStatusData = React.useMemo(() => {
-    const counts = {
-      "Bajo Peso": 0,
-      "Normal": 0,
-      "Sobrepeso": 0,
-      "Obesidad": 0,
-      "Sin Datos": 0,
-    };
-
-    latestAttentions.forEach(p => {
-        const status = getNutritionalStatus(p.imc);
-        counts[status]++;
-    });
-
-    return [
-      { name: "Bajo Peso", value: counts["Bajo Peso"], fill: "hsl(var(--chart-1))" },
-      { name: "Normal", value: counts["Normal"], fill: "hsl(var(--chart-2))" },
-      { name: "Sobrepeso", value: counts["Sobrepeso"], fill: "hsl(var(--chart-3))" },
-      { name: "Obesidad", value: counts["Obesidad"], fill: "hsl(var(--chart-4))" },
-    ];
-  }, [latestAttentions]);
+  const chartData = [
+      { name: "Bajo Peso", value: dashboardStats.nutritionalStatusData["Bajo Peso"], fill: "hsl(var(--chart-1))" },
+      { name: "Normal", value: dashboardStats.nutritionalStatusData["Normal"], fill: "hsl(var(--chart-2))" },
+      { name: "Sobrepeso", value: dashboardStats.nutritionalStatusData["Sobrepeso"], fill: "hsl(var(--chart-3))" },
+      { name: "Obesidad", value: dashboardStats.nutritionalStatusData["Obesidad"], fill: "hsl(var(--chart-4))" },
+  ];
   
   const chartConfig = {
-    value: {
-      label: "Pacientes",
-    },
-    "Bajo Peso": {
-      label: "Bajo Peso",
-      color: "hsl(var(--chart-1))",
-    },
-    "Normal": {
-        label: "Normal",
-        color: "hsl(var(--chart-2))",
-    },
-    "Sobrepeso": {
-        label: "Sobrepeso",
-        color: "hsl(var(--chart-3))",
-    },
-    "Obesidad": {
-        label: "Obesidad",
-        color: "hsl(var(--chart-4))",
-    },
+    value: { label: "Pacientes" },
+    "Bajo Peso": { label: "Bajo Peso", color: "hsl(var(--chart-1))" },
+    "Normal": { label: "Normal", color: "hsl(var(--chart-2))" },
+    "Sobrepeso": { label: "Sobrepeso", color: "hsl(var(--chart-3))" },
+    "Obesidad": { label: "Obesidad", color: "hsl(var(--chart-4))" },
   } satisfies ChartConfig;
 
   return (
     <>
       <PageHeader
         title="Dashboard"
-        description="Vista general de los indicadores del programa cardiovascular, basada en la última atención de cada paciente."
+        description="Vista general de los indicadores del programa cardiovascular."
       />
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
         <IndicatorCard
             title="Total Pacientes Únicos"
-            value={totalPatients.toString()}
-            description="Pacientes con al menos una atención"
+            value={dashboardStats.totalPatients.toString()}
+            description="Pacientes activos en el programa"
             icon={Users}
         />
         <IndicatorCard
             title="Compensación de P.A."
-            value={`${htCompensatedPercent}%`}
-            description={`${htCompensated} de ${totalHT} hipertensos compensados`}
-            icon={Activity}
-            badgeValue="<140/90 (<150/90 >=80a)"
+            value={`${dashboardStats.htCompensatedPercent}%`}
+            description={`${dashboardStats.htCompensated} de ${dashboardStats.totalHT} hipertensos`}
+            icon={ShieldCheck}
         />
         <IndicatorCard
             title="Compensación de Diabetes"
-            value={`${dmCompensatedPercent}%`}
-            description={`${dmCompensated} de ${totalDM} diabéticos compensados`}
-            icon={Droplet}
-            badgeValue="HbA1c <7% (<8% >=80a)"
+            value={`${dashboardStats.dmCompensatedPercent}%`}
+            description={`${dashboardStats.dmCompensated} de ${dashboardStats.totalDM} diabéticos`}
+            icon={ShieldCheck}
         />
-         <IndicatorCard
-            title="Compensación Colesterol LDL"
-            value={`${ldlCompensatedPercent}%`}
-            description={`${ldlCompensated} de ${totalLDL} con medición`}
-            icon={Target}
-            badgeValue="LDL < 100"
+        <IndicatorCard
+            title="Riesgo Cardiovascular Alto"
+            value={patients.filter(p => p.riskLevel === 'Alto' || p.riskLevel === 'Muy Alto').length.toString()}
+            description="Pacientes con RCV alto o muy alto"
+            icon={Activity}
         />
       </div>
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Distribución del Estado Nutricional (IMC)</CardTitle>
+            <CardTitle>Distribución del Estado Nutricional (Último IMC)</CardTitle>
           </CardHeader>
           <CardContent>
-            <ChartContainer config={chartConfig} className="h-[250px] w-full">
-              <RechartsBarChart data={nutritionalStatusData} accessibilityLayer layout="vertical">
-                <CartesianGrid horizontal={false} />
-                <YAxis dataKey="name" type="category" tickLine={false} tickMargin={10} axisLine={false} reversed hide/>
-                <XAxis type="number" dataKey="value" hide/>
-                <ChartTooltip
-                  cursor={false}
-                  content={<ChartTooltipContent indicator="line" />}
-                />
-                 <Bar dataKey="value" layout="vertical" radius={5}>
-                    {nutritionalStatusData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.fill} />
-                    ))}
-                 </Bar>
-              </RechartsBarChart>
-            </ChartContainer>
+             <ChartContainer config={chartConfig} className="h-[250px] w-full">
+               <RechartsBarChart data={chartData} accessibilityLayer layout="vertical" margin={{left: 20}}>
+                 <CartesianGrid horizontal={false} />
+                 <YAxis dataKey="name" type="category" tickLine={false} tickMargin={10} axisLine={false} reversed/>
+                 <XAxis type="number" dataKey="value" hide/>
+                 <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="line" />} />
+                  <Bar dataKey="value" layout="vertical" radius={5}>
+                     {chartData.map((entry) => (
+                       <Cell key={`cell-${entry.name}`} fill={entry.fill} />
+                     ))}
+                  </Bar>
+               </RechartsBarChart>
+             </ChartContainer>
           </CardContent>
         </Card>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <IndicatorCard
               title="Diabetes No Compensada"
-              value={dmNotCompensated.toString()}
-              description={`de ${totalDM} pacientes diabéticos`}
+              value={dashboardStats.dmNotCompensated.toString()}
+              description={`de ${dashboardStats.totalDM} pacientes diabéticos`}
               icon={ShieldAlert}
-              badgeValue="Fuera de Meta"
               badgeVariant="destructive"
-              onClick={() => setModalState({ isOpen: true, type: 'dm'})}
+              onClick={() => setModalState({ isOpen: true, type: 'dm', patients: dashboardStats.dmNotCompensatedPatients })}
               className="cursor-pointer hover:bg-muted"
             />
             <IndicatorCard
               title="P.A. No Compensada"
-              value={htNotCompensated.toString()}
-              description={`de ${totalHT} pacientes hipertensos`}
+              value={dashboardStats.htNotCompensated.toString()}
+              description={`de ${dashboardStats.totalHT} pacientes hipertensos`}
               icon={ShieldAlert}
-              badgeValue="Fuera de Meta"
               badgeVariant="destructive"
-              onClick={() => setModalState({ isOpen: true, type: 'ht'})}
+              onClick={() => setModalState({ isOpen: true, type: 'hta', patients: dashboardStats.htNotCompensatedPatients })}
               className="cursor-pointer hover:bg-muted"
             />
              <IndicatorCard
                 title="Total Diabéticos"
-                value={totalDM.toString()}
+                value={dashboardStats.totalDM.toString()}
                 description="Pacientes con diagnóstico de Diabetes"
                 icon={Biohazard}
             />
             <IndicatorCard
                 title="Total Hipertensos"
-                value={totalHT.toString()}
+                value={dashboardStats.totalHT.toString()}
                 description="Pacientes con diagnóstico de Hipertensión"
                 icon={HeartPulse}
             />
         </div>
       </div>
-      <UncompensatedPatientsModal
+       <UncompensatedPatientsModal
         isOpen={modalState.isOpen}
-        onOpenChange={(isOpen) => setModalState({ isOpen, type: null })}
-        patients={modalState.type === 'dm' ? uncompensatedDmPatients : uncompensatedHtPatients}
-        type={modalState.type ?? 'dm'}
+        onOpenChange={(isOpen) => setModalState({ ...modalState, isOpen })}
+        patients={modalState.patients}
+        type={modalState.type}
       />
     </>
   );

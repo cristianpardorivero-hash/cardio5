@@ -1,24 +1,28 @@
 "use client";
 
 import * as React from 'react';
-import { usePatientHistory } from "@/hooks/use-patients";
+import { usePatient, usePatientEncounters } from "@/hooks/use-patients";
 import { notFound } from "next/navigation";
-import { PatientHistory } from "@/components/patients/patient-history";
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { PageHeader } from "@/components/shared/page-header";
+import { PatientSummaryCard } from '@/components/patients/patient-summary-card';
+import { EncounterCard } from '@/components/patients/encounter-card';
 
 type PatientPageProps = {
   params: {
-    id: string; // Este ID es el RUT del paciente
+    id: string; // Este ID es el RUT normalizado del paciente
   };
 };
 
 export default function PatientPage({ params }: PatientPageProps) {
-  const { attentions, loading } = usePatientHistory(params.id);
+  const { patient, loading: loadingPatient } = usePatient(params.id);
+  const { encounters, loading: loadingEncounters } = usePatientEncounters(params.id);
 
-  if (loading) {
+  const isLoading = loadingPatient || loadingEncounters;
+
+  if (isLoading) {
     return (
       <div className="flex items-center justify-center h-64">
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
@@ -26,17 +30,15 @@ export default function PatientPage({ params }: PatientPageProps) {
     );
   }
 
-  if (!attentions || attentions.length === 0) {
+  if (!patient) {
     notFound();
   }
-
-  const patientInfo = attentions[0]; // Usamos la atención más reciente para los datos generales
 
   return (
     <>
       <PageHeader
-        title={patientInfo.nombre || "Sin Nombre"}
-        description={`RUT: ${patientInfo.id}`}
+        title={patient.nombre || "Sin Nombre"}
+        description={`RUT: ${patient.id}`}
       >
         <Button variant="outline" asChild>
           <Link href="/patients">
@@ -45,7 +47,25 @@ export default function PatientPage({ params }: PatientPageProps) {
           </Link>
         </Button>
       </PageHeader>
-      <PatientHistory attentions={attentions} />
+      
+      <div className="grid gap-6 lg:grid-cols-12">
+        <div className="lg:col-span-4 xl:col-span-3 space-y-6">
+            <PatientSummaryCard patient={patient} />
+        </div>
+
+        <div className="lg:col-span-8 xl:col-span-9 space-y-6">
+            <h2 className="text-xl font-bold">Historial de Atenciones ({encounters?.length ?? 0})</h2>
+            {encounters && encounters.length > 0 ? (
+                encounters.map((encounter) => (
+                    <EncounterCard key={encounter.id} encounter={encounter} />
+                ))
+            ) : (
+                <div className="text-center py-12 text-muted-foreground">
+                    <p>No se encontraron atenciones para este paciente.</p>
+                </div>
+            )}
+        </div>
+      </div>
     </>
   );
 }

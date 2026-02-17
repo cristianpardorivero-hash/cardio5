@@ -1,88 +1,68 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
-import { collection, onSnapshot, doc, getDocs, query, orderBy, where } from 'firebase/firestore';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { collection, onSnapshot, doc, getDocs, query, orderBy, where, DocumentData, CollectionReference } from 'firebase/firestore';
 import { useFirestore } from '@/firebase';
-import type { Patient } from '@/lib/types';
-import { patientSchema } from '@/lib/schemas';
+import type { Patient, Encounter } from '@/lib/types';
+import { patientSchema, encounterSchema } from '@/lib/schemas';
+import { useCollection, useDoc } from '@/firebase/firestore/use-collection'; // Asumo que use-collection puede manejar subcolecciones
 
+// Hook para obtener la lista de resúmenes de pacientes
 export function useFetchPatients() {
   const firestore = useFirestore();
   const [patients, setPatients] = useState<Patient[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const fetchPatients = useCallback(async () => {
-    if (!firestore) return;
-    setLoading(true);
-    try {
-      // Ordenamos por nombre y luego por fecha para agrupar
-      const q = query(collection(firestore, 'basedatos'), orderBy('nombre'), orderBy('fechaAtencion', 'desc'));
-      const querySnapshot = await getDocs(q);
-      const patientsData = querySnapshot.docs.map(doc => {
-        const data = doc.data();
-        const parseResult = patientSchema.safeParse({ ...data, id: doc.id });
-        if (parseResult.success) {
-          return parseResult.data;
-        }
-        console.warn(`Invalid patient data from Firestore (ID: ${doc.id}), but displaying anyway:`, parseResult.error.flatten());
-        return { ...data, id: doc.id } as Patient;
-      });
-      setPatients(patientsData.filter((p): p is Patient => p !== null));
-    } catch (error) {
-      console.error("Error fetching patients:", error);
-    } finally {
-      setLoading(false);
-    }
+  const q = useMemo(() => {
+    if (!firestore) return null;
+    return query(collection(firestore, 'patients'), orderBy('nombre', 'asc'));
   }, [firestore]);
 
-  useEffect(() => {
-    fetchPatients();
-  }, [fetchPatients]);
+  const { data, isLoading } = useCollection<Patient>(q);
 
-  return { patients, loading, refetch: fetchPatients };
+  useEffect(() => {
+    setLoading(isLoading);
+    if (data) {
+      setPatients(data);
+    }
+  }, [data, isLoading]);
+
+  const refetch = useCallback(() => {
+    // La naturaleza en tiempo real de useCollection hace que el refetch sea automático,
+    // pero podemos mantener esta función por si se necesita una recarga manual en el futuro.
+  }, []);
+
+  return { patients, loading, refetch };
+}
+
+// Hook para obtener el resumen de un único paciente
+export function usePatient(patientId?: string) {
+    const firestore = useFirestore();
+    
+    const docRef = useMemo(() => {
+        if (!firestore || !patientId) return null;
+        return doc(firestore, 'patients', patientId);
+    }, [firestore, patientId]);
+
+    const { data, isLoading, error } = useDoc<Patient>(docRef);
+
+    return { patient: data, loading: isLoading, error };
 }
 
 
-export function usePatientHistory(patientId: string) {
-  const firestore = useFirestore();
-  const [attentions, setAttentions] = useState<Patient[]>([]);
-  const [loading, setLoading] = useState(true);
+// Hook para obtener el historial de controles (encounters) de un paciente
+export function usePatientEncounters(patientId?: string) {
+    const firestore = useFirestore();
 
-  useEffect(() => {
-    if (!patientId || !firestore) {
-        setLoading(false);
-        return;
-    };
+    const collectionRef = useMemo(() => {
+        if (!firestore || !patientId) return null;
+        return query(
+            collection(firestore, `patients/${patientId}/encounters`),
+            orderBy('fechaAtencion', 'desc')
+        );
+    }, [firestore, patientId]);
     
-    // Buscamos todas las atenciones que coincidan con el ID (RUT) del paciente
-    const q = query(
-        collection(firestore, 'basedatos'), 
-        where("id", "==", patientId),
-        orderBy('fechaAtencion', 'desc')
-    );
-
-    const unsubscribe = onSnapshot(q, 
-      (querySnapshot) => {
-        const attentionsData = querySnapshot.docs.map(doc => {
-            const data = doc.data();
-            const parseResult = patientSchema.safeParse({ ...data, docId: doc.id });
-             if (parseResult.success) {
-                return parseResult.data;
-            }
-            console.warn('Invalid attention data from Firestore, but displaying anyway:', parseResult.error.flatten());
-            return { ...data, docId: doc.id } as Patient;
-        });
-        setAttentions(attentionsData);
-        setLoading(false);
-      },
-      (error) => {
-        console.error("Error fetching patient history:", error);
-        setLoading(false);
-      }
-    );
-
-    return () => unsubscribe();
-  }, [firestore, patientId]);
-
-  return { attentions, loading };
+    const { data, isLoading, error } = useCollection<Encounter>(collectionRef);
+    
+    return { encounters: data, loading: isLoading, error };
 }
