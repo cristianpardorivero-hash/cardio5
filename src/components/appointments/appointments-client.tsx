@@ -1,6 +1,8 @@
+
 "use client";
 
 import * as React from "react";
+import * as XLSX from "xlsx";
 import { getApp } from "firebase/app";
 import { useCollection, useUser } from "@/firebase";
 import { collection, query, orderBy, where, Timestamp } from "firebase/firestore";
@@ -23,7 +25,8 @@ import { format, startOfToday } from "date-fns";
 import { es } from "date-fns/locale";
 import Link from 'next/link';
 import { Button } from "../ui/button";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Download } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 type AppointmentWithPatient = Appointment & { patientName?: string };
 
@@ -58,7 +61,7 @@ function AppointmentsTable({ appointments, isLoading }: { appointments: Appointm
             <TableBody>
                 <TableRow>
                     <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
-                        No se encontraron citas para esta categoría.
+                        No se encontraron citas que coincidan con los filtros seleccionados.
                     </TableCell>
                 </TableRow>
             </TableBody>
@@ -121,15 +124,8 @@ function AppointmentsTableWrapper({ appointments, isLoading }: { appointments: A
 }
 
 export function AppointmentsClient() {
-  React.useEffect(() => {
-    try {
-      const app = getApp();
-      console.log("🔥 projectId:", app.options.projectId);
-      console.log("🔥 authDomain:", app.options.authDomain);
-    } catch (e) {
-      console.error("🔥 Could not get Firebase App instance. Is it initialized?", e);
-    }
-  }, []);
+  const [activeTab, setActiveTab] = React.useState("upcoming");
+  const [professionalFilter, setProfessionalFilter] = React.useState("all");
 
   const firestore = useFirestore();
   const { user, isUserLoading } = useUser();
@@ -168,6 +164,69 @@ export function AppointmentsClient() {
   const { data: overdueAppointments, isLoading: loadingOverdue } = useCollection<Appointment>(overdueQuery);
   const { data: historyAppointments, isLoading: loadingHistory } = useCollection<Appointment>(historyQuery);
 
+  const allAppointments = React.useMemo(() => [
+    ...(upcomingAppointments || []),
+    ...(overdueAppointments || []),
+    ...(historyAppointments || [])
+  ], [upcomingAppointments, overdueAppointments, historyAppointments]);
+
+  const professionals = React.useMemo(() => {
+      const professionalSet = new Set<string>();
+      allAppointments.forEach(appt => {
+          if (appt.professional) {
+              professionalSet.add(appt.professional);
+          }
+      });
+      return ["all", ...Array.from(professionalSet).sort()];
+  }, [allAppointments]);
+
+  const filterAppointments = React.useCallback((appointments: AppointmentWithPatient[] | null) => {
+    if (!appointments) return [];
+    if (professionalFilter === "all") return appointments;
+    return appointments.filter(appt => appt.professional === professionalFilter);
+  }, [professionalFilter]);
+
+  const filteredUpcoming = React.useMemo(() => filterAppointments(upcomingAppointments), [upcomingAppointments, filterAppointments]);
+  const filteredOverdue = React.useMemo(() => filterAppointments(overdueAppointments), [overdueAppointments, filterAppointments]);
+  const filteredHistory = React.useMemo(() => filterAppointments(historyAppointments), [historyAppointments, filterAppointments]);
+
+  const handleDownload = () => {
+    let dataToExport: Appointment[] = [];
+    let sheetName = "Citas";
+
+    if (activeTab === 'upcoming') {
+        dataToExport = filteredUpcoming;
+        sheetName = 'Proximas_Citas';
+    } else if (activeTab === 'overdue') {
+        dataToExport = filteredOverdue;
+        sheetName = 'Citas_Atrasadas';
+    } else if (activeTab === 'history') {
+        dataToExport = filteredHistory;
+        sheetName = 'Historial_Citas';
+    }
+
+    if (dataToExport.length === 0) {
+        alert("No hay datos para exportar con los filtros seleccionados.");
+        return;
+    }
+
+    const worksheetData = dataToExport.map(appt => {
+        const scheduledDateObject = appt.scheduledDate?.toDate ? appt.scheduledDate.toDate() : new Date(appt.scheduledDate);
+        return {
+            "Fecha Programada": format(scheduledDateObject, 'dd/MM/yyyy'),
+            "Paciente": appt.patientName || 'N/A',
+            "RUT Paciente": appt.patientRut || 'N/A',
+            "Profesional": appt.professional,
+            "Estado": appt.status,
+        };
+    });
+
+    const worksheet = XLSX.utils.json_to_sheet(worksheetData);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
+    XLSX.writeFile(workbook, `${sheetName}.xlsx`);
+  };
+
   const isLoading = isUserLoading || (!user && (loadingUpcoming || loadingOverdue || loadingHistory));
 
   return (
@@ -175,23 +234,43 @@ export function AppointmentsClient() {
       <PageHeader
         title="Gestión de Citas"
         description="Administra las citas programadas, atrasadas y el historial de atenciones."
-      />
-      <Tabs defaultValue="upcoming">
-        <TabsList className="grid w-full grid-cols-3 md:w-[400px]">
-          <TabsTrigger value="upcoming">Próximas</TabsTrigger>
-          <TabsTrigger value="overdue">Atrasadas</TabsTrigger>
-          <TabsTrigger value="history">Historial</TabsTrigger>
-        </TabsList>
-        <TabsContent value="upcoming">
-          <AppointmentsTableWrapper appointments={upcomingAppointments || []} isLoading={isLoading || loadingUpcoming} />
-        </TabsContent>
-        <TabsContent value="overdue">
-          <AppointmentsTableWrapper appointments={overdueAppointments || []} isLoading={isLoading || loadingOverdue} />
-        </TabsContent>
-        <TabsContent value="history">
-          <AppointmentsTableWrapper appointments={historyAppointments || []} isLoading={isLoading || loadingHistory} />
-        </TabsContent>
-      </Tabs>
+      >
+        <Button onClick={handleDownload} variant="outline">
+          <Download className="mr-2 h-4 w-4" />
+          Descargar Reporte
+        </Button>
+      </PageHeader>
+      <div className="flex flex-col md:flex-row gap-4 items-center">
+        <Tabs defaultValue="upcoming" onValueChange={setActiveTab} className="w-full md:w-auto">
+          <TabsList className="grid w-full grid-cols-3 md:w-[400px]">
+            <TabsTrigger value="upcoming">Próximas</TabsTrigger>
+            <TabsTrigger value="overdue">Atrasadas</TabsTrigger>
+            <TabsTrigger value="history">Historial</TabsTrigger>
+          </TabsList>
+        </Tabs>
+         <Select value={professionalFilter} onValueChange={setProfessionalFilter}>
+            <SelectTrigger className="w-full md:w-[280px]">
+                <SelectValue placeholder="Filtrar por profesional..." />
+            </SelectTrigger>
+            <SelectContent>
+                {professionals.map(prof => (
+                    <SelectItem key={prof} value={prof}>
+                        {prof === 'all' ? 'Todos los profesionales' : prof}
+                    </SelectItem>
+                ))}
+            </SelectContent>
+        </Select>
+      </div>
+
+      <TabsContent value="upcoming" className="mt-0">
+          <AppointmentsTableWrapper appointments={filteredUpcoming} isLoading={isLoading || loadingUpcoming} />
+      </TabsContent>
+      <TabsContent value="overdue" className="mt-0">
+          <AppointmentsTableWrapper appointments={filteredOverdue} isLoading={isLoading || loadingOverdue} />
+      </TabsContent>
+      <TabsContent value="history" className="mt-0">
+          <AppointmentsTableWrapper appointments={filteredHistory} isLoading={isLoading || loadingHistory} />
+      </TabsContent>
     </>
   );
 }
