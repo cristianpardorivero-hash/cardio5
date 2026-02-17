@@ -35,8 +35,8 @@ service cloud.firestore {
       }
     }
 
-    // Reglas para las citas (corregida para permitir consultas de listado)
-    match /appointments/{appointment=**} {
+    // Reglas para las citas
+    match /appointments/{appointmentId} {
       allow read, write: if isSignedIn();
     }
 
