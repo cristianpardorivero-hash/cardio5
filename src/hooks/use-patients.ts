@@ -2,67 +2,64 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { collection, onSnapshot, doc, getDocs, query, orderBy, where, DocumentData, CollectionReference } from 'firebase/firestore';
-import { useFirestore } from '@/firebase';
+import { useFirestore, useUser } from '@/firebase';
 import type { Patient, Encounter } from '@/lib/types';
 import { patientSchema, encounterSchema } from '@/lib/schemas';
-import { useCollection, useDoc } from '@/firebase/firestore/use-collection'; // Asumo que use-collection puede manejar subcolecciones
+import { useCollection, useDoc } from '@/firebase/firestore/use-collection';
 
 // Hook para obtener la lista de resúmenes de pacientes
 export function useFetchPatients() {
   const firestore = useFirestore();
-  const [patients, setPatients] = useState<Patient[]>([]);
-  const [loading, setLoading] = useState(true);
-
+  const { user, isUserLoading } = useUser();
+  
   const q = useMemo(() => {
-    if (!firestore) return null;
+    if (!firestore || !user) return null;
     return query(collection(firestore, 'patients'), orderBy('nombre', 'asc'));
-  }, [firestore]);
+  }, [firestore, user]);
 
-  const { data, isLoading } = useCollection<Patient>(q);
+  const { data: patients, isLoading: collectionLoading } = useCollection<Patient>(q);
 
-  useEffect(() => {
-    setLoading(isLoading);
-    if (data) {
-      setPatients(data);
-    }
-  }, [data, isLoading]);
+  const loading = isUserLoading || (!!user && collectionLoading);
 
   const refetch = useCallback(() => {
-    // La naturaleza en tiempo real de useCollection hace que el refetch sea automático,
-    // pero podemos mantener esta función por si se necesita una recarga manual en el futuro.
+    // La naturaleza en tiempo real de useCollection hace que el refetch sea automático
   }, []);
 
-  return { patients, loading, refetch };
+  return { patients: patients || [], loading, refetch };
 }
 
 // Hook para obtener el resumen de un único paciente
 export function usePatient(patientId?: string) {
     const firestore = useFirestore();
+    const { user, isUserLoading } = useUser();
     
     const docRef = useMemo(() => {
-        if (!firestore || !patientId) return null;
+        if (!firestore || !patientId || !user) return null;
         return doc(firestore, 'patients', patientId);
-    }, [firestore, patientId]);
+    }, [firestore, patientId, user]);
 
-    const { data, isLoading, error } = useDoc<Patient>(docRef);
+    const { data, isLoading: docLoading, error } = useDoc<Patient>(docRef);
+    const loading = isUserLoading || (!!user && docLoading);
 
-    return { patient: data, loading: isLoading, error };
+    return { patient: data, loading, error };
 }
 
 
 // Hook para obtener el historial de controles (encounters) de un paciente
 export function usePatientEncounters(patientId?: string) {
     const firestore = useFirestore();
+    const { user, isUserLoading } = useUser();
 
     const collectionRef = useMemo(() => {
-        if (!firestore || !patientId) return null;
+        if (!firestore || !patientId || !user) return null;
         return query(
             collection(firestore, `patients/${patientId}/encounters`),
             orderBy('fechaAtencion', 'desc')
         );
-    }, [firestore, patientId]);
+    }, [firestore, patientId, user]);
     
-    const { data, isLoading, error } = useCollection<Encounter>(collectionRef);
+    const { data, isLoading: collectionLoading, error } = useCollection<Encounter>(collectionRef);
+    const loading = isUserLoading || (!!user && collectionLoading);
     
-    return { encounters: data, loading: isLoading, error };
+    return { encounters: data, loading, error };
 }

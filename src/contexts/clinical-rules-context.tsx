@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { useFirestore } from '@/firebase';
+import { useFirestore, useUser } from '@/firebase';
 import type { ClinicalRules } from '@/lib/types';
 
 type ClinicalRulesContextType = {
@@ -45,14 +45,20 @@ const DEFAULT_RULES: ClinicalRules = {
 
 export function ClinicalRulesProvider({ children }: { children: React.ReactNode }) {
   const firestore = useFirestore();
+  const { user, isUserLoading } = useUser();
   const [rules, setRules] = useState<ClinicalRules | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [rulesLoading, setRulesLoading] = useState(true);
 
   useEffect(() => {
-    if (!firestore) return;
+    if (!firestore || !user) {
+      if (!isUserLoading) {
+        setRules(DEFAULT_RULES);
+        setRulesLoading(false);
+      }
+      return;
+    }
 
-    // En una app real, buscarías la versión 'activa' o la más reciente.
-    // Aquí, usamos un ID fijo 'v1' para simplicidad.
+    setRulesLoading(true);
     const rulesDocRef = doc(firestore, 'rulesConfig', 'v1');
 
     const unsubscribe = onSnapshot(rulesDocRef, 
@@ -60,27 +66,25 @@ export function ClinicalRulesProvider({ children }: { children: React.ReactNode 
         if (docSnap.exists()) {
           setRules(docSnap.data() as ClinicalRules);
         } else {
-          // Si no existen reglas en Firestore, usamos las por defecto.
-          // En un entorno real, esto podría ser una señal para inicializar las reglas.
           console.warn("No se encontraron reglas clínicas en Firestore. Usando valores por defecto.");
           setRules(DEFAULT_RULES);
         }
-        setLoading(false);
+        setRulesLoading(false);
       },
       (error) => {
         console.error("Error al cargar reglas clínicas:", error);
-        setRules(DEFAULT_RULES); // Fallback a las reglas por defecto en caso de error
-        setLoading(false);
+        setRules(DEFAULT_RULES);
+        setRulesLoading(false);
       }
     );
 
     return () => unsubscribe();
-  }, [firestore]);
+  }, [firestore, user, isUserLoading]);
 
   const value = useMemo(() => ({
     rules,
-    loading,
-  }), [rules, loading]);
+    loading: isUserLoading || rulesLoading,
+  }), [rules, isUserLoading, rulesLoading]);
 
   return (
     <ClinicalRulesContext.Provider value={value}>

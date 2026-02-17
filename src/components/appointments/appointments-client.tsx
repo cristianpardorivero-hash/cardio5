@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useCollection } from "@/firebase";
+import { useCollection, useUser } from "@/firebase";
 import { collection, query, orderBy, where } from "firebase/firestore";
 import { useFirestore } from "@/firebase";
 import type { Appointment } from "@/lib/types";
@@ -92,36 +92,37 @@ function AppointmentsTable({ appointments, isLoading }: { appointments: Appointm
 
 export function AppointmentsClient() {
   const firestore = useFirestore();
+  const { user } = useUser();
   const today = new Date().toISOString().split("T")[0];
 
   const upcomingQuery = React.useMemo(() => {
-    if (!firestore) return null;
+    if (!firestore || !user) return null;
     return query(
       collection(firestore, "appointments"),
       where("scheduledDate", ">=", today),
       where("status", "in", ["Programada", "Confirmada"]),
       orderBy("scheduledDate", "asc")
     );
-  }, [firestore, today]);
+  }, [firestore, today, user]);
 
   const overdueQuery = React.useMemo(() => {
-    if (!firestore) return null;
+    if (!firestore || !user) return null;
     return query(
       collection(firestore, "appointments"),
       where("scheduledDate", "<", today),
       where("status", "in", ["Programada", "Confirmada"]),
       orderBy("scheduledDate", "desc")
     );
-  }, [firestore, today]);
+  }, [firestore, today, user]);
 
   const historyQuery = React.useMemo(() => {
-    if (!firestore) return null;
+    if (!firestore || !user) return null;
     return query(
       collection(firestore, "appointments"),
       where("status", "in", ["Realizada", "Cancelada", "Reprogramada"]),
       orderBy("scheduledDate", "desc")
     );
-  }, [firestore]);
+  }, [firestore, user]);
 
   const { data: upcomingAppointments, isLoading: loadingUpcoming } = useCollection<Appointment>(upcomingQuery);
   const { data: overdueAppointments, isLoading: loadingOverdue } = useCollection<Appointment>(overdueQuery);

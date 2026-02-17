@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useCollection } from "@/firebase";
+import { useCollection, useUser } from "@/firebase";
 import { collection, query, orderBy } from "firebase/firestore";
 import { useFirestore } from "@/firebase";
 import type { ImportBatch } from "@/lib/types";
@@ -37,11 +37,12 @@ const StatusBadge = ({ status }: { status: ImportBatch['status']}) => {
 export function ImportsListClient() {
   const [isUploadDialogOpen, setIsUploadDialogOpen] = React.useState(false);
   const firestore = useFirestore();
+  const { user } = useUser();
 
   const importsQuery = React.useMemo(() => {
-    if (!firestore) return null;
+    if (!firestore || !user) return null;
     return query(collection(firestore, "imports"), orderBy("createdAt", "desc"));
-  }, [firestore]);
+  }, [firestore, user]);
 
   const { data: imports, isLoading } = useCollection<ImportBatch>(importsQuery);
 
