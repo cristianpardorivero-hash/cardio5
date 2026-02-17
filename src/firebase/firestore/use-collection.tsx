@@ -85,6 +85,7 @@ export function useCollection<T = any>(
         setIsLoading(false);
       },
       (error: FirestoreError) => {
+        console.error("🔥 Firestore raw error in useCollection:", error);
         const path: string =
           memoizedTargetRefOrQuery.type === 'collection'
             ? (memoizedTargetRefOrQuery as CollectionReference).path
@@ -161,6 +162,7 @@ export function useDoc<T = any>(
         setIsLoading(false);
       },
       (error: FirestoreError) => {
+        console.error("🔥 Firestore raw error in useDoc:", error);
         const contextualError = new FirestorePermissionError({
           operation: 'get',
           path: ref.path,

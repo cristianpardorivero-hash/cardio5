@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { getApp } from "firebase/app";
 import { useCollection, useUser } from "@/firebase";
 import { collection, query, orderBy, where, Timestamp } from "firebase/firestore";
 import { useFirestore } from "@/firebase";
@@ -121,6 +122,16 @@ function AppointmentsTableWrapper({ appointments, isLoading }: { appointments: A
 }
 
 export function AppointmentsClient() {
+  React.useEffect(() => {
+    try {
+      const app = getApp();
+      console.log("🔥 projectId:", app.options.projectId);
+      console.log("🔥 authDomain:", app.options.authDomain);
+    } catch (e) {
+      console.error("🔥 Could not get Firebase App instance. Is it initialized?", e);
+    }
+  }, []);
+
   const firestore = useFirestore();
   const { user, isUserLoading } = useUser();
   const todayTs = React.useMemo(() => Timestamp.fromDate(startOfToday()), []);
