@@ -119,6 +119,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
   const [isProcessing, setIsProcessing] = React.useState(false);
   const [logs, setLogs] = React.useState<string[]>([]);
   const [progress, setProgress] = React.useState({ processed: 0, total: 0 });
+  const [statusText, setStatusText] = React.useState("");
   const { rules } = useClinicalRules();
   const { user, isUserLoading } = useUser();
 
@@ -147,7 +148,9 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
 
     setIsProcessing(true);
     setLogs([]);
-    setProgress({ processed: 0, total: jsonData.length });
+    const totalRows = jsonData.length;
+    setProgress({ processed: 0, total: totalRows });
+    setStatusText(`Iniciando procesamiento de ${totalRows} filas...`);
     addLog(`Iniciando procesamiento de archivo: ${file.name}`);
 
     const importId = doc(collection(firestore, 'imports')).id;
@@ -160,7 +163,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         userId: user.uid,
         createdAt: serverTimestamp(),
         status: 'Procesando',
-        totalRows: jsonData.length,
+        totalRows: totalRows,
         processedRows: 0,
         errorCount: 0,
     };
@@ -172,7 +175,8 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     let processedRowsCount = 0;
 
     // Phase 1: In-memory processing (non-blocking)
-    addLog(`Analizando ${jsonData.length} filas del archivo...`);
+    setStatusText(`Analizando ${totalRows} filas del archivo...`);
+    addLog(`Analizando ${totalRows} filas del archivo...`);
     for (let i = 0; i < jsonData.length; i += CHUNK_SIZE) {
         const chunk = jsonData.slice(i, i + CHUNK_SIZE);
         for (const row of chunk) {
@@ -222,7 +226,8 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             patientEncountersMap.get(rut)!.push(encounter);
         }
         
-        setProgress({ processed: processedRowsCount, total: jsonData.length });
+        setStatusText(`Analizando ${processedRowsCount} de ${totalRows} filas...`);
+        setProgress({ processed: processedRowsCount, total: totalRows });
         await updateDoc(importRef, { processedRows: processedRowsCount });
 
         // Yield to the main thread to prevent UI freeze
@@ -230,13 +235,19 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     }
     
     addLog(`Análisis de archivo completo. ${patientEncountersMap.size} pacientes únicos encontrados. Escribiendo en base de datos...`);
-    
-    // Phase 2: Writing to Firestore
+    setStatusText(`Escribiendo datos para ${patientEncountersMap.size} pacientes únicos...`);
+    await new Promise(resolve => setTimeout(resolve, 0)); // Yield for UI update
+
+    // Phase 2: Writing to Firestore in parallel
     const patientRuts = Array.from(patientEncountersMap.keys());
+    const writePromises: Promise<void>[] = [];
+    const totalBatches = Math.ceil(patientRuts.length / BATCH_SIZE);
+
     for (let i = 0; i < patientRuts.length; i += BATCH_SIZE) {
         const batch = writeBatch(firestore);
         const chunkRuts = patientRuts.slice(i, i + BATCH_SIZE);
-        addLog(`--- Procesando lote de escritura ${Math.floor(i / BATCH_SIZE) + 1}/${Math.ceil(patientRuts.length / BATCH_SIZE)} (${chunkRuts.length} pacientes) ---`);
+        const batchNum = Math.floor(i / BATCH_SIZE) + 1;
+        addLog(`--- Preparando lote de escritura ${batchNum}/${totalBatches} (${chunkRuts.length} pacientes) ---`);
 
         for (const rut of chunkRuts) {
             const encounters = patientEncountersMap.get(rut)!;
@@ -270,13 +281,15 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             }
         }
         
-        try {
-            await batch.commit();
-        } catch (e: any) {
-            errorCount += chunkRuts.length;
-            addLog(`Error al guardar lote: ${e.message}`);
-        }
-        await new Promise(resolve => setTimeout(resolve, 0)); // Yield between writes
+        writePromises.push(batch.commit());
+    }
+    
+    try {
+        await Promise.all(writePromises);
+        addLog('Todos los lotes de escritura se han completado con éxito.');
+    } catch(e: any) {
+        errorCount = patientEncountersMap.size; // If one fails, it's hard to know which one. Mark all as error for simplicity.
+        addLog(`Error masivo durante la escritura: ${e.message}`);
     }
     
     await updateDoc(importRef, {
@@ -286,6 +299,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     });
 
     addLog("Proceso de carga finalizado.");
+    setStatusText("Proceso completado.");
     toast({ title: "Carga Finalizada", description: "Los datos de los pacientes han sido importados y procesados." });
     refetchPatients();
     setIsProcessing(false);
@@ -297,9 +311,9 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     reader.onload = (e) => {
       try {
         const data = new Uint8Array(e.target?.result as ArrayBuffer);
-        const workbook = XLSX.read(data, { type: "array" });
+        const workbook = XLSX.read(data, { type: "array", cellDates: true });
         const sheet = workbook.Sheets[workbook.SheetNames[0]];
-        const jsonData = XLSX.utils.sheet_to_json(sheet, { defval: null, cellDates: true });
+        const jsonData = XLSX.utils.sheet_to_json(sheet, { defval: null });
         processAndUpload(jsonData as any[]);
       } catch (error: any) {
         addLog(`Error al leer el archivo Excel: ${error.message}`);
@@ -314,6 +328,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     setFile(null);
     setLogs([]);
     setProgress({ processed: 0, total: 0 });
+    setStatusText("");
     onOpenChange(false);
   }
 
@@ -359,7 +374,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
               <div className="space-y-2">
                   <Progress value={progress.total > 0 ? (progress.processed / progress.total) * 100 : 0} />
                   <p className="text-sm text-muted-foreground text-center">
-                    Procesando {progress.processed} de {progress.total} filas...
+                    {statusText}
                   </p>
               </div>
             )}
@@ -396,6 +411,8 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     </Dialog>
   );
 }
+
+    
 
     
 
