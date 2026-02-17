@@ -17,25 +17,10 @@ import {
   ShieldAlert,
   Biohazard,
   HeartPulse,
-  Scale,
   ArrowUpRight,
   TrendingUp,
+  AlertCircle,
 } from "lucide-react";
-import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-  ChartConfig,
-} from "@/components/ui/chart";
-import {
-  BarChart as RechartsBarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Cell,
-  LabelList,
-} from "recharts";
 import { UncompensatedPatientsModal } from "./uncompensated-patients-modal";
 import { cn } from "@/lib/utils";
 
@@ -129,13 +114,6 @@ export function DashboardClient({ patients }: DashboardClientProps) {
 
     const highRisk = patients.filter(p => p.riskLevel === 'Alto' || p.riskLevel === 'Muy Alto').length;
 
-    const nutStatus = { "Bajo Peso": 0, "Normal": 0, "Sobrepeso": 0, "Obesidad": 0 };
-    patients.forEach(p => {
-        if (p.lastImcStatus && nutStatus.hasOwnProperty(p.lastImcStatus)) {
-            nutStatus[p.lastImcStatus as keyof typeof nutStatus]++;
-        }
-    });
-
     return {
       total,
       totalHTA: hta.length,
@@ -147,24 +125,8 @@ export function DashboardClient({ patients }: DashboardClientProps) {
       htaPercent,
       dmPercent,
       highRisk,
-      nutStatus,
     };
   }, [patients]);
-  
-  const chartData = [
-      { name: "Bajo Peso", value: stats.nutStatus["Bajo Peso"], fill: "hsl(var(--chart-1))" },
-      { name: "Normal", value: stats.nutStatus["Normal"], fill: "hsl(var(--chart-2))" },
-      { name: "Sobrepeso", value: stats.nutStatus["Sobrepeso"], fill: "hsl(var(--chart-3))" },
-      { name: "Obesidad", value: stats.nutStatus["Obesidad"], fill: "hsl(var(--chart-4))" },
-  ];
-  
-  const chartConfig = {
-    value: { label: "Pacientes" },
-    "Bajo Peso": { label: "Bajo Peso", color: "hsl(var(--chart-1))" },
-    "Normal": { label: "Normal", color: "hsl(var(--chart-2))" },
-    "Sobrepeso": { label: "Sobrepeso", color: "hsl(var(--chart-3))" },
-    "Obesidad": { label: "Obesidad", color: "hsl(var(--chart-4))" },
-  } satisfies ChartConfig;
 
   return (
     <div className="space-y-8">
@@ -173,6 +135,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
         description="Indicadores clave de salud para el Programa de Salud Cardiovascular."
       />
 
+      {/* Fila 1: Indicadores Generales */}
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
         <IndicatorCard
             title="Población Activa"
@@ -203,76 +166,61 @@ export function DashboardClient({ patients }: DashboardClientProps) {
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2 shadow-sm border-border/50">
-          <CardHeader className="flex flex-row items-center justify-between">
-            <div>
-                <CardTitle className="text-lg">Estado Nutricional</CardTitle>
-                <CardDescription>Distribución basada en el último IMC registrado</CardDescription>
-            </div>
-            <Scale className="h-5 w-5 text-muted-foreground opacity-30" />
-          </CardHeader>
-          <CardContent>
-             <ChartContainer config={chartConfig} className="h-[300px] w-full">
-               <RechartsBarChart data={chartData} layout="vertical" margin={{ left: 10, right: 30 }}>
-                 <CartesianGrid horizontal={false} strokeDasharray="3 3" opacity={0.3} />
-                 <YAxis dataKey="name" type="category" tickLine={false} tickMargin={10} axisLine={false} width={100}/>
-                 <XAxis type="number" hide/>
-                 <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
-                  <Bar dataKey="value" layout="vertical" radius={6} barSize={40}>
-                     {chartData.map((entry) => (
-                       <Cell key={`cell-${entry.name}`} fill={entry.fill} />
-                     ))}
-                     <LabelList dataKey="value" position="right" className="fill-foreground font-bold" fontSize={12} offset={10}/>
-                  </Bar>
-               </RechartsBarChart>
-             </ChartContainer>
-          </CardContent>
-        </Card>
-
-        <div className="space-y-6">
-            <div className="grid grid-cols-1 gap-4">
-                <IndicatorCard
-                  title="Diabetes No Compensada"
-                  value={stats.dmNotComp.length.toString()}
-                  description="Requiere revisión inmediata"
-                  icon={ShieldAlert}
-                  variant="error"
-                  onClick={() => setModalState({ isOpen: true, type: 'dm', patients: stats.dmNotComp })}
-                />
-                <IndicatorCard
-                  title="P.A. No Compensada"
-                  value={stats.htaNotComp.length.toString()}
-                  description="Falla en meta sistólica/diastólica"
-                  icon={ShieldAlert}
-                  variant="warning"
-                  onClick={() => setModalState({ isOpen: true, type: 'hta', patients: stats.htaNotComp })}
-                />
-            </div>
-            
-            <Card className="shadow-sm border-border/50 bg-muted/20">
-                <CardHeader className="pb-2">
-                    <CardTitle className="text-sm font-bold uppercase tracking-wider text-muted-foreground">Distribución por Diagnóstico</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                            <HeartPulse className="h-4 w-4 text-red-500" />
-                            <span className="text-sm font-medium">Hipertensión</span>
-                        </div>
-                        <span className="text-sm font-bold">{stats.totalHTA}</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                            <Biohazard className="h-4 w-4 text-amber-500" />
-                            <span className="text-sm font-medium">Diabetes</span>
-                        </div>
-                        <span className="text-sm font-bold">{stats.totalDM}</span>
-                    </div>
-                </CardContent>
-            </Card>
+      {/* Fila 2: Alertas de Compensación */}
+      <div className="space-y-4">
+        <div className="flex items-center gap-2 px-1">
+            <AlertCircle className="h-5 w-5 text-destructive" />
+            <h2 className="text-lg font-bold tracking-tight">Atención Prioritaria</h2>
+        </div>
+        <div className="grid gap-6 md:grid-cols-2">
+            <IndicatorCard
+              title="Diabetes No Compensada"
+              value={stats.dmNotComp.length.toString()}
+              description="Pacientes que no cumplen meta de HbA1c"
+              icon={ShieldAlert}
+              variant="error"
+              onClick={() => setModalState({ isOpen: true, type: 'dm', patients: stats.dmNotComp })}
+              className="py-6"
+            />
+            <IndicatorCard
+              title="P.A. No Compensada"
+              value={stats.htaNotComp.length.toString()}
+              description="Pacientes que no cumplen meta de Presión Arterial"
+              icon={ShieldAlert}
+              variant="warning"
+              onClick={() => setModalState({ isOpen: true, type: 'hta', patients: stats.htaNotComp })}
+              className="py-6"
+            />
         </div>
       </div>
+
+      {/* Fila 3: Distribución Demográfica */}
+      <Card className="shadow-sm border-border/50 bg-muted/20">
+          <CardHeader className="pb-4">
+              <CardTitle className="text-base font-bold uppercase tracking-wider text-muted-foreground">Distribución por Diagnóstico Principal</CardTitle>
+              <CardDescription>Resumen de condiciones prevalentes en la población activa</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-8 md:grid-cols-2">
+              <div className="flex items-center justify-between p-4 bg-background rounded-lg border shadow-sm">
+                  <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-full bg-red-100">
+                          <HeartPulse className="h-5 w-5 text-red-600" />
+                      </div>
+                      <span className="font-semibold">Hipertensión Arterial</span>
+                  </div>
+                  <div className="text-2xl font-bold">{stats.totalHTA}</div>
+              </div>
+              <div className="flex items-center justify-between p-4 bg-background rounded-lg border shadow-sm">
+                  <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-full bg-amber-100">
+                          <Biohazard className="h-5 w-5 text-amber-600" />
+                      </div>
+                      <span className="font-semibold">Diabetes Mellitus</span>
+                  </div>
+                  <div className="text-2xl font-bold">{stats.totalDM}</div>
+              </div>
+          </CardContent>
+      </Card>
 
       <UncompensatedPatientsModal
         isOpen={modalState.isOpen}
