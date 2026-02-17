@@ -28,6 +28,7 @@ import { usePatientsContext } from "@/contexts/patients-context";
 import type { Patient, Encounter, Appointment, ImportBatch } from "@/lib/types";
 import { useClinicalRules } from "@/contexts/clinical-rules-context";
 import { computeClinicalStatus } from "@/lib/clinical-computations";
+import { Progress } from "../ui/progress";
 
 type UploadDialogProps = {
   isOpen: boolean;
@@ -99,7 +100,7 @@ const getConditionValue = (row: any, rowKeyMap: Map<string, string>, key: string
     
     const normalizedValue = normalizeHeader(String(originalValue));
 
-    if (normalizedValue === 'si' || normalizedValue === 'sí') {
+    if (normalizedValue === 'si' || normalizedValue === 'sí' || normalizedValue === normalizeHeader(key)) {
         return key; 
     }
     return undefined;
@@ -110,6 +111,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
   const [file, setFile] = React.useState<File | null>(null);
   const [isProcessing, setIsProcessing] = React.useState(false);
   const [logs, setLogs] = React.useState<string[]>([]);
+  const [progress, setProgress] = React.useState({ processed: 0, total: 0 });
   const { rules } = useClinicalRules();
   const { user, isUserLoading } = useUser();
 
@@ -138,13 +140,13 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
 
     setIsProcessing(true);
     setLogs([]);
-    addLog("Iniciando procesamiento de archivo...");
+    setProgress({ processed: 0, total: jsonData.length });
+    addLog(`Iniciando procesamiento de archivo: ${file.name}`);
 
     const importId = doc(collection(firestore, 'imports')).id;
     const importRef = doc(collection(firestore, 'imports'), importId);
     let errorCount = 0;
-    let processedRows = 0;
-
+    
     const importBatchData: ImportBatch = {
         id: importId,
         originalFileName: file.name,
@@ -157,69 +159,81 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     };
     await setDoc(importRef, importBatchData);
 
-    const BATCH_SIZE = 400;
+    const BATCH_SIZE = 400; // Firestore write batch size
+    const CHUNK_SIZE = 500; // In-memory processing chunk size
     const patientEncountersMap: Map<string, Encounter[]> = new Map();
+    let processedRowsCount = 0;
 
-    for (const row of jsonData) {
-        processedRows++;
-        const rowKeyMap = new Map(Object.keys(row).map(k => [normalizeHeader(k), k]));
+    // Phase 1: In-memory processing (non-blocking)
+    addLog(`Analizando ${jsonData.length} filas del archivo...`);
+    for (let i = 0; i < jsonData.length; i += CHUNK_SIZE) {
+        const chunk = jsonData.slice(i, i + CHUNK_SIZE);
+        for (const row of chunk) {
+            processedRowsCount++;
+            const rowKeyMap = new Map(Object.keys(row).map(k => [normalizeHeader(k), k]));
 
-        const patientIdentifier = getCell(row, rowKeyMap, "Paciente") || getCell(row, rowKeyMap, "RUT");
-        const rut = normalizeRut(String(patientIdentifier));
+            const patientIdentifier = getCell(row, rowKeyMap, "Paciente") || getCell(row, rowKeyMap, "RUT");
+            const rut = normalizeRut(String(patientIdentifier));
 
-        if (!rut) {
-            errorCount++;
-            addLog(`Fila ${processedRows}: OMITIDA. No se pudo encontrar o normalizar el RUT.`);
-            continue;
+            if (!rut) {
+                errorCount++;
+                addLog(`Fila ${processedRowsCount}: OMITIDA. No se pudo encontrar o normalizar el RUT.`);
+                continue;
+            }
+
+            const encounterId = doc(collection(firestore, `patients/${rut}/encounters`)).id;
+            
+            const encounter: Encounter = {
+                id: encounterId,
+                patientId: rut,
+                fechaAtencion: parseDate(getCell(row, rowKeyMap, "F.Atención")) || new Date().toISOString().split('T')[0],
+                professional: {
+                    name: String(getCell(row, rowKeyMap, "Funcionario") || "N/A"),
+                    type: String(getCell(row, rowKeyMap, "Tipo-Funcionario") || "N/A"),
+                },
+                presionSistolica: parseNumber(getCell(row, rowKeyMap, "Presión Arterial Sistólica")),
+                presionDiastolica: parseNumber(getCell(row, rowKeyMap, "Presión Arterial Diastólica")),
+                pesoKg: parseNumber(getCell(row, rowKeyMap, "Peso (kg)")),
+                tallaCm: parseNumber(getCell(row, rowKeyMap, "Talla (cm)")),
+                imc: parseNumber(getCell(row, rowKeyMap, "IMC")),
+                resultadoHemoglobinaGlicosilada: parseNumber(getCell(row, rowKeyMap, "Resultado-Hemoglobina-Glicosilada")),
+                colesterolLDL: parseNumber(getCell(row, rowKeyMap, "Colesterol LDL")),
+                riesgoCardiovascular: String(getCell(row, rowKeyMap, "Riesgo Cardiovascular") || "Desconocido"),
+                diabetes: getConditionValue(row, rowKeyMap, 'Diabetes'),
+                hipertension: getConditionValue(row, rowKeyMap, 'Hipertensión'),
+                dislipidemia: getConditionValue(row, rowKeyMap, 'Dislipidemia'),
+                createdAt: serverTimestamp(),
+                importBatchId: importId,
+                patientName: String(patientIdentifier || ''),
+                sexo: String(getCell(row, rowKeyMap, "Sexo") || ''),
+                edadAnos: parseNumber(getCell(row, rowKeyMap, "Edad")) ?? undefined,
+            };
+
+            if (!patientEncountersMap.has(rut)) {
+                patientEncountersMap.set(rut, []);
+            }
+            patientEncountersMap.get(rut)!.push(encounter);
         }
-
-        const encounterId = doc(collection(firestore, `patients/${rut}/encounters`)).id;
         
-        const encounter: Encounter = {
-            id: encounterId,
-            patientId: rut,
-            fechaAtencion: parseDate(getCell(row, rowKeyMap, "F.Atención")) || new Date().toISOString().split('T')[0],
-            professional: {
-                name: String(getCell(row, rowKeyMap, "Funcionario") || "N/A"),
-                type: String(getCell(row, rowKeyMap, "Tipo-Funcionario") || "N/A"),
-            },
-            presionSistolica: parseNumber(getCell(row, rowKeyMap, "Presión Arterial Sistólica")),
-            presionDiastolica: parseNumber(getCell(row, rowKeyMap, "Presión Arterial Diastólica")),
-            pesoKg: parseNumber(getCell(row, rowKeyMap, "Peso (kg)")),
-            tallaCm: parseNumber(getCell(row, rowKeyMap, "Talla (cm)")),
-            imc: parseNumber(getCell(row, rowKeyMap, "IMC")),
-            resultadoHemoglobinaGlicosilada: parseNumber(getCell(row, rowKeyMap, "Resultado-Hemoglobina-Glicosilada")),
-            colesterolLDL: parseNumber(getCell(row, rowKeyMap, "Colesterol LDL")),
-            riesgoCardiovascular: String(getCell(row, rowKeyMap, "Riesgo Cardiovascular") || "Desconocido"),
-            diabetes: getConditionValue(row, rowKeyMap, 'Diabetes'),
-            hipertension: getConditionValue(row, rowKeyMap, 'Hipertensión'),
-            dislipidemia: getConditionValue(row, rowKeyMap, 'Dislipidemia'),
-            createdAt: serverTimestamp(),
-            importBatchId: importId,
-            patientName: String(patientIdentifier || ''),
-            sexo: String(getCell(row, rowKeyMap, "Sexo") || ''),
-            edadAnos: parseNumber(getCell(row, rowKeyMap, "Edad"))
-        };
+        setProgress({ processed: processedRowsCount, total: jsonData.length });
+        await updateDoc(importRef, { processedRows: processedRowsCount });
 
-        if (!patientEncountersMap.has(rut)) {
-            patientEncountersMap.set(rut, []);
-        }
-        patientEncountersMap.get(rut)!.push(encounter);
+        // Yield to the main thread to prevent UI freeze
+        await new Promise(resolve => setTimeout(resolve, 0));
     }
     
     addLog(`Análisis de archivo completo. ${patientEncountersMap.size} pacientes únicos encontrados. Escribiendo en base de datos...`);
-
+    
+    // Phase 2: Writing to Firestore
     const patientRuts = Array.from(patientEncountersMap.keys());
     for (let i = 0; i < patientRuts.length; i += BATCH_SIZE) {
         const batch = writeBatch(firestore);
         const chunkRuts = patientRuts.slice(i, i + BATCH_SIZE);
-        addLog(`--- Procesando lote de escritura ${i / BATCH_SIZE + 1} (${chunkRuts.length} pacientes) ---`);
+        addLog(`--- Procesando lote de escritura ${Math.floor(i / BATCH_SIZE) + 1}/${Math.ceil(patientRuts.length / BATCH_SIZE)} (${chunkRuts.length} pacientes) ---`);
 
         for (const rut of chunkRuts) {
             const encounters = patientEncountersMap.get(rut)!;
-
             const mostRecentRow = encounters.sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
-            
             const rawSexo = (mostRecentRow.sexo || '').toUpperCase();
             const sexo = rawSexo.startsWith('M') ? 'Masculino' : rawSexo.startsWith('F') ? 'Femenino' : 'No especificado';
             
@@ -234,7 +248,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             }
 
             const { updatedPatient, nextAppointment } = computeClinicalStatus(patient, encounters, rules!);
-            
             const patientRef = doc(firestore, 'patients', rut);
             batch.set(patientRef, { ...updatedPatient, updatedAt: serverTimestamp() }, { merge: true });
 
@@ -245,25 +258,24 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
 
             if (nextAppointment) {
                 const appointmentRef = doc(collection(firestore, 'appointments'));
-                nextAppointment.id = appointmentRef.id; // Asignar el ID autogenerado
+                nextAppointment.id = appointmentRef.id;
                 batch.set(appointmentRef, { ...nextAppointment, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
             }
         }
         
         try {
             await batch.commit();
-            addLog(`Lote ${i / BATCH_SIZE + 1} guardado con éxito.`);
         } catch (e: any) {
             errorCount += chunkRuts.length;
             addLog(`Error al guardar lote: ${e.message}`);
         }
+        await new Promise(resolve => setTimeout(resolve, 0)); // Yield between writes
     }
     
     await updateDoc(importRef, {
         status: errorCount > 0 ? 'Fallido' : 'Terminado',
-        processedRows: processedRows,
+        processedRows: processedRowsCount,
         errorCount: errorCount,
-        logs: logs,
     });
 
     addLog("Proceso de carga finalizado.");
@@ -284,6 +296,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         processAndUpload(jsonData as any[]);
       } catch (error: any) {
         addLog(`Error al leer el archivo Excel: ${error.message}`);
+        setIsProcessing(false);
       }
     };
     reader.readAsArrayBuffer(file);
@@ -293,6 +306,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     if (isProcessing) return;
     setFile(null);
     setLogs([]);
+    setProgress({ processed: 0, total: 0 });
     onOpenChange(false);
   }
 
@@ -315,7 +329,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                     Click para seleccionar archivo Excel (.xlsx)
                   </p>
                 </div>
-                <Input type="file" className="hidden" onChange={(e) => e.target.files && setFile(e.target.files[0])} accept=".xlsx, .xls" />
+                <Input type="file" className="hidden" onChange={(e) => e.target.files && setFile(e.target.files[0])} accept=".xlsx, .xls" disabled={isProcessing}/>
               </label>
             ) : (
               <div className="flex items-center justify-between border p-4 rounded-md bg-green-50 border-green-200">
@@ -334,6 +348,15 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
               </div>
             )}
             
+            {isProcessing && (
+              <div className="space-y-2">
+                  <Progress value={progress.total > 0 ? (progress.processed / progress.total) * 100 : 0} />
+                  <p className="text-sm text-muted-foreground text-center">
+                    Procesando {progress.processed} de {progress.total} filas...
+                  </p>
+              </div>
+            )}
+
             {logs.length > 0 && (
                  <div className="border rounded-md bg-slate-950 text-slate-50 p-3 h-48 font-mono text-xs flex flex-col shadow-inner mt-2">
                     <div className="flex items-center gap-2 border-b border-slate-800 pb-2 mb-2">
@@ -351,7 +374,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
 
         <DialogFooter className="mt-4">
           <Button variant="outline" onClick={handleClose} disabled={isProcessing}>
-            Cerrar
+            {isProcessing ? "Cerrar (al finalizar)" : "Cerrar"}
           </Button>
           <Button onClick={handleProcessFile} disabled={!file || isProcessing || isUserLoading || !user}>
               {isProcessing ? (
@@ -366,3 +389,5 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     </Dialog>
   );
 }
+
+    
