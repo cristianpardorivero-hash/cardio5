@@ -3,51 +3,15 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     
-    // Función para verificar que un usuario ha iniciado sesión.
     function isSignedIn() {
       return request.auth != null;
     }
-    
-    // Función para verificar roles de usuario (se mantiene para futura implementación).
-    function hasRole(role) {
-      return isSignedIn() && request.auth.token.role == role;
-    }
-    
-    function isOwner(userId) {
-      return request.auth.uid == userId;
-    }
 
     // --- REGLAS DE DESARROLLO ---
-    // Durante el desarrollo, permitimos a cualquier usuario autenticado leer y escribir
-    // en las colecciones principales para facilitar las pruebas y el desarrollo.
-
-    // Reglas para la configuración clínica
-    match /rulesConfig/{version} {
-      allow read, write: if isSignedIn();
-    }
-
-    // Reglas para la colección de pacientes y su subcolección de encuentros
-    match /patients/{patientId} {
-      allow read, write: if isSignedIn();
-      
-      match /encounters/{encounterId} {
-         allow read, write: if isSignedIn();
-      }
-    }
-
-    // Reglas para las citas
-    match /appointments/{appointmentId} {
-      allow read, write: if isSignedIn();
-    }
-
-    // Reglas para los lotes de importación
-    match /imports/{importId} {
-       allow read, write: if isSignedIn();
-    }
-
-    // Reglas para los logs de auditoría
-    match /auditLogs/{logId} {
-      // Simplificado para desarrollo. En producción, debería restringirse a roles específicos.
+    // Para facilitar el desarrollo, permitimos a cualquier usuario autenticado
+    // leer y escribir en toda la base de datos.
+    // ADVERTENCIA: Estas reglas no son seguras para un entorno de producción.
+    match /{document=**} {
       allow read, write: if isSignedIn();
     }
   }
