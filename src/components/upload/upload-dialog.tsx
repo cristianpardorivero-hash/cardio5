@@ -50,12 +50,12 @@ const getCell = (row: any, rowKeyMap: Map<string, string>, expectedHeader: strin
     return undefined;
 };
 
-const parseNumber = (val: any): number | undefined => {
-  if (val === null || val === undefined) return undefined;
+const parseNumber = (val: any): number | null => {
+  if (val === null || val === undefined) return null;
   const raw = String(val).trim();
-  if (raw === "" || isNaN(parseFloat(raw.replace(",", ".")))) return undefined;
+  if (raw === "" || isNaN(parseFloat(raw.replace(",", ".")))) return null;
   const num = Number(raw.replace(",", "."));
-  return isFinite(num) ? num : undefined;
+  return isFinite(num) ? num : null;
 };
 
 const parseDate = (val: any): string | undefined => {
@@ -94,16 +94,16 @@ const normalizeRut = (rut: string): string | null => {
     return r;
 };
 
-const getConditionValue = (row: any, rowKeyMap: Map<string, string>, key: string): string | undefined => {
+const getConditionValue = (row: any, rowKeyMap: Map<string, string>, key: string): string | null => {
     const originalValue = getCell(row, rowKeyMap, key);
-    if (!originalValue) return undefined;
+    if (!originalValue) return null;
     
     const normalizedValue = normalizeHeader(String(originalValue));
 
     if (normalizedValue === 'si' || normalizedValue === 'sí' || normalizedValue === normalizeHeader(key)) {
         return key; 
     }
-    return undefined;
+    return null;
 };
 
 
@@ -206,7 +206,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                 importBatchId: importId,
                 patientName: String(patientIdentifier || ''),
                 sexo: String(getCell(row, rowKeyMap, "Sexo") || ''),
-                edadAnos: parseNumber(getCell(row, rowKeyMap, "Edad")) ?? undefined,
+                edadAnos: parseNumber(getCell(row, rowKeyMap, "Edad")),
             };
 
             if (!patientEncountersMap.has(rut)) {
