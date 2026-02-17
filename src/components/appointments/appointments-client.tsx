@@ -38,30 +38,34 @@ const statusVariantMap: Record<Appointment['status'], "default" | "secondary" | 
 function AppointmentsTable({ appointments, isLoading }: { appointments: AppointmentWithPatient[], isLoading: boolean }) {
     if (isLoading) {
         return (
-            Array.from({ length: 5 }).map((_, i) => (
-                <TableRow key={i}>
-                    <TableCell><Skeleton className="h-5 w-32" /></TableCell>
-                    <TableCell><Skeleton className="h-5 w-48" /></TableCell>
-                    <TableCell><Skeleton className="h-5 w-24" /></TableCell>
-                    <TableCell><Skeleton className="h-5 w-28" /></TableCell>
-                    <TableCell><Skeleton className="h-5 w-24" /></TableCell>
-                </TableRow>
-            ))
+            <TableBody>
+                {Array.from({ length: 5 }).map((_, i) => (
+                    <TableRow key={i}>
+                        <TableCell><Skeleton className="h-5 w-32" /></TableCell>
+                        <TableCell><Skeleton className="h-5 w-48" /></TableCell>
+                        <TableCell><Skeleton className="h-5 w-24" /></TableCell>
+                        <TableCell><Skeleton className="h-5 w-28" /></TableCell>
+                        <TableCell><Skeleton className="h-5 w-24" /></TableCell>
+                    </TableRow>
+                ))}
+            </TableBody>
         )
     }
 
     if (!appointments || appointments.length === 0) {
         return (
-            <TableRow>
-                <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
-                    No se encontraron citas para esta categoría.
-                </TableCell>
-            </TableRow>
+            <TableBody>
+                <TableRow>
+                    <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
+                        No se encontraron citas para esta categoría.
+                    </TableCell>
+                </TableRow>
+            </TableBody>
         )
     }
 
     return (
-        <>
+        <TableBody>
             {appointments.map((appt) => (
                 <TableRow key={appt.id}>
                     <TableCell>
@@ -86,7 +90,7 @@ function AppointmentsTable({ appointments, isLoading }: { appointments: Appointm
                       </TableCell>
                 </TableRow>
             ))}
-        </>
+        </TableBody>
     )
 }
 
@@ -105,9 +109,7 @@ function AppointmentsTableWrapper({ appointments, isLoading }: { appointments: A
                                 <TableHead><span className="sr-only">Acciones</span></TableHead>
                             </TableRow>
                         </TableHeader>
-                        <TableBody>
-                            <AppointmentsTable appointments={appointments} isLoading={isLoading} />
-                        </TableBody>
+                        <AppointmentsTable appointments={appointments} isLoading={isLoading} />
                     </Table>
                 </div>
             </CardContent>
@@ -117,37 +119,37 @@ function AppointmentsTableWrapper({ appointments, isLoading }: { appointments: A
 
 export function AppointmentsClient() {
   const firestore = useFirestore();
-  const { user } = useUser();
+  const { user, isUserLoading } = useUser();
   const today = new Date().toISOString().split("T")[0];
 
   const upcomingQuery = React.useMemo(() => {
-    if (!firestore || !user) return null;
+    if (!firestore || isUserLoading || !user) return null;
     return query(
       collection(firestore, "appointments"),
       where("scheduledDate", ">=", today),
       where("status", "in", ["Programada", "Confirmada"]),
       orderBy("scheduledDate", "asc")
     );
-  }, [firestore, today, user]);
+  }, [firestore, today, user, isUserLoading]);
 
   const overdueQuery = React.useMemo(() => {
-    if (!firestore || !user) return null;
+    if (!firestore || isUserLoading || !user) return null;
     return query(
       collection(firestore, "appointments"),
       where("scheduledDate", "<", today),
       where("status", "in", ["Programada", "Confirmada"]),
       orderBy("scheduledDate", "desc")
     );
-  }, [firestore, today, user]);
+  }, [firestore, today, user, isUserLoading]);
 
   const historyQuery = React.useMemo(() => {
-    if (!firestore || !user) return null;
+    if (!firestore || isUserLoading || !user) return null;
     return query(
       collection(firestore, "appointments"),
       where("status", "in", ["Realizada", "Cancelada", "Reprogramada"]),
       orderBy("scheduledDate", "desc")
     );
-  }, [firestore, user]);
+  }, [firestore, user, isUserLoading]);
 
   const { data: upcomingAppointments, isLoading: loadingUpcoming } = useCollection<Appointment>(upcomingQuery);
   const { data: overdueAppointments, isLoading: loadingOverdue } = useCollection<Appointment>(overdueQuery);

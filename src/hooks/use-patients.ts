@@ -13,9 +13,9 @@ export function useFetchPatients() {
   const { user, isUserLoading } = useUser();
   
   const q = useMemo(() => {
-    if (!firestore || !user) return null;
+    if (!firestore || isUserLoading || !user) return null;
     return query(collection(firestore, 'patients'), orderBy('nombre', 'asc'));
-  }, [firestore, user]);
+  }, [firestore, user, isUserLoading]);
 
   const { data: patients, isLoading: collectionLoading } = useCollection<Patient>(q);
 
@@ -34,9 +34,9 @@ export function usePatient(patientId?: string) {
     const { user, isUserLoading } = useUser();
     
     const docRef = useMemo(() => {
-        if (!firestore || !patientId || !user) return null;
+        if (!firestore || isUserLoading || !user || !patientId) return null;
         return doc(firestore, 'patients', patientId);
-    }, [firestore, patientId, user]);
+    }, [firestore, patientId, user, isUserLoading]);
 
     const { data, isLoading: docLoading, error } = useDoc<Patient>(docRef);
     const loading = isUserLoading || (!!user && docLoading);
@@ -51,12 +51,12 @@ export function usePatientEncounters(patientId?: string) {
     const { user, isUserLoading } = useUser();
 
     const collectionRef = useMemo(() => {
-        if (!firestore || !patientId || !user) return null;
+        if (!firestore || isUserLoading || !user || !patientId) return null;
         return query(
             collection(firestore, `patients/${patientId}/encounters`),
             orderBy('fechaAtencion', 'desc')
         );
-    }, [firestore, patientId, user]);
+    }, [firestore, patientId, user, isUserLoading]);
     
     const { data, isLoading: collectionLoading, error } = useCollection<Encounter>(collectionRef);
     const loading = isUserLoading || (!!user && collectionLoading);

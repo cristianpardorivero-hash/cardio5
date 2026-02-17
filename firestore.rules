@@ -7,11 +7,8 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // --- REGLAS DE DESARROLLO ---
-    // Para facilitar el desarrollo, permitimos a cualquier usuario autenticado
-    // leer y escribir en toda la base de datos.
     match /{document=**} {
-      allow read, write: if isSignedIn();
+      allow get, list, create, update, delete: if isSignedIn();
     }
   }
 }
