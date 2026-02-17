@@ -78,10 +78,14 @@ export function computeClinicalStatus(
     const nextDate = add(new Date(lastEncounter.fechaAtencion), { months: monthsToAdd });
 
     // Lógica simple de secuenciación de profesionales
-    const lastProfessional = lastEncounter.professional?.type;
+    const lastProfessional = lastEncounter.professional?.type?.toLowerCase() ?? '';
     let nextProfessional = 'Enfermera'; // Default
-    if (lastProfessional?.toLowerCase().includes('enfermera')) {
+    if (lastProfessional.includes('enfermera')) {
       nextProfessional = 'Médico';
+    } else if (lastProfessional.includes('médico') || lastProfessional.includes('medico')) {
+      nextProfessional = 'Nutricionista';
+    } else if (lastProfessional.includes('nutricionista')) {
+        nextProfessional = 'Enfermera';
     }
 
     newPatientData.nextAppointment = {
