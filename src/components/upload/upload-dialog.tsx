@@ -52,6 +52,13 @@ const getCell = (row: any, rowKeyMap: Map<string, string>, expectedHeader: strin
 
 const parseNumber = (val: any): number | null => {
   if (val === null || val === undefined) return null;
+
+  // If cellDates:true converted a misformatted number cell (like HbA1c) to a Date object,
+  // we should ignore it to prevent storing a huge date serial number.
+  if (val instanceof Date) {
+      return null;
+  }
+
   const raw = String(val).trim();
   if (raw === "" || isNaN(parseFloat(raw.replace(",", ".")))) return null;
   const num = Number(raw.replace(",", "."));
@@ -292,7 +299,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         const data = new Uint8Array(e.target?.result as ArrayBuffer);
         const workbook = XLSX.read(data, { type: "array" });
         const sheet = workbook.Sheets[workbook.SheetNames[0]];
-        const jsonData = XLSX.utils.sheet_to_json(sheet, { defval: null, raw: false });
+        const jsonData = XLSX.utils.sheet_to_json(sheet, { defval: null, cellDates: true });
         processAndUpload(jsonData as any[]);
       } catch (error: any) {
         addLog(`Error al leer el archivo Excel: ${error.message}`);
@@ -389,5 +396,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     </Dialog>
   );
 }
+
+    
 
     
