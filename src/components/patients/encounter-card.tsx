@@ -11,7 +11,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import {
     Heart, Weight, Ruler, BarChart3, Droplets, TestTube2, Thermometer,
-    Beaker, Filter, Scaling, UserMd
+    Beaker, Filter, Scaling, Stethoscope
 } from "lucide-react";
 
 type EncounterCardProps = {
@@ -58,7 +58,7 @@ export function EncounterCard({ encounter }: EncounterCardProps) {
             {encounter.riesgoCardiovascular && <Badge variant="outline">{encounter.riesgoCardiovascular}</Badge>}
         </CardTitle>
         <CardDescription className="flex items-center gap-2 !mt-2 text-xs">
-            <UserMd className="h-3 w-3"/> 
+            <Stethoscope className="h-3 w-3"/> 
             <span>{encounter.professional?.name || 'Profesional no registrado'} ({encounter.professional?.type || 'N/A'})</span>
         </CardDescription>
       </CardHeader>

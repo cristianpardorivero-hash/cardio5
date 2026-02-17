@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { User, Cake, AlertTriangle, ShieldCheck, ShieldAlert, HeartPulse, Droplet, Calendar, UserMd, Activity } from "lucide-react";
+import { User, Cake, AlertTriangle, ShieldCheck, ShieldAlert, HeartPulse, Droplet, Calendar, Stethoscope, Activity } from "lucide-react";
 
 type PatientSummaryCardProps = {
   patient: Patient;
@@ -105,7 +105,7 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
         <div className="space-y-3">
              <h4 className="font-semibold text-sm">Próximo Control</h4>
              <InfoItem icon={Calendar} label="Fecha" value={patient.nextAppointment?.date ? new Date(patient.nextAppointment.date).toLocaleDateString('es-CL') : "No calculado"} />
-             <InfoItem icon={UserMd} label="Profesional" value={patient.nextAppointment?.professional || "No calculado"} />
+             <InfoItem icon={Stethoscope} label="Profesional" value={patient.nextAppointment?.professional || "No calculado"} />
         </div>
         <Separator />
         
