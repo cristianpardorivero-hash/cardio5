@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import type { Patient } from "@/lib/types";
 import { useFirestore } from "@/firebase";
-import { collection, getDocs, writeBatch } from "firebase/firestore";
+import { collection, getDocs, writeBatch, DocumentReference } from "firebase/firestore";
 import { usePatientsContext } from "@/contexts/patients-context";
 import { useToast } from "@/hooks/use-toast";
 import { PageHeader } from "@/components/shared/page-header";
@@ -51,7 +51,6 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
   const [isUploadDialogOpen, setIsUploadDialogOpen] = React.useState(false);
   const [isDeleting, setIsDeleting] = React.useState(false);
   const [isAlertOpen, setIsAlertOpen] = React.useState(false);
-  const [searchTerm, setSearchTerm] = React.useState("");
   const [deletionStep, setDeletionStep] = React.useState('');
 
   const firestore = useFirestore();
@@ -85,83 +84,67 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
   };
   
   const handleDeleteAll = async () => {
+    if (!firestore) {
+        throw new Error("Firestore no está disponible.");
+    }
+    
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const allDocsToDelete: DocumentReference<any>[] = [];
+    const BATCH_SIZE = 499;
+
+    // --- Fase 1: Recolectar todas las referencias de documentos, mostrando el progreso ---
+    setDeletionStep("Buscando pacientes...");
+    const patientsSnapshot = await getDocs(collection(firestore, "patients"));
+    if (!patientsSnapshot.empty) {
+        let patientCount = 0;
+        for (const patientDoc of patientsSnapshot.docs) {
+            patientCount++;
+            setDeletionStep(`Recolectando controles del paciente ${patientCount}/${patientsSnapshot.size}...`);
+            const encountersSnapshot = await getDocs(collection(firestore, `patients/${patientDoc.id}/encounters`));
+            encountersSnapshot.docs.forEach(doc => allDocsToDelete.push(doc.ref));
+            allDocsToDelete.push(patientDoc.ref);
+        }
+    }
+
+    setDeletionStep("Buscando citas...");
+    const appointmentsSnapshot = await getDocs(collection(firestore, "appointments"));
+    appointmentsSnapshot.docs.forEach(doc => allDocsToDelete.push(doc.ref));
+    
+    setDeletionStep("Buscando importaciones...");
+    const importsSnapshot = await getDocs(collection(firestore, "imports"));
+    importsSnapshot.docs.forEach(doc => allDocsToDelete.push(doc.ref));
+
+    if (allDocsToDelete.length === 0) {
+        toast({ title: "No hay nada que borrar", description: "La base de datos ya está vacía." });
+        return;
+    }
+
+    // --- Fase 2: Ejecutar el borrado en lotes paralelos ---
+    const deletePromises: Promise<void>[] = [];
+    for (let i = 0; i < allDocsToDelete.length; i += BATCH_SIZE) {
+        const batch = writeBatch(firestore);
+        const chunk = allDocsToDelete.slice(i, i + BATCH_SIZE);
+        chunk.forEach(ref => batch.delete(ref));
+        deletePromises.push(batch.commit());
+    }
+
+    setDeletionStep(`Eliminando ${allDocsToDelete.length} documentos en ${deletePromises.length} lote(s)...`);
+    
+    await Promise.all(deletePromises);
+    
+    toast({
+        title: "Éxito",
+        description: `Se han eliminado todos los datos de la aplicación.`,
+    });
+    
+    refetchPatients();
+  };
+
+  const handleConfirmDelete = async () => {
     setIsDeleting(true);
+    setDeletionStep('Iniciando...');
     try {
-        if (!firestore) {
-            throw new Error("Firestore no está disponible.");
-        }
-
-        const BATCH_SIZE = 499;
-        let batch = writeBatch(firestore);
-        let opsInBatch = 0;
-
-        const commitBatchIfNeeded = async () => {
-            if (opsInBatch >= BATCH_SIZE) {
-                await batch.commit();
-                batch = writeBatch(firestore);
-                opsInBatch = 0;
-            }
-        };
-
-        // 1. Delete all patients and their sub-collections
-        setDeletionStep("Buscando pacientes...");
-        const patientsSnapshot = await getDocs(collection(firestore, "patients"));
-        if (!patientsSnapshot.empty) {
-            let patientCount = 0;
-            for (const patientDoc of patientsSnapshot.docs) {
-                patientCount++;
-                setDeletionStep(`Eliminando controles del paciente ${patientCount}/${patientsSnapshot.size}...`);
-                const encountersSnapshot = await getDocs(collection(firestore, `patients/${patientDoc.id}/encounters`));
-                for (const encounterDoc of encountersSnapshot.docs) {
-                    batch.delete(encounterDoc.ref);
-                    opsInBatch++;
-                    await commitBatchIfNeeded();
-                }
-                batch.delete(patientDoc.ref);
-                opsInBatch++;
-                await commitBatchIfNeeded();
-            }
-        }
-
-        // 2. Delete all appointments
-        setDeletionStep("Eliminando citas...");
-        const appointmentsSnapshot = await getDocs(collection(firestore, "appointments"));
-        if (!appointmentsSnapshot.empty) {
-            for (const apptDoc of appointmentsSnapshot.docs) {
-                batch.delete(apptDoc.ref);
-                opsInBatch++;
-                await commitBatchIfNeeded();
-            }
-        }
-        
-        // 3. Delete all imports
-        setDeletionStep("Eliminando importaciones...");
-        const importsSnapshot = await getDocs(collection(firestore, "imports"));
-        if (!importsSnapshot.empty) {
-            for (const importDoc of importsSnapshot.docs) {
-                batch.delete(importDoc.ref);
-                opsInBatch++;
-                await commitBatchIfNeeded();
-            }
-        }
-        
-        // Commit any remaining operations
-        if (opsInBatch > 0) {
-            setDeletionStep("Finalizando...");
-            await batch.commit();
-        }
-
-        if (initialPatients.length > 0) {
-            toast({
-                title: "Éxito",
-                description: `Se han eliminado todos los datos de la aplicación.`,
-            });
-        } else {
-            toast({ title: "No hay nada que borrar", description: "La base de datos ya está vacía." });
-        }
-       
-        refetchPatients();
-
+      await handleDeleteAll();
     } catch (error: any) {
         console.error("Error eliminando los datos:", error);
         toast({
@@ -290,7 +273,7 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
               <AlertDialogFooter>
                 <AlertDialogCancel>Cancelar</AlertDialogCancel>
                 <AlertDialogAction
-                  onClick={handleDeleteAll}
+                  onClick={handleConfirmDelete}
                   className="bg-destructive hover:bg-destructive/90"
                 >
                   Sí, eliminar todo
