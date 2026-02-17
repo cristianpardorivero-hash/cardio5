@@ -90,6 +90,31 @@ function AppointmentsTable({ appointments, isLoading }: { appointments: Appointm
     )
 }
 
+function AppointmentsTableWrapper({ appointments, isLoading }: { appointments: AppointmentWithPatient[], isLoading: boolean }) {
+    return (
+        <Card className="mt-4">
+            <CardContent className="p-0">
+                <div className="border-t rounded-lg overflow-hidden">
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>Fecha Programada</TableHead>
+                                <TableHead>Paciente</TableHead>
+                                <TableHead>Profesional</TableHead>
+                                <TableHead>Estado</TableHead>
+                                <TableHead><span className="sr-only">Acciones</span></TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            <AppointmentsTable appointments={appointments} isLoading={isLoading} />
+                        </TableBody>
+                    </Table>
+                </div>
+            </CardContent>
+        </Card>
+    );
+}
+
 export function AppointmentsClient() {
   const firestore = useFirestore();
   const { user } = useUser();
@@ -140,34 +165,15 @@ export function AppointmentsClient() {
           <TabsTrigger value="overdue">Atrasadas</TabsTrigger>
           <TabsTrigger value="history">Historial</TabsTrigger>
         </TabsList>
-        <Card className="mt-4">
-            <CardContent className="p-0">
-                <div className="border-t rounded-lg overflow-hidden">
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>Fecha Programada</TableHead>
-                                <TableHead>Paciente</TableHead>
-                                <TableHead>Profesional</TableHead>
-                                <TableHead>Estado</TableHead>
-                                <TableHead><span className="sr-only">Acciones</span></TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            <TabsContent value="upcoming" className="contents">
-                                <AppointmentsTable appointments={upcomingAppointments || []} isLoading={loadingUpcoming} />
-                            </TabsContent>
-                            <TabsContent value="overdue" className="contents">
-                                <AppointmentsTable appointments={overdueAppointments || []} isLoading={loadingOverdue} />
-                            </TabsContent>
-                            <TabsContent value="history" className="contents">
-                                <AppointmentsTable appointments={historyAppointments || []} isLoading={loadingHistory} />
-                            </TabsContent>
-                        </TableBody>
-                    </Table>
-                </div>
-            </CardContent>
-        </Card>
+        <TabsContent value="upcoming">
+          <AppointmentsTableWrapper appointments={upcomingAppointments || []} isLoading={loadingUpcoming} />
+        </TabsContent>
+        <TabsContent value="overdue">
+          <AppointmentsTableWrapper appointments={overdueAppointments || []} isLoading={loadingOverdue} />
+        </TabsContent>
+        <TabsContent value="history">
+          <AppointmentsTableWrapper appointments={historyAppointments || []} isLoading={loadingHistory} />
+        </TabsContent>
       </Tabs>
     </>
   );
