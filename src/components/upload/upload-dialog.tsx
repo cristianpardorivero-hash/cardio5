@@ -1,5 +1,5 @@
 
-"use client";
+'use client';
 
 import * as React from "react";
 import * as XLSX from "xlsx";
@@ -78,29 +78,39 @@ const parseDate = (val: any): string | undefined => {
 
   let date: Date | undefined;
   if (typeof val === 'number' && val > 1 && val < 100000) {
+    // This is an excel serial date. It is treated as UTC.
     date = new Date(Math.round((val - 25569) * 864e5));
+    // We must compensate for the user's timezone to get the correct calendar date.
+    const userTimezoneOffset = date.getTimezoneOffset() * 60000;
+    date = new Date(date.getTime() + userTimezoneOffset);
   } else if (typeof val === 'string') {
     const s = val.trim();
     const partsSlash = s.split('/');
     if (partsSlash.length === 3) {
+      // DD/MM/YYYY is parsed as local time, which is correct.
       date = new Date(parseInt(partsSlash[2]), parseInt(partsSlash[1]) - 1, parseInt(partsSlash[0]));
     } else {
-      const partsDash = s.split('-');
-      if (partsDash.length === 3) {
-        date = new Date(parseInt(partsDash[0]), parseInt(partsDash[1]) - 1, parseInt(partsDash[2]));
-      } else if (!isNaN(Date.parse(s))) {
-        date = new Date(s);
+      // Other string formats, like YYYY-MM-DD, are parsed as UTC. Adjust them.
+      const tempDate = new Date(s);
+      if (!isNaN(tempDate.getTime())) {
+          const userTimezoneOffset = tempDate.getTimezoneOffset() * 60000;
+          date = new Date(tempDate.getTime() + userTimezoneOffset);
       }
     }
   } else if (val instanceof Date) {
+    // A Date object from xlsx is already in local time.
     date = val;
   }
   
   if (date && !isNaN(date.getTime())) {
-    return date.toISOString().split('T')[0]; // Formato YYYY-MM-DD
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
   }
   return undefined;
 };
+
 
 const normalizeRut = (rut: string): string | null => {
     if (!rut) return null;
@@ -419,9 +429,3 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     </Dialog>
   );
 }
-
-    
-
-    
-
-    
