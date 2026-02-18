@@ -1,10 +1,9 @@
-
 import { z } from 'zod';
 
 const clinicalStatusSchema = z.object({
   status: z.enum(['Compensado', 'No Compensado', 'Sin Datos']),
   value: z.number().optional().nullable(),
-  value2: z.number().optional().nullable(), // Para almacenar PAD en HTA
+  value2: z.number().optional().nullable(),
   goal: z.string().optional().nullable(),
   date: z.string().optional().nullable(),
   isIndividualized: z.boolean().default(false),
@@ -18,15 +17,14 @@ const vigenciaStatusSchema = z.object({
 });
 
 export const patientSchema = z.object({
-  id: z.string(), // RUT normalizado
-  docId: z.string(), // Mismo que el ID
+  id: z.string(),
+  docId: z.string(),
   nombre: z.string(),
   sexo: z.enum(['Masculino', 'Femenino', 'No especificado']).optional().nullable(),
   fechaNacimiento: z.string().optional().nullable(),
   edadAnos: z.number().optional().nullable(),
   status: z.enum(['Activo', 'Inactivo']).default('Activo'),
   
-  // Resumen clínico calculado
   riskLevel: z.enum(['Bajo', 'Moderado', 'Alto', 'Desconocido']).optional().nullable(),
   compensationHTA: clinicalStatusSchema.optional(),
   compensationDM2: clinicalStatusSchema.optional(),
@@ -46,8 +44,18 @@ export const patientSchema = z.object({
     date: z.string().optional().nullable(),
     status: z.string().optional().nullable(),
   }).optional(),
+
+  nextControls: z.object({
+    medico: z.string().optional().nullable(),
+    enfermera: z.string().optional().nullable(),
+    nutricionista: z.string().optional().nullable(),
+    basedOn: z.object({
+        lastDate: z.string().optional().nullable(),
+        lastType: z.enum(['MEDICO', 'ENFERMERA', 'NUTRICIONISTA']).optional().nullable(),
+    }).optional(),
+    updatedAt: z.any().optional(),
+  }).optional(),
   
-  // Flags y metadatos
   lastEncounterDate: z.string().optional().nullable(),
   primaryDiagnoses: z.array(z.string()).optional(),
   comorbidities: z.array(z.string()).optional(),
@@ -57,8 +65,8 @@ export const patientSchema = z.object({
 });
 
 export const encounterSchema = z.object({
-  id: z.string(), // ID único del encuentro
-  patientId: z.string(), // RUT del paciente al que pertenece
+  id: z.string(),
+  patientId: z.string(),
   fechaAtencion: z.string(),
   
   professional: z.object({
@@ -69,7 +77,6 @@ export const encounterSchema = z.object({
   prestacion: z.string().optional().nullable(),
   establecimiento: z.string().optional().nullable(),
 
-  // Signos vitales y antropometría
   presionSistolica: z.number().optional().nullable(),
   presionDiastolica: z.number().optional().nullable(),
   pesoKg: z.number().optional().nullable(),
@@ -77,7 +84,6 @@ export const encounterSchema = z.object({
   imc: z.number().optional().nullable(),
   circunferenciaCintura: z.number().optional().nullable(),
 
-  // Laboratorio
   resultadoHemoglobinaGlicosilada: z.number().optional().nullable(),
   colesterolTotal: z.number().optional().nullable(),
   colesterolHDL: z.number().optional().nullable(),
@@ -88,36 +94,28 @@ export const encounterSchema = z.object({
   velocidadFiltracionGlomerular: z.number().optional().nullable(),
   razonAlbuminaCreatinina: z.number().optional().nullable(),
 
-  // Fechas de exámenes
   fechaUltimoElectrocardiograma: z.string().optional().nullable(),
   fechaUltimoRAC: z.string().optional().nullable(),
-  vigenciaFondoOjo: z.string().optional().nullable(), // Podría ser fecha o estado
+  vigenciaFondoOjo: z.string().optional().nullable(),
 
-  // Diagnósticos y riesgos registrados en el control
   diagnosticos: z.array(z.string()).optional(),
   riesgoCardiovascular: z.string().optional().nullable(),
   usandoProtocoloHearts: z.boolean().optional(),
 
-  // Factores de riesgo y comorbilidades (booleanos para simplificar)
   factoresRiesgo: z.record(z.boolean()).optional(),
   complicaciones: z.record(z.boolean()).optional(),
   
-  // Estas son condiciones del excel, las mantenemos para el motor clinico simulado
   diabetes: z.string().optional().nullable(),
   hipertension: z.string().optional().nullable(),
   dislipidemia: z.string().optional().nullable(),
 
-
-  // Metadatos
   importBatchId: z.string().optional().nullable(),
   createdAt: z.any(),
 
-  // Campos temporales para la construcción del resumen del paciente
   patientName: z.string().optional().nullable(),
   sexo: z.string().optional().nullable(),
   edadAnos: z.number().optional().nullable(),
 });
-
 
 export const appointmentSchema = z.object({
     id: z.string(),

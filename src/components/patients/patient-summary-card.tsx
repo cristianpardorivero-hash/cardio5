@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { User, Cake, AlertTriangle, ShieldCheck, ShieldAlert, HeartPulse, Droplet, Calendar, Stethoscope, Activity, Power } from "lucide-react";
+import { User, Cake, AlertTriangle, ShieldCheck, ShieldAlert, HeartPulse, Droplet, Calendar, Stethoscope, Activity, Power, Apple } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { useFirestore } from "@/firebase";
@@ -20,7 +20,6 @@ import { doc } from "firebase/firestore";
 import { updateDocumentNonBlocking } from "@/firebase/non-blocking-updates";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import { differenceInMonths } from "date-fns";
 
 type PatientSummaryCardProps = {
   patient: Patient;
@@ -31,16 +30,18 @@ function InfoItem({
   label,
   value,
   unit,
+  className
 }: {
   icon: React.ElementType;
   label: string;
   value?: string | number | null;
   unit?: string;
+  className?: string;
 }) {
     if (value === null || value === undefined) return null;
   return (
-    <div className="flex items-center gap-4">
-      <Icon className="h-5 w-5 text-muted-foreground" />
+    <div className={cn("flex items-center gap-4", className)}>
+      <Icon className="h-5 w-5 text-muted-foreground shrink-0" />
       <div className="flex-1">
         <p className="text-sm text-muted-foreground">{label}</p>
         <p className="font-medium">
@@ -53,10 +54,7 @@ function InfoItem({
 
 const CompensationStatus = ({ label, data, icon: Icon }: {label: string, data: Patient['compensationHTA'], icon: React.ElementType}) => {
     if (!data) return null;
-
     const hasData = data.value != null || data.date != null;
-    
-    // El estado de expiración ahora se maneja estrictamente por el valor "Sin Datos" que viene del cálculo clínico
     const isExpired = data.status === 'Sin Datos' && hasData;
 
     return (
@@ -97,9 +95,7 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
   const handleStatusToggle = (checked: boolean) => {
     const newStatus = checked ? 'Activo' : 'Inactivo';
     const patientRef = doc(firestore, 'patients', patient.id);
-    
     updateDocumentNonBlocking(patientRef, { status: newStatus });
-    
     toast({
       title: `Paciente marcado como ${newStatus}`,
       description: newStatus === 'Inactivo' 
@@ -145,12 +141,14 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
         {patient.status === 'Inactivo' && (
           <div className="p-3 bg-muted border rounded-lg text-xs text-muted-foreground flex items-start gap-2">
             <Power className="h-4 w-4 shrink-0 mt-0.5" />
-            <p>Este paciente está <strong>Inactivo</strong>. Sus indicadores no se contabilizan y no se programarán nuevas citas automáticas.</p>
+            <p>Este paciente está <strong>Inactivo</strong>. Sus indicadores no se contabilizan y no se programarán nuevas citas.</p>
           </div>
         )}
 
-        <InfoItem icon={User} label="Sexo" value={patient.sexo} />
-        <InfoItem icon={Cake} label="Edad" value={patient.edadAnos} unit="años" />
+        <div className="grid grid-cols-2 gap-4">
+            <InfoItem icon={User} label="Sexo" value={patient.sexo} />
+            <InfoItem icon={Cake} label="Edad" value={patient.edadAnos} unit="años" />
+        </div>
         <Separator />
         
         <div className="space-y-3">
@@ -160,10 +158,38 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
         </div>
         <Separator />
 
-        <div className="space-y-3">
-             <h4 className="font-semibold text-sm">Próximo Control</h4>
-             <InfoItem icon={Calendar} label="Fecha" value={patient.nextAppointment?.date ? new Date(patient.nextAppointment.date).toLocaleDateString('es-CL') : "No calculado"} />
-             <InfoItem icon={Stethoscope} label="Profesional" value={patient.nextAppointment?.professional || "No calculado"} />
+        <div className="space-y-4">
+             <div className="flex items-center justify-between">
+                <h4 className="font-semibold text-sm">Próximos Controles</h4>
+                <Badge variant="outline" className="text-[10px] uppercase">{patient.riskLevel}</Badge>
+             </div>
+             
+             <div className="grid gap-3">
+                <InfoItem 
+                    icon={Stethoscope} 
+                    label="Médico" 
+                    value={patient.nextControls?.medico ? new Date(patient.nextControls.medico).toLocaleDateString('es-CL') : "No asignado"} 
+                    className={!patient.nextControls?.medico ? "opacity-40" : ""}
+                />
+                <InfoItem 
+                    icon={Calendar} 
+                    label="Enfermera" 
+                    value={patient.nextControls?.enfermera ? new Date(patient.nextControls.enfermera).toLocaleDateString('es-CL') : "No asignada"} 
+                    className={!patient.nextControls?.enfermera ? "opacity-40" : ""}
+                />
+                <InfoItem 
+                    icon={Apple} 
+                    label="Nutricionista" 
+                    value={patient.nextControls?.nutricionista ? new Date(patient.nextControls.nutricionista).toLocaleDateString('es-CL') : "No asignada"} 
+                    className={!patient.nextControls?.nutricionista ? "opacity-40" : ""}
+                />
+             </div>
+             
+             {patient.nextControls?.basedOn?.lastDate && (
+                 <p className="text-[10px] text-muted-foreground italic mt-2">
+                    Calculado en base a último control de {patient.nextControls.basedOn.lastType === 'MEDICO' ? 'Médico' : 'Enfermera'} el {new Date(patient.nextControls.basedOn.lastDate).toLocaleDateString('es-CL')}
+                 </p>
+             )}
         </div>
         <Separator />
         

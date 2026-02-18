@@ -1,146 +1,153 @@
-'use server';
-
 /**
- * ESTE ARCHIVO CONTIENE LOS ESQUELETOS DE CÓDIGO PARA LAS CLOUD FUNCTIONS.
- * En un entorno de producción, este código debería moverse a un directorio `functions`
- * en la raíz del proyecto de Firebase y ser desplegado. La lógica que simula estos
- * cálculos en el cliente se encuentra actualmente en `src/lib/clinical-computations.ts`
- * y `src/components/upload/upload-dialog.tsx`.
+ * CLOUD FUNCTIONS - LÓGICA DE PRÓXIMOS CONTROLES PSCV
+ * 
+ * Este archivo contiene la implementación solicitada para desplegar en Firebase Functions.
+ * Utiliza el SDK de Admin para gestionar los cálculos automáticos.
  */
 
 /*
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
-import * as XLSX from 'xlsx';
 
 admin.initializeApp();
 const db = admin.firestore();
 
-// ========================================
-// 1) onFileUploadedToStorage
-// ========================================
-export const onFileUploadedToStorage = functions
-  .region('us-central1')
-  .storage.object()
-  .onFinalize(async (object) => {
-    const filePath = object.name;
-    if (!filePath || !filePath.startsWith('imports/')) {
-      console.log(`Archivo omitido (no está en la carpeta 'imports'): ${filePath}`);
-      return null;
+// --- 1) NORMALIZACIÓN DE TIPOS DE FUNCIONARIO ---
+function normalizeStaffType(raw: string): "MEDICO" | "ENFERMERA" | "NUTRICIONISTA" | null {
+    if (!raw) return null;
+    const s = raw.toUpperCase();
+    if (s.includes("MEDICO")) return "MEDICO";
+    if (s.includes("ENFERMER")) return "ENFERMERA";
+    if (s.includes("NUTRICION")) return "NUTRICIONISTA";
+    return null;
+}
+
+// --- 2) OBTENCIÓN DE ÚLTIMAS FECHAS ---
+async function getLatestDates(patientId: string) {
+    const encounters = await db.collection(`patients/${patientId}/encounters`)
+        .orderBy('fechaAtencion', 'desc')
+        .get();
+
+    const latest = {
+        ultimaMedico: null as admin.firestore.Timestamp | null,
+        ultimaEnfermera: null as admin.firestore.Timestamp | null,
+        ultimaNutricionista: null as admin.firestore.Timestamp | null,
+    };
+
+    encounters.docs.forEach(doc => {
+        const data = doc.data();
+        const type = normalizeStaffType(data.professional?.type || "");
+        const attendedAt = data.fechaAtencion ? admin.firestore.Timestamp.fromDate(new Date(data.fechaAtencion)) : null;
+        
+        if (!type || !attendedAt) return;
+
+        if (type === "MEDICO" && !latest.ultimaMedico) latest.ultimaMedico = attendedAt;
+        if (type === "ENFERMERA" && !latest.ultimaEnfermera) latest.ultimaEnfermera = attendedAt;
+        if (type === "NUTRICIONISTA" && !latest.ultimaNutricionista) latest.ultimaNutricionista = attendedAt;
+    });
+
+    return latest;
+}
+
+// --- 3) CÁLCULO DE PRÓXIMOS CONTROLES (REPLICA EXACTA) ---
+function computeNextControls(risk: string, dates: any) {
+    const { ultimaMedico, ultimaEnfermera } = dates;
+
+    let fechaUltima: admin.firestore.Timestamp | null = null;
+    let tipoUltimo: "MEDICO" | "ENFERMERA" | null = null;
+
+    if (ultimaMedico && !ultimaEnfermera) {
+        fechaUltima = ultimaMedico;
+        tipoUltimo = "MEDICO";
+    } else if (!ultimaMedico && ultimaEnfermera) {
+        fechaUltima = ultimaEnfermera;
+        tipoUltimo = "ENFERMERA";
+    } else if (ultimaMedico && ultimaEnfermera) {
+        if (ultimaMedico.toMillis() > ultimaEnfermera.toMillis()) {
+            fechaUltima = ultimaMedico;
+            tipoUltimo = "MEDICO";
+        } else {
+            fechaUltima = ultimaEnfermera;
+            tipoUltimo = "ENFERMERA";
+        }
     }
 
-    // Aquí iría la lógica para:
-    // 1. Crear un registro en la colección `imports`.
-    // 2. Descargar el archivo desde Cloud Storage.
-    // 3. Parsear el Excel/CSV usando XLSX.
-    // 4. Iterar sobre cada fila.
-    // 5. Para cada fila, llamar a `normalizeRow`.
-    // 6. Luego, llamar a `upsertPatient` y `addEncounter`.
-    // 7. Usar WriteBatch para eficiencia.
-    // 8. Después del batch, llamar a `computeClinicalStatus` y `computeNextAppointment` para cada paciente afectado.
-    // 9. Actualizar el registro en `imports` con el resultado (éxito, fallo, logs).
+    if (!fechaUltima || !tipoUltimo) return null;
 
-    console.log(`Procesando archivo: ${filePath}`);
+    const baseDate = fechaUltima.toDate();
+    let nextMedico: Date | null = null;
+    let nextEnfermera: Date | null = null;
+    let nextNutricionista: Date | null = null;
 
-    // ... implementación detallada ...
+    if (risk === "BAJO") {
+        const fechaProx = new Date(baseDate.setMonth(baseDate.getMonth() + 12));
+        nextMedico = fechaProx;
+        nextNutricionista = fechaProx;
+    } else if (risk === "MODERADO" || risk === "ALTO") {
+        const months = risk === "MODERADO" ? 6 : 3;
+        const fechaProx = new Date(baseDate.setMonth(baseDate.getMonth() + months));
 
-    return null;
-  });
-
-// ========================================
-// 2) normalizeRow
-// ========================================
-function normalizeRow(row: any): any {
-  const normalized: any = {};
-  // Lógica para normalizar fechas (dd/mm/yyyy, etc.), números (coma/punto),
-  // textos (trim) y RUTs. Manejar valores nulos o ausentes.
-  // Ejemplo:
-  // normalized.fechaAtencion = parseDate(row['F.Atención']);
-  // normalized.rut = normalizeRut(row['Paciente']);
-  return normalized;
-}
-
-// ========================================
-// 3) upsertPatient
-// ========================================
-async function upsertPatient(batch: admin.firestore.WriteBatch, patientId: string, patientData: any) {
-  const patientRef = db.collection('patients').doc(patientId);
-  // Usar { merge: true } para no sobrescribir datos buenos con datos vacíos.
-  // Se puede añadir lógica para comparar fechas y mantener el dato más reciente.
-  batch.set(patientRef, patientData, { merge: true });
-}
-
-// ========================================
-// 4) addEncounter
-// ========================================
-async function addEncounter(batch: admin.firestore.WriteBatch, patientId: string, encounterData: any) {
-  // Generar un ID único para el encuentro para evitar duplicados si se re-importa el mismo archivo.
-  // Una estrategia podría ser un hash del contenido relevante.
-  const encounterRef = db.collection('patients').doc(patientId).collection('encounters').doc();
-  batch.set(encounterRef, encounterData);
-}
-
-// ========================================
-// 5) computeClinicalStatus
-// ========================================
-export const computeClinicalStatusOnUpdate = functions.firestore
-  .document('patients/{patientId}/encounters/{encounterId}')
-  .onWrite(async (change, context) => {
-    const { patientId } = context.params;
-    console.log(`Recalculando estado clínico para paciente: ${patientId}`);
-    
-    // Aquí iría la lógica para:
-    // 1. Obtener el documento del paciente y las reglas clínicas activas.
-    // 2. Obtener los últimos controles relevantes (PA, HbA1c, LDL, etc.) de la subcolección `encounters`.
-    // 3. Aplicar las reglas de `rulesConfig` para calcular compensación HTA, DM2, LDL.
-    // 4. Calcular vigencias de exámenes.
-    // 5. Actualizar el documento principal del paciente en la colección `patients`.
-    
-    // ... implementación detallada ...
-
-    // Opcional: después de actualizar, llamar a la función de cálculo de cita.
-    // await computeNextAppointment(patientId);
-    
-    return null;
-  });
-
-
-// ========================================
-// 6) computeNextAppointment
-// ========================================
-async function computeNextAppointment(patientId: string) {
-    console.log(`Calculando próxima cita para paciente: ${patientId}`);
-    // Aquí iría la lógica para:
-    // 1. Leer el riesgo cardiovascular actual del paciente desde `patients/{patientId}`.
-    // 2. Obtener las reglas de frecuencia y secuencia de citas desde `rulesConfig`.
-    // 3. Calcular la fecha de la próxima cita basándose en la fecha del último control.
-    // 4. Crear o actualizar el documento en la colección `appointments`.
-    
-    // ... implementación detallada ...
-}
-
-
-// ========================================
-// 7) scheduledNightlyRecalc
-// ========================================
-export const scheduledNightlyRecalc = functions.pubsub
-  .schedule('every 24 hours')
-  .onRun(async (context) => {
-    console.log('Iniciando recálculo nocturno de todos los pacientes...');
-    
-    const patientsQuery = db.collection('patients');
-    const snapshot = await patientsQuery.get();
-
-    // Iterar sobre todos los pacientes en lotes (paginación)
-    for (const doc of snapshot.docs) {
-      // Para cada paciente, volver a ejecutar la lógica de:
-      // - `computeClinicalStatus` (principalmente para vigencias que dependen del día actual)
-      // - `computeNextAppointment` (para detectar atrasos)
-      // Esto asegura que el estado "Atrasado" se refleje correctamente cada día.
+        if (tipoUltimo === "ENFERMERA") {
+            nextMedico = fechaProx;
+            nextNutricionista = fechaProx;
+        } else {
+            nextEnfermera = fechaProx;
+        }
     }
-    
-    console.log('Recálculo nocturno finalizado.');
-    return null;
+
+    return {
+        medico: nextMedico ? admin.firestore.Timestamp.fromDate(nextMedico) : null,
+        enfermera: nextEnfermera ? admin.firestore.Timestamp.fromDate(nextEnfermera) : null,
+        nutricionista: nextNutricionista ? admin.firestore.Timestamp.fromDate(nextNutricionista) : null,
+        basedOn: {
+            lastDate: fechaUltima,
+            lastType: tipoUltimo
+        },
+        updatedAt: admin.firestore.FieldValue.serverTimestamp()
+    };
+}
+
+// --- 4) TRIGGER ONWRITE ---
+export const onEncounterWrite = functions.firestore
+    .document('patients/{patientId}/encounters/{encounterId}')
+    .onWrite(async (change, context) => {
+        const { patientId } = context.params;
+        const patientDoc = await db.collection('patients').doc(patientId).get();
+        if (!patientDoc.exists) return null;
+
+        const patientData = patientDoc.data();
+        const risk = (patientData?.riskLevel || "").toUpperCase();
+        
+        if (!["BAJO", "MODERADO", "ALTO"].includes(risk)) {
+            return null;
+        }
+
+        const dates = await getLatestDates(patientId);
+        const nextControls = computeNextControls(risk, dates);
+
+        if (nextControls) {
+            return db.collection('patients').doc(patientId).update({ nextControls });
+        }
+        return null;
+    });
+
+// --- 5) BATCH RECALC (HTTP) ---
+export const batchRecalculateControls = functions.https.onRequest(async (req, res) => {
+    const patients = await db.collection('patients').get();
+    const batch = db.batch();
+
+    for (const doc of patients.docs) {
+        const risk = (doc.data().riskLevel || "").toUpperCase();
+        if (!["BAJO", "MODERADO", "ALTO"].includes(risk)) continue;
+
+        const dates = await getLatestDates(doc.id);
+        const nextControls = computeNextControls(risk, dates);
+        if (nextControls) {
+            batch.update(doc.ref, { nextControls });
+        }
+    }
+
+    await batch.commit();
+    res.status(200).send("Recálculo completado.");
 });
-
 */

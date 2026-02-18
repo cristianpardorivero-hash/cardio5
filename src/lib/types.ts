@@ -15,3 +15,5 @@ export type ClinicalRules = z.infer<typeof clinicalRulesSchema>;
 
 // Representa un lote de importación
 export type ImportBatch = z.infer<typeof importBatchSchema>;
+
+export type StaffType = "MEDICO" | "ENFERMERA" | "NUTRICIONISTA" | null;
