@@ -1,3 +1,4 @@
+
 "use client";
 
 import type { Patient } from "@/lib/types";
@@ -12,7 +13,11 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { User, Cake, AlertTriangle, ShieldCheck, ShieldAlert, HeartPulse, Droplet, Calendar, Stethoscope, Activity, Power, Apple, Info } from "lucide-react";
+import { 
+  User, Cake, AlertTriangle, ShieldCheck, ShieldAlert, 
+  HeartPulse, Droplet, Calendar, Stethoscope, Activity, 
+  Power, Apple, Info, Waves, Scale, Flame
+} from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { useFirestore } from "@/firebase";
@@ -68,10 +73,9 @@ function InfoItem({
   );
 }
 
-const CompensationStatus = ({ label, data, icon: Icon }: {label: string, data: Patient['compensationHTA'], icon: React.ElementType}) => {
+const CompensationStatus = ({ label, data }: {label: string, data: Patient['compensationHTA']}) => {
     if (!data) return null;
     
-    // Un estado de "Sin Datos" con una fecha presente indica que el examen existe pero expiró (vencido)
     const isVencido = data.status === 'Sin Datos' && data.date;
 
     return (
@@ -122,6 +126,18 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
         : "El paciente ha sido reactivado en el programa.",
     });
   };
+
+  // Identificar diagnósticos crónicos principales para mostrarlos de forma destacada
+  const mainComorbidities = [
+    { name: 'Hipertensión', icon: HeartPulse, color: 'text-red-500', bg: 'bg-red-50' },
+    { name: 'Diabetes', icon: Droplet, color: 'text-amber-500', bg: 'bg-amber-50' },
+    { name: 'Dislipidemia', icon: Waves, color: 'text-blue-500', bg: 'bg-blue-50' },
+    { name: 'Obesidad', icon: Scale, color: 'text-orange-500', bg: 'bg-orange-50' }
+  ].filter(c => patient.comorbidities?.includes(c.name));
+
+  const otherComorbidities = patient.comorbidities?.filter(c => 
+    !['Hipertensión', 'Diabetes', 'Dislipidemia', 'Obesidad'].includes(c)
+  );
   
   return (
     <Card className="sticky top-20">
@@ -170,10 +186,29 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
         </div>
         <Separator />
         
+        {/* Diagnósticos Crónicos Principales (Diabetes, HTA, etc) */}
+        {mainComorbidities.length > 0 && (
+            <div className="space-y-3">
+                <h4 className="font-semibold text-sm flex items-center gap-2">
+                    <Activity className="h-4 w-4 text-primary" />
+                    Diagnósticos Crónicos
+                </h4>
+                <div className="grid grid-cols-1 gap-2">
+                    {mainComorbidities.map(c => (
+                        <div key={c.name} className={cn("flex items-center gap-3 p-2 rounded-lg border", c.bg)}>
+                            <c.icon className={cn("h-4 w-4", c.color)} />
+                            <span className="text-xs font-bold uppercase">{c.name}</span>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        )}
+        <Separator />
+        
         <div className="space-y-3">
             <h4 className="font-semibold text-sm">Estado de Compensación</h4>
-            <CompensationStatus label="P. Arterial" data={patient.compensationHTA} icon={HeartPulse} />
-            <CompensationStatus label="Diabetes" data={patient.compensationDM2} icon={Droplet} />
+            <CompensationStatus label="P. Arterial" data={patient.compensationHTA} />
+            <CompensationStatus label="Diabetes" data={patient.compensationDM2} />
         </div>
         <Separator />
 
@@ -215,11 +250,11 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
         </div>
         <Separator />
         
-        {patient.comorbidities && patient.comorbidities.length > 0 && (
+        {otherComorbidities && otherComorbidities.length > 0 && (
             <div className="space-y-2">
-                <h4 className="text-sm font-medium text-muted-foreground">Condiciones de Base</h4>
+                <h4 className="text-sm font-medium text-muted-foreground">Otras Condiciones</h4>
                 <div className="flex flex-wrap gap-2">
-                    {patient.comorbidities.map(c => (
+                    {otherComorbidities.map(c => (
                         <Badge key={c} variant="outline" className="gap-1.5 pl-1.5 font-normal">
                             <Activity className="h-3 w-3" />
                             {c}
