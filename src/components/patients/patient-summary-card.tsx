@@ -56,9 +56,8 @@ const CompensationStatus = ({ label, data, icon: Icon }: {label: string, data: P
 
     const hasData = data.value != null || data.date != null;
     
-    // Solo mostramos "Vencido" si el estado es "Sin Datos" Y realmente han pasado 12 meses o más
-    const monthsSince = data.date ? differenceInMonths(new Date(), new Date(data.date)) : 0;
-    const isExpired = data.status === 'Sin Datos' && hasData && monthsSince >= 12;
+    // El estado de expiración ahora se maneja estrictamente por el valor "Sin Datos" que viene del cálculo clínico
+    const isExpired = data.status === 'Sin Datos' && hasData;
 
     return (
         <div className="flex items-start gap-3">
@@ -90,7 +89,7 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
   const { toast } = useToast();
 
   const getRiskVariant = (risk?: string): "destructive" | "secondary" | "default" => {
-    if (risk === "Alto" || risk === "Muy Alto") return "destructive";
+    if (risk === "Alto") return "destructive";
     if (risk === "Moderado") return "secondary";
     return "default";
   };
