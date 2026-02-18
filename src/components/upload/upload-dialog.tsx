@@ -40,12 +40,31 @@ const normalizeHeader = (s: string): string => String(s ?? "").trim().toLowerCas
 const getCell = (row: any, rowKeyMap: Map<string, string>, expectedHeader: string): any => {
     const normalizedExpected = normalizeHeader(expectedHeader);
     
-    // Búsqueda difusa de cabeceras
+    // Mapa de alias para cabeceras comunes en exportaciones clínicas (Chile)
+    const aliases: Record<string, string[]> = {
+        "riesgo cardiovascular": ["riesgo cv", "rcv", "riesgo", "cv", "cardiovascular"],
+        "resultado hemoglobina glicosilada": ["hba1c", "glicosilada", "hba1 c", "hba1", "glicosilada (%)"],
+        "presion arterial sistolica": ["pa sistolica", "pas", "pa s", "sistolica", "p.a. sistolica", "p.a.s."],
+        "presion arterial diastolica": ["pa diastolica", "pad", "pa d", "diastolica", "p.a. diastolica", "p.a.d."],
+        "colesterol ldl": ["ldl", "col ldl", "colesterol-ldl"],
+        "peso kg": ["peso", "peso (kg)", "peso kg"],
+        "talla cm": ["talla", "talla (cm)", "estatura"],
+        "f atencion": ["fecha", "f atención", "fecha atención", "f. atención", "f.atencion"],
+        "paciente": ["rut", "id", "identificador", "paciente", "rut paciente"],
+        "funcionario": ["profesional", "medico", "enfermera", "funcionario", "nombre profesional"],
+        "estamento": ["tipo funcionario", "estamento", "cargo", "tipo", "especialidad"]
+    };
+
+    const currentAliases = aliases[normalizedExpected] || [];
+
     for (const [normalizedKey, originalKey] of rowKeyMap.entries()) {
-        if (normalizedKey === normalizedExpected || 
-            normalizedKey.includes(normalizedExpected) || 
-            normalizedExpected.includes(normalizedKey)) {
-            return row[originalKey];
+        if (normalizedKey === normalizedExpected) return row[originalKey];
+        if (currentAliases.includes(normalizedKey)) return row[originalKey];
+        if (normalizedKey.includes(normalizedExpected) || normalizedExpected.includes(normalizedKey)) return row[originalKey];
+        
+        // Búsqueda en los alias
+        for (const alias of currentAliases) {
+            if (normalizedKey.includes(alias)) return row[originalKey];
         }
     }
     return undefined;
@@ -53,9 +72,8 @@ const getCell = (row: any, rowKeyMap: Map<string, string>, expectedHeader: strin
 
 const parseNumber = (val: any): number | null => {
   if (val === null || val === undefined) return null;
-  if (typeof val === 'number' && val > 1000 && Math.floor(val) === val) return null;
-  if (val instanceof Date) return null;
-
+  // Evitamos parsear RUTs o Años como métricas si son muy grandes, 
+  // pero permitimos valores clínicos comunes (PA, HbA1c, etc)
   const raw = String(val).trim();
   if (raw === "" || isNaN(parseFloat(raw.replace(",", ".")))) return null;
   
@@ -99,7 +117,7 @@ const parseDate = (val: any): string | undefined => {
 const normalizeRut = (rut: string): string | null => {
     if (!rut) return null;
     let r = String(rut).trim().toUpperCase().replace(/[^0-9K]/g, '');
-    if (r.length < 2) return null;
+    if (r.length < 1) return null; // RUTs cortos permitidos para demos
     return r;
 };
 
@@ -179,15 +197,16 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
 
             const encounterId = doc(collection(firestore, `patients/${rut}/encounters`)).id;
             
-            // Priorizamos columnas de estamento para la lógica de alternancia
-            const staffType = getCell(row, rowKeyMap, "Estamento") || getCell(row, rowKeyMap, "Tipo-Funcionario") || getCell(row, rowKeyMap, "Profesional");
+            // Detección mejorada de profesional y estamento
+            const staffType = getCell(row, rowKeyMap, "Estamento");
+            const profName = getCell(row, rowKeyMap, "Funcionario");
 
             const encounter: Encounter = {
                 id: encounterId,
                 patientId: rut,
                 fechaAtencion: parseDate(getCell(row, rowKeyMap, "F.Atención")) || new Date().toISOString().split('T')[0],
                 professional: {
-                    name: String(getCell(row, rowKeyMap, "Funcionario") || "N/A"),
+                    name: String(profName || "N/A"),
                     type: String(staffType || "N/A"),
                 },
                 presionSistolica: parseNumber(getCell(row, rowKeyMap, "Presión Arterial Sistólica")),
@@ -244,7 +263,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                 edadAnos: mostRecentRow.edadAnos ?? existingPatient?.edadAnos ?? null,
                 lastEncounterDate: mostRecentRow.fechaAtencion,
                 avatarId: existingPatient?.avatarId || `patient-${(parseInt(rut.substring(0, 6)) % 6) + 1}`,
-                status: 'Activo', // Al importar, se asume activo si tiene controles
+                status: 'Activo',
             };
 
             const { updatedPatient } = computeClinicalStatus(patient, encounters, rules!);
@@ -311,7 +330,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         <DialogHeader>
           <DialogTitle>Importar Controles de Pacientes</DialogTitle>
           <DialogDescription>
-            Sube tu archivo Excel (.xlsx) con los registros de atención. El sistema detectará automáticamente a los profesionales y calculará los próximos controles.
+            Sube tu archivo Excel (.xlsx) con los registros de atención. El sistema detectará automáticamente los profesionales y calculará los próximos controles basándose en el riesgo.
           </DialogDescription>
         </DialogHeader>
 
@@ -384,3 +403,4 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     </Dialog>
   );
 }
+

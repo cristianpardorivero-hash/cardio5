@@ -138,7 +138,7 @@ export function computeClinicalStatus(
   // Fecha de referencia: Febrero 2026
   const now = startOfDay(new Date(2026, 1, 18)); 
 
-  // 1. Riesgo Cardiovascular: Normalización estricta
+  // 1. Riesgo Cardiovascular: Normalización estricta (Incluyendo MEDIO -> MODERADO)
   const lastValidRiskEncounter = sortedEncounters.find(e => {
     if (!e.riesgoCardiovascular) return false;
     const r = e.riesgoCardiovascular.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
