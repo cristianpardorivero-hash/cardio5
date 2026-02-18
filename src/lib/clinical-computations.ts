@@ -1,3 +1,4 @@
+
 'use client';
 
 import type { Patient, Encounter, ClinicalRules, Appointment, StaffType } from './types';
@@ -5,7 +6,7 @@ import { add, differenceInMonths, isAfter, startOfDay } from 'date-fns';
 
 /**
  * Normaliza el tipo de funcionario basándose en el string raw.
- * Ahora es inmune a acentos y variaciones de mayúsculas.
+ * Inmune a acentos, paréntesis y variaciones de texto.
  */
 function normalizeStaffType(raw: string): StaffType {
   if (!raw) return null;
@@ -13,7 +14,7 @@ function normalizeStaffType(raw: string): StaffType {
   const s = raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
   
   if (s.includes("MEDICO")) return "MEDICO";
-  if (s.includes("ENFERMER")) return "ENFERMERA";
+  if (s.includes("ENFERMER")) return "ENFERMERA"; // Captura "ENFERMERA", "ENFERMERA (O)", etc.
   if (s.includes("NUTRICION")) return "NUTRICIONISTA";
   return null;
 }
@@ -28,7 +29,7 @@ function getLatestDates(encounters: Encounter[]) {
     ultimaNutricionista: null as string | null,
   };
 
-  // Ordenamos por fecha descendente para asegurar que tomamos la más reciente
+  // Ordenamos por fecha descendente
   const sorted = [...encounters].sort((a, b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime());
 
   sorted.forEach(e => {
@@ -50,7 +51,7 @@ function getLatestDates(encounters: Encounter[]) {
 }
 
 /**
- * Implementación exacta del algoritmo de cálculo de próximos controles PSCV.
+ * Implementación exacta del algoritmo de cálculo de próximos controles PSCV con alternancia.
  */
 function computeNextControls(risk: string | null, dates: ReturnType<typeof getLatestDates>) {
   const { ultimaMedico, ultimaEnfermera } = dates;
@@ -85,14 +86,17 @@ function computeNextControls(risk: string | null, dates: ReturnType<typeof getLa
   let nextEnfermera: string | null = null;
   let nextNutricionista: string | null = null;
 
+  // Normalizamos riesgo para comparación
+  const r = (risk || "").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
   // 2) Cálculo según Riesgo
-  if (risk === "Bajo") {
+  if (r === "BAJO") {
     const fechaProx = add(baseDate, { months: 12 }).toISOString().split('T')[0];
     nextMedico = fechaProx;
     nextNutricionista = fechaProx;
     nextEnfermera = null;
-  } else if (risk === "Moderado" || risk === "Alto") {
-    const months = risk === "Moderado" ? 6 : 3;
+  } else if (r === "MODERADO" || r === "ALTO") {
+    const months = r === "MODERADO" ? 6 : 3;
     const fechaProx = add(baseDate, { months }).toISOString().split('T')[0];
 
     if (tipoUltimo === "ENFERMERA") {
@@ -138,47 +142,34 @@ export function computeClinicalStatus(
   const sortedEncounters = [...encounters].sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime());
   const lastEncounter = sortedEncounters[0];
 
-  // Fecha de referencia: Priorizamos la fecha de los datos si es de simulación (2026)
-  let now = startOfDay(new Date());
-  if (lastEncounter && isAfter(new Date(lastEncounter.fechaAtencion), now)) {
-    now = startOfDay(new Date(lastEncounter.fechaAtencion));
-  }
+  // Fecha de referencia: Febrero 18, 2026 (según requerimiento de usuario)
+  const now = startOfDay(new Date(2026, 1, 18)); 
 
-  // Actualización de estado Activo/Inactivo automático (12 meses sin atención)
-  if (lastEncounter) {
-    const monthsSinceLastEncounter = Math.abs(differenceInMonths(now, new Date(lastEncounter.fechaAtcounter.fechaAtencion)));
-    if (monthsSinceLastEncounter >= 12 && patient.status !== 'Inactivo') {
-      newPatientData.status = 'Inactivo';
-    } else if (monthsSinceLastEncounter < 12 && patient.status === 'Inactivo') {
-      newPatientData.status = 'Activo';
-    }
-  }
-
-  // 1. Riesgo Cardiovascular: Normalizado e inmune a acentos
+  // 1. Riesgo Cardiovascular: Buscamos el último riesgo válido en el historial
   const lastValidRiskEncounter = sortedEncounters.find(e => {
     if (!e.riesgoCardiovascular) return false;
-    const r = e.riesgoCardiovascular.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-    return r.includes('alto') || r.includes('moderado') || r.includes('bajo');
+    const r = e.riesgoCardiovascular.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+    return r.includes('ALTO') || r.includes('MODERADO') || r.includes('BAJO');
   });
   
   if (lastValidRiskEncounter?.riesgoCardiovascular) {
-    const r = lastValidRiskEncounter.riesgoCardiovascular.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-    if (r.includes('alto')) newPatientData.riskLevel = 'Alto';
-    else if (r.includes('moderado')) newPatientData.riskLevel = 'Moderado';
-    else if (r.includes('bajo')) newPatientData.riskLevel = 'Bajo';
+    const r = lastValidRiskEncounter.riesgoCardiovascular.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+    if (r.includes('ALTO')) newPatientData.riskLevel = 'Alto';
+    else if (r.includes('MODERADO')) newPatientData.riskLevel = 'Moderado';
+    else if (r.includes('BAJO')) newPatientData.riskLevel = 'Bajo';
     else newPatientData.riskLevel = 'Desconocido';
   } else {
     newPatientData.riskLevel = patient.riskLevel || 'Desconocido';
   }
 
-  // 2. Compensaciones (Considerando vigencia de 12 meses respecto a 'now')
+  // 2. Compensaciones (Considerando vigencia de 12 meses respecto a FEB 2026)
   const lastPAEncounter = getLatestEncounterWithValue(encounters, 'presionSistolica');
   if (lastPAEncounter && lastPAEncounter.presionSistolica != null && lastPAEncounter.presionDiastolica != null) {
     const { presionSistolica: pas, presionDiastolica: pad, fechaAtencion } = lastPAEncounter;
     const meta = edad >= 80 ? rules.metasHTA.mayorIgual80 : rules.metasHTA.menor80;
     
     const examDate = startOfDay(new Date(fechaAtencion));
-    const monthsDiff = Math.abs(differenceInMonths(now, examDate));
+    const monthsDiff = differenceInMonths(now, examDate);
 
     if (monthsDiff >= 12) {
       newPatientData.compensationHTA = { status: 'Sin Datos', value: pas, value2: pad, goal: `<${meta.pas}/${meta.pad}`, date: fechaAtencion };
@@ -194,7 +185,7 @@ export function computeClinicalStatus(
     const metaValue = edad >= 80 ? rules.metasDM2.mayorIgual80.hba1c : rules.metasDM2.menor80.hba1c;
     
     const examDate = startOfDay(new Date(fechaAtencion));
-    const monthsDiff = Math.abs(differenceInMonths(now, examDate));
+    const monthsDiff = differenceInMonths(now, examDate);
 
     if (monthsDiff >= 12) {
         newPatientData.compensationDM2 = { status: 'Sin Datos', value: hba1c, goal: `<${metaValue}%`, date: fechaAtencion };
@@ -205,33 +196,14 @@ export function computeClinicalStatus(
   }
 
   // 3. LOGICA DE PRÓXIMOS CONTROLES PSCV
-  if (newPatientData.status === 'Activo' && newPatientData.riskLevel !== 'Desconocido') {
+  if (newPatientData.status !== 'Inactivo' && newPatientData.riskLevel !== 'Desconocido') {
     const dates = getLatestDates(encounters);
     const nextControls = computeNextControls(newPatientData.riskLevel, dates);
     
     newPatientData.nextControls = {
         ...nextControls,
         updatedAt: new Date().toISOString()
-    };
-    
-    // Identificamos la cita más próxima para el dashboard general
-    const nextDates = [
-        { d: nextControls.medico, p: 'Médico' },
-        { d: nextControls.enfermera, p: 'Enfermera' },
-        { d: nextControls.nutricionista, p: 'Nutricionista' }
-    ].filter(x => x.d !== null)
-     .sort((a,b) => new Date(a.d!).getTime() - new Date(b.d!).getTime());
-    
-    if (nextDates.length > 0) {
-        newPatientData.nextAppointment = {
-            professional: nextDates[0].p,
-            date: nextDates[0].d,
-            status: 'Programada'
-        };
-    }
-  } else {
-    newPatientData.nextControls = undefined;
-    newPatientData.nextAppointment = undefined;
+    } as any;
   }
   
   return { updatedPatient: newPatientData };

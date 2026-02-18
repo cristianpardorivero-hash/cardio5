@@ -1,3 +1,4 @@
+
 "use client";
 
 import type { Patient } from "@/lib/types";
@@ -20,7 +21,7 @@ import { doc } from "firebase/firestore";
 import { updateDocumentNonBlocking } from "@/firebase/non-blocking-updates";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import { differenceInMonths, isAfter, startOfDay } from 'date-fns';
+import { differenceInMonths, startOfDay } from 'date-fns';
 
 type PatientSummaryCardProps = {
   patient: Patient;
@@ -56,18 +57,7 @@ function InfoItem({
 const CompensationStatus = ({ label, data, icon: Icon }: {label: string, data: Patient['compensationHTA'], icon: React.ElementType}) => {
     if (!data) return null;
     
-    // Determinamos si el dato está realmente vencido (más de 12 meses)
-    let isExpired = false;
-    if (data.date) {
-        const examDate = startOfDay(new Date(data.date));
-        const today = startOfDay(new Date());
-        // Ajuste para simulación: si el dato es de 2026, lo consideramos vigente
-        if (isAfter(examDate, today)) {
-             isExpired = false;
-        } else {
-             isExpired = Math.abs(differenceInMonths(today, examDate)) >= 12;
-        }
-    }
+    const isVencido = data.status === 'Sin Datos' && data.date;
 
     return (
         <div className="flex items-start gap-3">
@@ -79,7 +69,7 @@ const CompensationStatus = ({ label, data, icon: Icon }: {label: string, data: P
                     <p className="font-semibold text-sm">
                         {label}: {data.status}
                     </p>
-                    {isExpired && (
+                    {isVencido && (
                         <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full font-bold uppercase tracking-tighter border border-amber-200">
                             Vencido
                         </span>
