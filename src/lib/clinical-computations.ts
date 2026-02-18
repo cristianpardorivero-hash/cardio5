@@ -2,7 +2,7 @@
 // ARCHIVO DE CÓDIGO CLÍNICO - Maneja la lógica de negocio para estados y compensaciones.
 
 import type { Patient, Encounter, ClinicalRules, Appointment } from './types';
-import { add, differenceInMonths, isAfter, startOfDay } from 'date-fns';
+import { add, differenceInMonths, isAfter, startOfDay, parseISO } from 'date-fns';
 
 function getLatestEncounterWithValue<K extends keyof Encounter>(
   encounters: Encounter[],
@@ -35,11 +35,17 @@ export function computeClinicalStatus(
 
   const edad = patient.edadAnos ?? 0;
   const newPatientData = { ...patient };
-  const now = startOfDay(new Date());
   
   // Ordenamos encuentros por fecha descendente para obtener los más recientes
   const sortedEncounters = [...encounters].sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime());
   const lastEncounter = sortedEncounters[0];
+
+  // IMPORTANTE: Para simulaciones de fechas futuras (como 2026), 
+  // 'now' debe ser al menos tan reciente como el último encuentro registrado.
+  let now = startOfDay(new Date());
+  if (lastEncounter && isAfter(new Date(lastEncounter.fechaAtencion), now)) {
+    now = startOfDay(new Date(lastEncounter.fechaAtencion));
+  }
 
   // 0. Gestión de Estado (Activo/Inactivo)
   if (lastEncounter) {
@@ -116,26 +122,25 @@ export function computeClinicalStatus(
       newPatientData.lastImcStatus = getImcStatus(lastImcEncounter.imc, edad);
   }
 
-  // 4. Nivel de Riesgo Cardiovascular - Buscamos el último riesgo registrado válido
-  const lastRiskEncounter = sortedEncounters.find(e => 
+  // 4. Nivel de Riesgo Cardiovascular - Búsqueda exhaustiva en atenciones
+  const lastValidRiskEncounter = sortedEncounters.find(e => 
     e.riesgoCardiovascular && 
     e.riesgoCardiovascular !== 'Desconocido' && 
     e.riesgoCardiovascular !== ''
   );
   
-  if (lastRiskEncounter?.riesgoCardiovascular) {
-    const raw = String(lastRiskEncounter.riesgoCardiovascular).toLowerCase();
+  if (lastValidRiskEncounter?.riesgoCardiovascular) {
+    const raw = String(lastValidRiskEncounter.riesgoCardiovascular).toLowerCase();
     if (raw.includes('alto')) {
       newPatientData.riskLevel = 'Alto';
-    } else if (raw.includes('moderado') || raw.includes('medio')) {
+    } else if (raw.includes('moderado')) {
       newPatientData.riskLevel = 'Moderado';
     } else if (raw.includes('bajo')) {
       newPatientData.riskLevel = 'Bajo';
     } else {
-      newPatientData.riskLevel = patient.riskLevel || 'Desconocido';
+      newPatientData.riskLevel = 'Desconocido';
     }
   } else {
-    // Si no hay riesgo en los encuentros, mantenemos el anterior o Desconocido
     newPatientData.riskLevel = patient.riskLevel || 'Desconocido';
   }
   
