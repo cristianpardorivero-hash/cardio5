@@ -12,8 +12,8 @@ const fontInter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Pacientis",
-  description: "Patient tracking and analysis application",
+  title: "PSCV HCUREPTO",
+  description: "Sistema de seguimiento y análisis del Programa de Salud Cardiovascular",
 };
 
 export default function RootLayout({
@@ -22,7 +22,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="es" suppressHydrationWarning>
       <body className={cn("font-body antialiased", fontInter.variable)}>
         <FirebaseClientProvider>
           <AppLayout>{children}</AppLayout>

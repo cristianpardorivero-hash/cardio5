@@ -45,7 +45,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <SidebarHeader className="p-4">
           <div className="flex items-center gap-2">
             <Stethoscope className="h-8 w-8 text-primary" />
-            <h1 className="text-xl font-semibold text-foreground">Pacientis</h1>
+            <h1 className="text-xl font-semibold text-foreground">PSCV HCUREPTO</h1>
           </div>
         </SidebarHeader>
         <SidebarContent>

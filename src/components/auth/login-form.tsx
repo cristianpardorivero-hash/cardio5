@@ -107,7 +107,7 @@ export function LoginForm() {
       <CardHeader className="text-center">
         <div className="flex justify-center items-center gap-2 mb-4">
             <Stethoscope className="h-10 w-10 text-primary" />
-            <h1 className="text-3xl font-bold">Pacientis</h1>
+            <h1 className="text-3xl font-bold">PSCV HCUREPTO</h1>
         </div>
         <CardTitle className="text-2xl">Iniciar Sesión</CardTitle>
         <CardDescription>
