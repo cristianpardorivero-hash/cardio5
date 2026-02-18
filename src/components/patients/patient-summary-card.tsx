@@ -16,7 +16,7 @@ import { Separator } from "@/components/ui/separator";
 import { 
   User, Cake, AlertTriangle, ShieldCheck, ShieldAlert, 
   HeartPulse, Droplet, Calendar, Stethoscope, Activity, 
-  Power, Apple, Info, Waves, Scale, Flame
+  Power, Apple, Info, Waves, Scale
 } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
