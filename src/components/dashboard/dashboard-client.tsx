@@ -46,7 +46,7 @@ function IndicatorCard({
   const CardComponent = onClick ? "button" : "div";
 
   const variants = {
-      default: "border-border",
+      default: "border-border shadow-sm",
       warning: "border-amber-200 bg-amber-50/30",
       error: "border-red-200 bg-red-50/30",
       success: "border-emerald-200 bg-emerald-50/30",
@@ -64,24 +64,27 @@ function IndicatorCard({
       as={CardComponent} 
       onClick={onClick} 
       className={cn(
-        "relative overflow-hidden transition-all duration-200", 
-        onClick && "hover:shadow-md hover:-translate-y-1 cursor-pointer text-left w-full",
+        "relative overflow-hidden transition-all duration-300", 
+        onClick && "hover:shadow-lg hover:-translate-y-1 cursor-pointer text-left w-full border-2",
         variants[variant],
         className
       )}
     >
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{title}</CardTitle>
-        <div className={cn("p-2 rounded-full bg-background shadow-sm", iconColors[variant])}>
+        <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground/80">{title}</CardTitle>
+        <div className={cn("p-2 rounded-xl bg-background shadow-sm border", iconColors[variant])}>
             <Icon className="h-4 w-4" />
         </div>
       </CardHeader>
       <CardContent>
         <div className="flex items-baseline gap-2">
-            <div className="text-3xl font-bold tracking-tight">{value}</div>
-            {onClick && <ArrowUpRight className="h-3 w-3 text-muted-foreground opacity-50" />}
+            <div className="text-3xl font-black tracking-tight">{value}</div>
+            {onClick && <ArrowUpRight className="h-4 w-4 text-muted-foreground opacity-30" />}
         </div>
-        <p className="text-xs text-muted-foreground mt-1 font-medium">{description}</p>
+        <p className="text-xs text-muted-foreground mt-2 font-semibold flex items-center gap-1.5">
+          <span className="h-1.5 w-1.5 rounded-full bg-current opacity-40" />
+          {description}
+        </p>
       </CardContent>
     </Card>
   );
@@ -99,9 +102,12 @@ export function DashboardClient({ patients }: DashboardClientProps) {
   }>({ isOpen: false, type: null, patients: [] });
 
   const stats = React.useMemo(() => {
-    const total = patients.length;
-    const hta = patients.filter(p => p.comorbidities?.includes('Hipertensión'));
-    const dm = patients.filter(p => p.comorbidities?.includes('Diabetes'));
+    // Solo contabilizamos pacientes ACTIVOS para el dashboard
+    const activePatients = patients.filter(p => p.status !== 'Inactivo');
+    
+    const total = activePatients.length;
+    const hta = activePatients.filter(p => p.comorbidities?.includes('Hipertensión'));
+    const dm = activePatients.filter(p => p.comorbidities?.includes('Diabetes'));
     
     const htaComp = hta.filter(p => p.compensationHTA?.status === 'Compensado').length;
     const dmComp = dm.filter(p => p.compensationDM2?.status === 'Compensado').length;
@@ -112,7 +118,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     const htaPercent = hta.length > 0 ? ((htaComp / hta.length) * 100).toFixed(0) : "0";
     const dmPercent = dm.length > 0 ? ((dmComp / dm.length) * 100).toFixed(0) : "0";
 
-    const highRisk = patients.filter(p => p.riskLevel === 'Alto' || p.riskLevel === 'Muy Alto').length;
+    const highRisk = activePatients.filter(p => p.riskLevel === 'Alto' || p.riskLevel === 'Muy Alto').length;
 
     return {
       total,
@@ -129,10 +135,10 @@ export function DashboardClient({ patients }: DashboardClientProps) {
   }, [patients]);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10 pb-10">
       <PageHeader
         title="Panel de Control Clínico"
-        description="Indicadores clave de salud para el Programa de Salud Cardiovascular."
+        description="Indicadores de salud en tiempo real de la población activa."
       />
 
       {/* Fila 1: Indicadores Generales */}
@@ -140,7 +146,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
         <IndicatorCard
             title="Población Activa"
             value={stats.total.toString()}
-            description="Pacientes bajo control"
+            description="Pacientes bajo control vigente"
             icon={Users}
         />
         <IndicatorCard
@@ -160,64 +166,80 @@ export function DashboardClient({ patients }: DashboardClientProps) {
         <IndicatorCard
             title="Riesgo CV Crítico"
             value={stats.highRisk.toString()}
-            description="Riesgo Alto o Muy Alto"
+            description="Nivel Alto o Muy Alto"
             icon={Activity}
             variant={stats.highRisk > 0 ? "error" : "default"}
         />
       </div>
 
       {/* Fila 2: Alertas de Compensación */}
-      <div className="space-y-4">
-        <div className="flex items-center gap-2 px-1">
-            <AlertCircle className="h-5 w-5 text-destructive" />
-            <h2 className="text-lg font-bold tracking-tight">Atención Prioritaria</h2>
+      <div className="space-y-6">
+        <div className="flex items-center justify-between border-b pb-2">
+            <div className="flex items-center gap-2">
+                <AlertCircle className="h-6 w-6 text-destructive animate-pulse" />
+                <h2 className="text-xl font-black tracking-tight">Atención Prioritaria</h2>
+            </div>
+            <span className="text-xs font-bold text-muted-foreground uppercase tracking-widest">Requieren Intervención</span>
         </div>
         <div className="grid gap-6 md:grid-cols-2">
             <IndicatorCard
               title="Diabetes No Compensada"
               value={stats.dmNotComp.length.toString()}
-              description="Pacientes que no cumplen meta de HbA1c"
+              description="Fuera de meta HbA1c"
               icon={ShieldAlert}
               variant="error"
               onClick={() => setModalState({ isOpen: true, type: 'dm', patients: stats.dmNotComp })}
-              className="py-6"
+              className="py-8"
             />
             <IndicatorCard
               title="P.A. No Compensada"
               value={stats.htaNotComp.length.toString()}
-              description="Pacientes que no cumplen meta de Presión Arterial"
+              description="Fuera de meta Presión Arterial"
               icon={ShieldAlert}
               variant="warning"
               onClick={() => setModalState({ isOpen: true, type: 'hta', patients: stats.htaNotComp })}
-              className="py-6"
+              className="py-8"
             />
         </div>
       </div>
 
       {/* Fila 3: Distribución Demográfica */}
-      <Card className="shadow-sm border-border/50 bg-muted/20">
-          <CardHeader className="pb-4">
-              <CardTitle className="text-base font-bold uppercase tracking-wider text-muted-foreground">Distribución por Diagnóstico Principal</CardTitle>
-              <CardDescription>Resumen de condiciones prevalentes en la población activa</CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-8 md:grid-cols-2">
-              <div className="flex items-center justify-between p-4 bg-background rounded-lg border shadow-sm">
-                  <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-full bg-red-100">
-                          <HeartPulse className="h-5 w-5 text-red-600" />
-                      </div>
-                      <span className="font-semibold">Hipertensión Arterial</span>
-                  </div>
-                  <div className="text-2xl font-bold">{stats.totalHTA}</div>
+      <Card className="shadow-lg border-2 border-muted/50 bg-muted/5 overflow-hidden rounded-2xl">
+          <CardHeader className="bg-muted/10 border-b pb-6">
+              <div className="flex justify-between items-center">
+                <div>
+                    <CardTitle className="text-lg font-black uppercase tracking-widest text-foreground">Distribución por Diagnóstico</CardTitle>
+                    <CardDescription className="font-medium">Resumen de condiciones prevalentes en activos</CardDescription>
+                </div>
+                <div className="bg-background px-4 py-2 rounded-full border text-xs font-bold shadow-sm">
+                    {stats.total} Pacientes Totales
+                </div>
               </div>
-              <div className="flex items-center justify-between p-4 bg-background rounded-lg border shadow-sm">
-                  <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-full bg-amber-100">
-                          <Biohazard className="h-5 w-5 text-amber-600" />
+          </CardHeader>
+          <CardContent className="grid gap-8 md:grid-cols-2 p-8">
+              <div className="flex items-center justify-between p-6 bg-background rounded-2xl border-2 shadow-sm transition-transform hover:scale-[1.02]">
+                  <div className="flex items-center gap-4">
+                      <div className="p-3 rounded-xl bg-red-100/50">
+                          <HeartPulse className="h-6 w-6 text-red-600" />
                       </div>
-                      <span className="font-semibold">Diabetes Mellitus</span>
+                      <div>
+                        <span className="font-black text-sm uppercase tracking-wider block">Hipertensión</span>
+                        <span className="text-xs text-muted-foreground font-bold">Arterial Crónica</span>
+                      </div>
                   </div>
-                  <div className="text-2xl font-bold">{stats.totalDM}</div>
+                  <div className="text-4xl font-black text-red-600">{stats.totalHTA}</div>
+              </div>
+              <div className="flex items-center justify-between p-6 bg-background rounded-2xl border-2 shadow-sm transition-transform hover:scale-[1.02]">
+                  <div className="flex items-center gap-4">
+                      <div className="p-3 rounded-xl bg-amber-100/50">
+                          <Biohazard className="h-6 w-6 text-amber-600" />
+                      </div>
+                      <div>
+                        <span className="font-black text-sm uppercase tracking-wider block">Diabetes</span>
+                        <span className="text-xs text-muted-foreground font-bold">Mellitus Tipo 2</span>
+                      </div>
+                  </div>
+                  <div className="text-4xl font-black text-amber-600">{stats.totalDM}</div>
               </div>
           </CardContent>
       </Card>

@@ -1,4 +1,3 @@
-
 import type { Patient } from "@/lib/types";
 
 export const ageGroups = [
@@ -193,6 +192,9 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
   const data = createReportSections();
   const today = new Date();
 
+  // FILTRAR SOLO PACIENTES ACTIVOS PARA EL REPORTE
+  const activePatients = patients.filter(p => p.status !== 'Inactivo');
+
   const increment = (concept: ConceptData, ageGroup: AgeGroup, gender: "hombres" | "mujeres") => {
     concept.total[gender]++;
     concept.byAge[ageGroup][gender]++;
@@ -205,7 +207,7 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
   };
 
 
-  for (const p of patients) {
+  for (const p of activePatients) {
     const age = p.edadAnos;
     const ageGroup = getAgeGroup(age);
     if (!ageGroup) continue;
@@ -381,5 +383,3 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
 
   return data;
 };
-
-    

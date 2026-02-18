@@ -19,7 +19,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { ChevronRight, Upload, Trash2, Loader2, ShieldCheck, ShieldAlert, AlertTriangle } from "lucide-react";
+import { ChevronRight, Upload, Trash2, Loader2, ShieldCheck, ShieldAlert, AlertTriangle, UserCheck, UserMinus } from "lucide-react";
 import { UploadDialog } from "@/components/upload/upload-dialog";
 import {
   AlertDialog,
@@ -45,6 +45,13 @@ const CompensationBadge = ({ status }: { status?: 'Compensado' | 'No Compensado'
     return <Badge variant="destructive"><ShieldAlert className="mr-1.5 h-3.5 w-3.5" />No Compensado</Badge>;
   }
   return <Badge variant="secondary">Sin Datos</Badge>;
+};
+
+const StatusBadge = ({ status }: { status?: 'Activo' | 'Inactivo' }) => {
+  if (status === 'Inactivo') {
+    return <Badge variant="secondary" className="bg-muted text-muted-foreground"><UserMinus className="mr-1.5 h-3.5 w-3.5" />Inactivo</Badge>;
+  }
+  return <Badge variant="outline" className="text-green-600 border-green-200 bg-green-50"><UserCheck className="mr-1.5 h-3.5 w-3.5" />Activo</Badge>;
 };
 
 export function PatientsListClient({ patients: initialPatients }: PatientsListClientProps) {
@@ -190,7 +197,7 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
               <TableHeader>
                 <TableRow>
                   <TableHead>Nombre</TableHead>
-                  <TableHead>Edad</TableHead>
+                  <TableHead>Estado</TableHead>
                   <TableHead>Comp. HTA</TableHead>
                   <TableHead>Comp. DM2</TableHead>
                   <TableHead>Riesgo CV</TableHead>
@@ -202,16 +209,18 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
               <TableBody>
                 {patients.length > 0 ? (
                   patients.map((patient) => (
-                    <TableRow key={patient.id}>
+                    <TableRow key={patient.id} className={patient.status === 'Inactivo' ? "opacity-60" : ""}>
                       <TableCell className="font-medium">
                         <div className="flex flex-col">
-                          <span>{patient.nombre}</span>
+                          <span className={patient.status === 'Inactivo' ? "line-through text-muted-foreground" : ""}>{patient.nombre}</span>
                           <span className="text-xs text-muted-foreground">
                             RUT: {patient.id}
                           </span>
                         </div>
                       </TableCell>
-                      <TableCell>{patient.edadAnos}</TableCell>
+                      <TableCell>
+                        <StatusBadge status={patient.status} />
+                      </TableCell>
                       <TableCell>
                         <CompensationBadge status={patient.compensationHTA?.status} />
                       </TableCell>

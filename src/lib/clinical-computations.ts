@@ -2,7 +2,7 @@
 // ARCHIVO DE SIMULACIÓN - En producción, esta lógica debería vivir en Cloud Functions.
 
 import type { Patient, Encounter, ClinicalRules, Appointment } from './types';
-import { add } from 'date-fns';
+import { add, differenceInMonths } from 'date-fns';
 
 function getLatestEncounterWithValue<K extends keyof Encounter>(
   encounters: Encounter[],
@@ -35,6 +35,19 @@ export function computeClinicalStatus(
 
   const edad = patient.edadAnos ?? 0;
   const newPatientData = { ...patient };
+  const lastEncounter = encounters.sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
+
+  // 0. Gestión de Estado (Activo/Inactivo)
+  // Inactivación automática si han pasado más de 12 meses desde la última atención
+  if (lastEncounter) {
+    const monthsSinceLastEncounter = differenceInMonths(new Date(), new Date(lastEncounter.fechaAtencion));
+    if (monthsSinceLastEncounter >= 12 && patient.status !== 'Inactivo') {
+      newPatientData.status = 'Inactivo';
+    } else if (monthsSinceLastEncounter < 12 && patient.status === 'Inactivo') {
+      // Reactivación automática si llega una atención nueva dentro del rango
+      newPatientData.status = 'Activo';
+    }
+  }
 
   // 1. Compensación HTA
   const lastPAEncounter = getLatestEncounterWithValue(encounters, 'presionSistolica');
@@ -47,8 +60,6 @@ export function computeClinicalStatus(
     } else {
       newPatientData.compensationHTA = { status: 'No Compensado', value: pas, value2: pad, goal: `<${meta.pas}/${meta.pad}`, date: fechaAtencion };
     }
-  } else if (!lastPAEncounter && patient.compensationHTA) {
-      // Preservamos el estado anterior si no hay nuevos encuentros con PA
   }
 
   // 2. Compensación DM2
@@ -91,14 +102,11 @@ export function computeClinicalStatus(
    if (getLatestEncounterWithValue(encounters, 'dislipidemia')) existingComorbidities.add('Dislipidemia');
   newPatientData.comorbidities = Array.from(existingComorbidities);
 
-  // 5. Próxima cita
+  // 5. Próxima cita (Solo si el paciente está activo)
   let nextAppointment: Appointment | undefined = undefined;
-  const lastEncounter = encounters.sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
   
-  const riskForAppointment = newPatientData.riskLevel;
-
-  if (lastEncounter && riskForAppointment && riskForAppointment !== 'Desconocido') {
-    const monthsToAdd = rules.frecuenciaCitasMeses[riskForAppointment as keyof typeof rules.frecuenciaCitasMeses] || 6;
+  if (newPatientData.status === 'Activo' && lastEncounter && newPatientData.riskLevel && newPatientData.riskLevel !== 'Desconocido') {
+    const monthsToAdd = rules.frecuenciaCitasMeses[newPatientData.riskLevel as keyof typeof rules.frecuenciaCitasMeses] || 6;
     const nextDate = add(new Date(lastEncounter.fechaAtencion), { months: monthsToAdd });
 
     // Lógica de secuenciación: Enfermera -> Médico -> Nutricionista
@@ -110,7 +118,7 @@ export function computeClinicalStatus(
     } else if (lastProfessional.includes('médico') || lastProfessional.includes('medico')) {
       nextProfessional = 'Nutricionista';
     } else if (lastProfessional.includes('nutricionista')) {
-        nextProfessional = 'Enfermera';
+      nextProfessional = 'Enfermera';
     }
 
     newPatientData.nextAppointment = {
@@ -128,10 +136,12 @@ export function computeClinicalStatus(
         scheduledDate: nextDate,
         status: 'Programada',
         reason: 'Control Programático PSCV',
-        riskLevel: riskForAppointment,
+        riskLevel: newPatientData.riskLevel,
         createdAt: new Date(),
         updatedAt: new Date()
     };
+  } else if (newPatientData.status === 'Inactivo') {
+      newPatientData.nextAppointment = undefined;
   }
   
   return { updatedPatient: newPatientData, nextAppointment };

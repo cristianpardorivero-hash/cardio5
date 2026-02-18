@@ -12,7 +12,13 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { User, Cake, AlertTriangle, ShieldCheck, ShieldAlert, HeartPulse, Droplet, Calendar, Stethoscope, Activity } from "lucide-react";
+import { User, Cake, AlertTriangle, ShieldCheck, ShieldAlert, HeartPulse, Droplet, Calendar, Stethoscope, Activity, Power } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import { useFirestore } from "@/firebase";
+import { doc } from "firebase/firestore";
+import { updateDocumentNonBlocking } from "@/firebase/non-blocking-updates";
+import { useToast } from "@/hooks/use-toast";
 
 type PatientSummaryCardProps = {
   patient: Patient;
@@ -63,34 +69,70 @@ const CompensationStatus = ({ label, data, icon: Icon }: {label: string, data: P
 
 export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
   const avatar = getAvatarById(patient.avatarId);
+  const firestore = useFirestore();
+  const { toast } = useToast();
 
   const getRiskVariant = (risk?: string): "destructive" | "secondary" | "default" => {
     if (risk === "Alto" || risk === "Muy Alto") return "destructive";
     if (risk === "Medio") return "secondary";
     return "default";
   };
+
+  const handleStatusToggle = (checked: boolean) => {
+    const newStatus = checked ? 'Activo' : 'Inactivo';
+    const patientRef = doc(firestore, 'patients', patient.id);
+    
+    updateDocumentNonBlocking(patientRef, { status: newStatus });
+    
+    toast({
+      title: `Paciente marcado como ${newStatus}`,
+      description: newStatus === 'Inactivo' 
+        ? "Se ha detenido el cálculo de citas y se ha excluido del dashboard."
+        : "El paciente ha sido reactivado en el programa.",
+    });
+  };
   
   return (
     <Card className="sticky top-20">
       <CardHeader className="items-center text-center">
         {avatar && (
-          <Image
-            src={avatar.imageUrl}
-            alt={`Avatar de ${patient.nombre}`}
-            width={96}
-            height={96}
-            className="rounded-full"
-            data-ai-hint={avatar.imageHint}
-          />
+          <div className="relative">
+            <Image
+              src={avatar.imageUrl}
+              alt={`Avatar de ${patient.nombre}`}
+              width={96}
+              height={96}
+              className={cn("rounded-full border-4", patient.status === 'Inactivo' ? "grayscale opacity-50" : "border-primary/10")}
+              data-ai-hint={avatar.imageHint}
+            />
+            {patient.status === 'Inactivo' && (
+              <Badge className="absolute bottom-0 right-0 bg-muted-foreground">Inactivo</Badge>
+            )}
+          </div>
         )}
-        <CardTitle className="text-2xl">{patient.nombre}</CardTitle>
-        <CardDescription>
+        <CardTitle className="text-2xl mt-4">{patient.nombre}</CardTitle>
+        <CardDescription className="flex flex-col items-center gap-2 mt-2">
             {patient.riskLevel && (
                 <Badge variant={getRiskVariant(patient.riskLevel)}>Riesgo {patient.riskLevel}</Badge>
             )}
+            <div className="flex items-center gap-2 mt-2 bg-muted/50 px-3 py-1.5 rounded-full border">
+                <Label htmlFor="status-toggle" className="text-xs font-bold cursor-pointer">PACIENTE ACTIVO</Label>
+                <Switch 
+                  id="status-toggle" 
+                  checked={patient.status !== 'Inactivo'} 
+                  onCheckedChange={handleStatusToggle}
+                />
+            </div>
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        {patient.status === 'Inactivo' && (
+          <div className="p-3 bg-muted border rounded-lg text-xs text-muted-foreground flex items-start gap-2">
+            <Power className="h-4 w-4 shrink-0 mt-0.5" />
+            <p>Este paciente está <strong>Inactivo</strong>. Sus indicadores no se contabilizan y no se programarán nuevas citas automáticas.</p>
+          </div>
+        )}
+
         <InfoItem icon={User} label="Sexo" value={patient.sexo} />
         <InfoItem icon={Cake} label="Edad" value={patient.edadAnos} unit="años" />
         <Separator />
@@ -125,4 +167,8 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
       </CardContent>
     </Card>
   );
+}
+
+function cn(...inputs: any[]) {
+    return inputs.filter(Boolean).join(' ');
 }

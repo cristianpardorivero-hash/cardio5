@@ -23,6 +23,7 @@ export const patientSchema = z.object({
   sexo: z.enum(['Masculino', 'Femenino', 'No especificado']).optional().nullable(),
   fechaNacimiento: z.string().optional().nullable(),
   edadAnos: z.number().optional().nullable(),
+  status: z.enum(['Activo', 'Inactivo']).default('Activo'),
   
   // Resumen clínico calculado
   riskLevel: z.enum(['Bajo', 'Medio', 'Alto', 'Muy Alto', 'Desconocido']).optional().nullable(),
