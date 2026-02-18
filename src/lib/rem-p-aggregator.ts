@@ -1,3 +1,4 @@
+
 import type { Patient } from "@/lib/types";
 
 export const ageGroups = [
@@ -204,7 +205,7 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     const secA = data.sections.A;
     inc(secA, "NUMERO DE PERSONAS EN PSCV", ageGroup, gender);
     if (rcv === "Bajo") inc(secA, "Bajo", ageGroup, gender);
-    if (rcv === "Medio") inc(secA, "Moderado", ageGroup, gender);
+    if (rcv === "Moderado") inc(secA, "Moderado", ageGroup, gender);
     if (rcv === "Alto") inc(secA, "Alto", ageGroup, gender);
     
     if (isHypertensive) inc(secA, "Hipertensión Arterial", ageGroup, gender);

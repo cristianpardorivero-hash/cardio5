@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
@@ -35,7 +36,7 @@ const DEFAULT_RULES: ClinicalRules = {
   },
   frecuenciaCitasMeses: {
     Bajo: 12,
-    Medio: 6,
+    Moderado: 6,
     Alto: 3,
   },
   updatedAt: new Date(),

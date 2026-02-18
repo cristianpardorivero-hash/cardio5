@@ -1,3 +1,4 @@
+
 {
   "entities": {
     "Patient": {
@@ -10,7 +11,7 @@
         "sexo": { "type": "string", "enum": ["Masculino", "Femenino", "No especificado"] },
         "fechaNacimiento": { "type": "string", "format": "date" },
         "edadAnos": { "type": "number" },
-        "riskLevel": { "type": "string", "enum": ["Bajo", "Medio", "Alto", "Desconocido"] },
+        "riskLevel": { "type": "string", "enum": ["Bajo", "Moderado", "Alto", "Desconocido"] },
         "status": { "type": "string", "enum": ["Activo", "Inactivo"] },
         "compensationHTA": { "$ref": "#/entities/ClinicalStatus" },
         "compensationDM2": { "$ref": "#/entities/ClinicalStatus" },

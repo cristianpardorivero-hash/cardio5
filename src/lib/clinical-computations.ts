@@ -1,3 +1,4 @@
+
 'use client';
 // ARCHIVO DE SIMULACIÓN - En producción, esta lógica debería vivir en Cloud Functions.
 
@@ -96,8 +97,8 @@ export function computeClinicalStatus(
     const raw = String(lastRiskEncounter.riesgoCardiovascular).toLowerCase();
     if (raw.includes('alto')) {
       newPatientData.riskLevel = 'Alto';
-    } else if (raw.includes('medio')) {
-      newPatientData.riskLevel = 'Medio';
+    } else if (raw.includes('medio') || raw.includes('moderado')) {
+      newPatientData.riskLevel = 'Moderado';
     } else if (raw.includes('bajo')) {
       newPatientData.riskLevel = 'Bajo';
     } else {

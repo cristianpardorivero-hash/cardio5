@@ -1,3 +1,4 @@
+
 "use client";
 
 import type { Patient } from "@/lib/types";
@@ -19,6 +20,7 @@ import { useFirestore } from "@/firebase";
 import { doc } from "firebase/firestore";
 import { updateDocumentNonBlocking } from "@/firebase/non-blocking-updates";
 import { useToast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
 
 type PatientSummaryCardProps = {
   patient: Patient;
@@ -74,7 +76,7 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
 
   const getRiskVariant = (risk?: string): "destructive" | "secondary" | "default" => {
     if (risk === "Alto" || risk === "Muy Alto") return "destructive";
-    if (risk === "Medio") return "secondary";
+    if (risk === "Moderado") return "secondary";
     return "default";
   };
 
@@ -167,8 +169,4 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
       </CardContent>
     </Card>
   );
-}
-
-function cn(...inputs: any[]) {
-    return inputs.filter(Boolean).join(' ');
 }

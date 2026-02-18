@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from "react";
@@ -77,12 +78,12 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
   }, [initialPatients, searchTerm]);
 
   const getRiskVariant = (
-    risk?: "Bajo" | "Medio" | "Alto" | "Desconocido"
+    risk?: "Bajo" | "Moderado" | "Alto" | "Desconocido"
   ): "default" | "secondary" | "destructive" => {
     switch (risk) {
       case "Alto":
         return "destructive";
-      case "Medio":
+      case "Moderado":
         return "secondary";
       case "Bajo":
         return "default";
