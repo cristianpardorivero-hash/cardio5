@@ -1,4 +1,3 @@
-
 "use client";
 
 import type { Patient } from "@/lib/types";
@@ -21,10 +20,25 @@ import { doc } from "firebase/firestore";
 import { updateDocumentNonBlocking } from "@/firebase/non-blocking-updates";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import { differenceInMonths, startOfDay } from 'date-fns';
 
 type PatientSummaryCardProps = {
   patient: Patient;
+};
+
+/** Helper to display dates without timezone shifts */
+const formatDateLiteral = (dateStr?: string | null) => {
+    if (!dateStr) return 'N/A';
+    try {
+        const [y, m, d] = dateStr.split('-').map(Number);
+        const date = new Date(y, m - 1, d);
+        return date.toLocaleDateString('es-CL', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric'
+        });
+    } catch {
+        return dateStr;
+    }
 };
 
 function InfoItem({
@@ -57,6 +71,7 @@ function InfoItem({
 const CompensationStatus = ({ label, data, icon: Icon }: {label: string, data: Patient['compensationHTA'], icon: React.ElementType}) => {
     if (!data) return null;
     
+    // Un estado de "Sin Datos" con una fecha presente indica que el examen existe pero expiró (vencido)
     const isVencido = data.status === 'Sin Datos' && data.date;
 
     return (
@@ -77,7 +92,7 @@ const CompensationStatus = ({ label, data, icon: Icon }: {label: string, data: P
                 </div>
                 {(data.value != null || data.date != null) && (
                     <p className="text-xs text-muted-foreground">
-                        {`Valor: ${data.value?.toFixed(1) || 'N/A'}${data.value2 ? '/' + data.value2 : ''} (Meta: ${data.goal}) el ${data.date ? new Date(data.date).toLocaleDateString('es-CL') : 'N/A'}`}
+                        {`Valor: ${data.value?.toFixed(1) || 'N/A'}${data.value2 ? '/' + data.value2 : ''} (Meta: ${data.goal}) el ${formatDateLiteral(data.date)}`}
                     </p>
                 )}
             </div>
@@ -172,19 +187,19 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
                 <InfoItem 
                     icon={Stethoscope} 
                     label="Médico" 
-                    value={patient.nextControls?.medico ? new Date(patient.nextControls.medico).toLocaleDateString('es-CL') : "No asignado"} 
+                    value={formatDateLiteral(patient.nextControls?.medico) || "No asignado"} 
                     className={!patient.nextControls?.medico ? "opacity-40" : ""}
                 />
                 <InfoItem 
                     icon={Calendar} 
                     label="Enfermera" 
-                    value={patient.nextControls?.enfermera ? new Date(patient.nextControls.enfermera).toLocaleDateString('es-CL') : "No asignada"} 
+                    value={formatDateLiteral(patient.nextControls?.enfermera) || "No asignada"} 
                     className={!patient.nextControls?.enfermera ? "opacity-40" : ""}
                 />
                 <InfoItem 
                     icon={Apple} 
                     label="Nutricionista" 
-                    value={patient.nextControls?.nutricionista ? new Date(patient.nextControls.nutricionista).toLocaleDateString('es-CL') : "No asignada"} 
+                    value={formatDateLiteral(patient.nextControls?.nutricionista) || "No asignada"} 
                     className={!patient.nextControls?.nutricionista ? "opacity-40" : ""}
                 />
              </div>
@@ -193,7 +208,7 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
                  <div className="flex items-start gap-2 p-2 bg-muted/30 rounded-md border border-dashed">
                     <Info className="h-3 w-3 text-muted-foreground mt-0.5 shrink-0" />
                     <p className="text-[10px] text-muted-foreground italic">
-                        Calculado en base a último control de {patient.nextControls.basedOn.lastType === 'MEDICO' ? 'Médico' : 'Enfermera'} el {new Date(patient.nextControls.basedOn.lastDate).toLocaleDateString('es-CL')}
+                        Calculado en base a último control de {patient.nextControls.basedOn.lastType === 'MEDICO' ? 'Médico' : 'Enfermera'} el {formatDateLiteral(patient.nextControls.basedOn.lastDate)}
                     </p>
                  </div>
              )}

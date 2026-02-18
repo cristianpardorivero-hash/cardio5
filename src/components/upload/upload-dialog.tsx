@@ -86,23 +86,42 @@ const parseNumber = (val: any): number | null => {
 const parseDate = (val: any): string | undefined => {
   if (!val) return undefined;
   let date: Date | undefined;
-  if (typeof val === 'number' && val > 1 && val < 100000) {
+  
+  // Caso 1: Número de serie de Excel
+  if (typeof val === 'number') {
     date = new Date(Math.round((val - 25569) * 864e5));
-    const userTimezoneOffset = date.getTimezoneOffset() * 60000;
-    date = new Date(date.getTime() + userTimezoneOffset);
-  } else if (typeof val === 'string') {
+    // Ajuste para evitar desfase UTC en seriales de Excel locales
+    const offset = date.getTimezoneOffset() * 60000;
+    date = new Date(date.getTime() + offset);
+  } 
+  // Caso 2: String
+  else if (typeof val === 'string') {
     const s = val.trim();
-    const partsSlash = s.split('/');
-    if (partsSlash.length === 3) {
-      date = new Date(parseInt(partsSlash[2]), parseInt(partsSlash[1]) - 1, parseInt(partsSlash[0]));
+    const parts = s.split(/[\/\-]/);
+    
+    // DD/MM/YYYY o YYYY-MM-DD
+    if (parts.length === 3) {
+      if (parts[0].length === 4) { // YYYY-MM-DD
+        date = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
+      } else { // DD/MM/YYYY
+        date = new Date(parseInt(parts[2]), parseInt(parts[1]) - 1, parseInt(parts[0]));
+      }
     } else {
       const tempDate = new Date(s);
       if (!isNaN(tempDate.getTime())) {
-          const userTimezoneOffset = tempDate.getTimezoneOffset() * 60000;
-          date = new Date(tempDate.getTime() + userTimezoneOffset);
+          // Si el string tiene guiones pero no T (ISO simple), suele interpretarse como UTC
+          // Lo forzamos a local sumando el offset
+          if (s.includes('-') && !s.includes('T')) {
+            const offset = tempDate.getTimezoneOffset() * 60000;
+            date = new Date(tempDate.getTime() + offset);
+          } else {
+            date = tempDate;
+          }
       }
     }
-  } else if (val instanceof Date) {
+  } 
+  // Caso 3: Objeto Date
+  else if (val instanceof Date) {
     date = val;
   }
   
@@ -192,7 +211,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                 fechaAtencion: parseDate(getCell(row, rowKeyMap, "F.Atención")) || "2026-01-01",
                 professional: {
                     name: String(getCell(row, rowKeyMap, "Funcionario") || "N/A"),
-                    type: String(getCell(row, rowKeyMap, "Tipo Funcionario") || "N/A"),
+                    type: String(getCell(row, rowKeyMap, "Tipo-Funcionario") || "N/A"),
                 },
                 presionSistolica: parseNumber(getCell(row, rowKeyMap, "Presión Arterial Sistólica")),
                 presionDiastolica: parseNumber(getCell(row, rowKeyMap, "Presión Arterial Diastólica")),
@@ -254,7 +273,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                 edadAnos: mostRecentRow.edadAnos ?? existingPatient?.edadAnos ?? null,
                 lastEncounterDate: mostRecentRow.fechaAtencion,
                 avatarId: existingPatient?.avatarId || `patient-${(parseInt(rut.substring(0, 6)) % 6) + 1}`,
-                status: 'Activo',
+                status: (existingPatient?.status as any) || 'Activo',
             };
 
             const { updatedPatient } = computeClinicalStatus(patient, encounters, rules!);

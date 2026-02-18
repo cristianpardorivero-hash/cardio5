@@ -5,7 +5,7 @@ import { add, isAfter, startOfDay } from 'date-fns';
 
 /**
  * Normaliza el tipo de funcionario basándose en el string raw.
- * Maneja formatos como "ENFERMERA (O)", "MÉDICO", etc.
+ * Reconoce "MEDICO", "ENFERMERA (O)", "NUTRICIONISTA".
  */
 function normalizeStaffType(raw: string): StaffType {
   if (!raw) return null;
@@ -21,7 +21,7 @@ function normalizeStaffType(raw: string): StaffType {
 }
 
 /**
- * Obtiene las últimas fechas de atención por cada tipo de profesional.
+ * Obtiene las últimas fechas de atención por cada tipo de profesional relevante para alternancia.
  */
 function getLatestDates(encounters: Encounter[]) {
   const latest = {
@@ -56,8 +56,7 @@ function getLatestDates(encounters: Encounter[]) {
 }
 
 /**
- * Implementación del algoritmo de alternancia PSCV.
- * Si no hay historial, se asume que el primer control debe ser con Médico.
+ * Algoritmo PSCV de Alternancia Médico/Enfermera + Nutricionista.
  */
 function computeNextControls(risk: string | null, dates: ReturnType<typeof getLatestDates>) {
   const { ultimaMedico, ultimaEnfermera, ultimaCualquiera } = dates;
@@ -82,11 +81,10 @@ function computeNextControls(risk: string | null, dates: ReturnType<typeof getLa
     }
   }
 
-  // FALLBACK: Si no hay médico ni enfermera, pero hay otra atención (ej. nutricionista)
-  // o simplemente hay un riesgo definido, usamos la última fecha conocida o hoy como base
-  // y pretendemos que el último fue ENFERMERA para que el próximo sea MÉDICO.
+  // Punto de partida automático: si no hay historial previo pero hay riesgo, asume que el último fue Enfermera
+  // para que el próximo sea Médico (entrada al programa).
   if (!fechaUltima && (ultimaCualquiera || risk)) {
-      fechaUltima = ultimaCualquiera || new Date(2026, 1, 18).toISOString().split('T')[0];
+      fechaUltima = ultimaCualquiera || "2026-02-18";
       tipoUltimo = "ENFERMERA"; 
   }
 
@@ -94,7 +92,10 @@ function computeNextControls(risk: string | null, dates: ReturnType<typeof getLa
     return { medico: null, enfermera: null, nutricionista: null, basedOn: { lastDate: null, lastType: null } };
   }
 
-  const baseDate = new Date(fechaUltima);
+  // Parseamos la fecha literal para evitar desfases UTC
+  const [y, m, d] = fechaUltima.split('-').map(Number);
+  const baseDate = new Date(y, m - 1, d);
+
   let nextMedico: string | null = null;
   let nextEnfermera: string | null = null;
   let nextNutricionista: string | null = null;
@@ -102,6 +103,7 @@ function computeNextControls(risk: string | null, dates: ReturnType<typeof getLa
   const r = risk.toUpperCase();
 
   if (r === "BAJO") {
+    // 12 meses, siempre médico + nutricionista
     const fechaProx = add(baseDate, { months: 12 }).toISOString().split('T')[0];
     nextMedico = fechaProx;
     nextNutricionista = fechaProx;
@@ -110,6 +112,7 @@ function computeNextControls(risk: string | null, dates: ReturnType<typeof getLa
     const months = r === "MODERADO" ? 6 : 3;
     const fechaProx = add(baseDate, { months }).toISOString().split('T')[0];
 
+    // Alternancia: si fue Enfermera -> Toca Médico + Nutri. Si fue Médico -> Toca Enfermera.
     if (tipoUltimo === "ENFERMERA") {
       nextMedico = fechaProx;
       nextNutricionista = fechaProx;
@@ -150,10 +153,10 @@ export function computeClinicalStatus(
   const edad = patient.edadAnos ?? 0;
   const newPatientData = { ...patient };
   
-  // Fecha de simulación del sistema
+  // Fecha de referencia: Febrero 18, 2026
   const simulationDate = startOfDay(new Date(2026, 1, 18)); 
 
-  // 1. Riesgo Cardiovascular
+  // 1. Riesgo Cardiovascular (Moderado vs Medio)
   const sortedByDate = [...encounters].sort((a, b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime());
   const lastRiskEntry = sortedByDate.find(e => e.riesgoCardiovascular && e.riesgoCardiovascular !== 'Desconocido');
   
@@ -164,9 +167,11 @@ export function computeClinicalStatus(
     else if (r.includes('BAJO')) newPatientData.riskLevel = 'Bajo';
   }
 
-  // 2. Compensación (Vigencia de 12 meses)
+  // 2. Compensación y Vigencia (Meta: 12 meses)
+  // IMPORTANTE: usamos el parseo local para evitar el desfase de un día
   const isVigente = (dateStr: string) => {
-    const examDate = startOfDay(new Date(dateStr));
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const examDate = startOfDay(new Date(y, m - 1, d));
     const expiryDate = add(examDate, { months: 12 });
     return !isAfter(simulationDate, expiryDate);
   };
@@ -207,7 +212,7 @@ export function computeClinicalStatus(
   if (newPatientData.status !== 'Inactivo') {
     const dates = getLatestDates(encounters);
     
-    // Si la importación es parcial, intentamos usar lo que ya sabíamos del paciente
+    // Persistencia: si la importación no trae todo el historial, intentamos recuperar la base previa
     if (!dates.ultimaMedico && patient.nextControls?.basedOn?.lastType === 'MEDICO') {
         dates.ultimaMedico = patient.nextControls.basedOn.lastDate;
     }

@@ -48,13 +48,29 @@ function InfoItem({
   );
 }
 
+/** Helper to display dates without timezone shifts */
+const formatDateLiteral = (dateStr: string) => {
+    if (!dateStr) return 'N/A';
+    try {
+        const [y, m, d] = dateStr.split('-').map(Number);
+        const date = new Date(y, m - 1, d);
+        return date.toLocaleDateString('es-CL', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric'
+        });
+    } catch {
+        return dateStr;
+    }
+};
+
 export function EncounterCard({ encounter }: EncounterCardProps) {
   
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-base flex justify-between items-center">
-            <span>Atención del {new Date(encounter.fechaAtencion).toLocaleDateString('es-CL')}</span>
+            <span>Atención del {formatDateLiteral(encounter.fechaAtencion)}</span>
             {encounter.riesgoCardiovascular && encounter.riesgoCardiovascular !== 'Desconocido' && (
                 <Badge variant="outline">{encounter.riesgoCardiovascular}</Badge>
             )}
