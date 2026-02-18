@@ -54,16 +54,28 @@ function InfoItem({
 const CompensationStatus = ({ label, data, icon: Icon }: {label: string, data: Patient['compensationHTA'], icon: React.ElementType}) => {
     if (!data) return null;
 
+    const hasData = data.value != null || data.date != null;
+    const isExpired = data.status === 'Sin Datos' && hasData;
+
     return (
         <div className="flex items-start gap-3">
              {data.status === 'Compensado' && <ShieldCheck className="h-4 w-4 text-green-500 mt-0.5 shrink-0" />}
              {data.status === 'No Compensado' && <ShieldAlert className="h-4 w-4 text-destructive mt-0.5 shrink-0" />}
              {data.status === 'Sin Datos' && <AlertTriangle className="h-4 w-4 text-amber-500 mt-0.5 shrink-0" />}
             <div className="flex-1">
-                <p className="font-semibold text-sm">{label}: {data.status}</p>
-                <p className="text-xs text-muted-foreground">
-                    {data.status !== 'Sin Datos' && `Valor: ${data.value?.toFixed(1) || 'N/A'} (Meta: ${data.goal}) el ${new Date(data.date!).toLocaleDateString('es-CL')}`}
+                <p className="font-semibold text-sm">
+                    {label}: {data.status}
+                    {isExpired && (
+                        <span className="ml-2 text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full font-bold uppercase tracking-tighter border border-amber-200">
+                            Vencido
+                        </span>
+                    )}
                 </p>
+                {hasData && (
+                    <p className="text-xs text-muted-foreground">
+                        {`Valor: ${data.value?.toFixed(1) || 'N/A'}${data.value2 ? '/' + data.value2 : ''} (Meta: ${data.goal}) el ${data.date ? new Date(data.date).toLocaleDateString('es-CL') : 'N/A'}`}
+                    </p>
+                )}
             </div>
         </div>
     )
