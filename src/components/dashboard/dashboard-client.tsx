@@ -181,7 +181,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
             <IndicatorCard
                 title="Riesgo Alto"
                 value={stats.highRisk.toString()}
-                description="Prioridad de atención inmediata"
+                description="Control cada 3 meses"
                 icon={ShieldAlert}
                 variant={stats.highRisk > 0 ? "error" : "default"}
             />

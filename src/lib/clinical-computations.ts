@@ -2,7 +2,7 @@
 'use client';
 
 import type { Patient, Encounter, ClinicalRules, Appointment, StaffType } from './types';
-import { add, differenceInMonths, isAfter, startOfDay } from 'date-fns';
+import { add, isAfter, startOfDay } from 'date-fns';
 
 /**
  * Normaliza el tipo de funcionario basándose en el string raw.
@@ -82,15 +82,15 @@ function computeNextControls(risk: string | null, dates: ReturnType<typeof getLa
   let nextEnfermera: string | null = null;
   let nextNutricionista: string | null = null;
 
-  const r = (risk || "").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const r = (risk || "").toUpperCase();
 
   if (r === "BAJO") {
     const fechaProx = add(baseDate, { months: 12 }).toISOString().split('T')[0];
     nextMedico = fechaProx;
     nextNutricionista = fechaProx;
     nextEnfermera = null;
-  } else if (r === "MODERADO" || r === "ALTO" || r === "MEDIO") {
-    const months = (r === "MODERADO" || r === "MEDIO") ? 6 : 3;
+  } else if (r === "MODERADO" || r === "ALTO") {
+    const months = r === "MODERADO" ? 6 : 3;
     const fechaProx = add(baseDate, { months }).toISOString().split('T')[0];
 
     if (tipoUltimo === "ENFERMERA") {
@@ -135,10 +135,10 @@ export function computeClinicalStatus(
   
   const sortedEncounters = [...encounters].sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime());
   
-  // Fecha de referencia para la simulación
+  // Fecha de referencia: Febrero 2026
   const now = startOfDay(new Date(2026, 1, 18)); 
 
-  // 1. Riesgo Cardiovascular: Búsqueda robusta (detecta Alto, Moderado, Bajo, Medio)
+  // 1. Riesgo Cardiovascular: Normalización estricta
   const lastValidRiskEncounter = sortedEncounters.find(e => {
     if (!e.riesgoCardiovascular) return false;
     const r = e.riesgoCardiovascular.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
@@ -146,7 +146,7 @@ export function computeClinicalStatus(
   });
   
   if (lastValidRiskEncounter?.riesgoCardiovascular) {
-    const r = lastValidRiskEncounter.riesgoCardiovascular.normalize("NFD").replace(/[\u0300(/g, "").toUpperCase();
+    const r = lastValidRiskEncounter.riesgoCardiovascular.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
     if (r.includes('ALTO')) newPatientData.riskLevel = 'Alto';
     else if (r.includes('MODERADO') || r.includes('MEDIO')) newPatientData.riskLevel = 'Moderado';
     else if (r.includes('BAJO')) newPatientData.riskLevel = 'Bajo';
@@ -155,7 +155,7 @@ export function computeClinicalStatus(
     newPatientData.riskLevel = patient.riskLevel || 'Desconocido';
   }
 
-  // 2. Compensaciones (Considerando vigencia de 12 meses respecto a FEB 2026)
+  // 2. Compensaciones (Considerando vigencia de 12 meses)
   // PA
   const lastPAEncounter = getLatestEncounterWithValue(encounters, 'presionSistolica');
   if (lastPAEncounter && lastPAEncounter.presionSistolica != null && lastPAEncounter.presionDiastolica != null) {
