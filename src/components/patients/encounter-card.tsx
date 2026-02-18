@@ -1,3 +1,4 @@
+
 "use client";
 
 import type { Encounter } from "@/lib/types";
