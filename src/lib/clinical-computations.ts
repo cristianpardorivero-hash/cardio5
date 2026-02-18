@@ -1,4 +1,3 @@
-
 'use client';
 // ARCHIVO DE SIMULACIÓN - En producción, esta lógica debería vivir en Cloud Functions.
 
@@ -39,40 +38,42 @@ export function computeClinicalStatus(
   const lastEncounter = encounters.sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
 
   // 0. Gestión de Estado (Activo/Inactivo)
-  // Inactivación automática si han pasado más de 12 meses desde la última atención
   if (lastEncounter) {
     const monthsSinceLastEncounter = differenceInMonths(new Date(), new Date(lastEncounter.fechaAtencion));
     if (monthsSinceLastEncounter >= 12 && patient.status !== 'Inactivo') {
       newPatientData.status = 'Inactivo';
     } else if (monthsSinceLastEncounter < 12 && patient.status === 'Inactivo') {
-      // Reactivación automática si llega una atención nueva dentro del rango
       newPatientData.status = 'Activo';
     }
   }
 
-  // 1. Compensación HTA
+  // 1. Compensación HTA (Última en 12 meses)
   const lastPAEncounter = getLatestEncounterWithValue(encounters, 'presionSistolica');
   if (lastPAEncounter && lastPAEncounter.presionSistolica && lastPAEncounter.presionDiastolica) {
     const { presionSistolica: pas, presionDiastolica: pad, fechaAtencion } = lastPAEncounter;
     const meta = edad >= 80 ? rules.metasHTA.mayorIgual80 : rules.metasHTA.menor80;
     
-    if (pas < meta.pas && pad < meta.pad) {
+    // Vigencia de 12 meses para HTA
+    const monthsDiff = differenceInMonths(new Date(), new Date(fechaAtencion));
+    
+    if (monthsDiff >= 12) {
+      newPatientData.compensationHTA = { status: 'Sin Datos', value: pas, value2: pad, goal: 'Control vencido', date: fechaAtencion };
+    } else if (pas < meta.pas && pad < meta.pad) {
       newPatientData.compensationHTA = { status: 'Compensado', value: pas, value2: pad, goal: `<${meta.pas}/${meta.pad}`, date: fechaAtencion };
     } else {
       newPatientData.compensationHTA = { status: 'No Compensado', value: pas, value2: pad, goal: `<${meta.pas}/${meta.pad}`, date: fechaAtencion };
     }
   }
 
-  // 2. Compensación DM2
+  // 2. Compensación DM2 (Última en 12 meses)
   const lastHba1cEncounter = getLatestEncounterWithValue(encounters, 'resultadoHemoglobinaGlicosilada');
   if (lastHba1cEncounter && lastHba1cEncounter.resultadoHemoglobinaGlicosilada) {
     const { resultadoHemoglobinaGlicosilada: hba1c, fechaAtencion } = lastHba1cEncounter;
     const meta = edad >= 80 ? rules.metasDM2.mayorIgual80 : rules.metasDM2.menor80;
 
-    const vigenciaDate = new Date(fechaAtencion);
-    vigenciaDate.setMonth(vigenciaDate.getMonth() + rules.metasDM2.vigenciaMeses);
+    const monthsDiff = differenceInMonths(new Date(), new Date(fechaAtencion));
 
-    if (new Date() > vigenciaDate) {
+    if (monthsDiff >= rules.metasDM2.vigenciaMeses) {
         newPatientData.compensationDM2 = { status: 'Sin Datos', value: hba1c, goal: 'Examen vencido', date: fechaAtencion };
     } else if (hba1c < meta.hba1c) {
         newPatientData.compensationDM2 = { status: 'Compensado', value: hba1c, goal: `<${meta.hba1c}%`, date: fechaAtencion };
@@ -102,11 +103,9 @@ export function computeClinicalStatus(
     } else if (raw.includes('bajo')) {
       newPatientData.riskLevel = 'Bajo';
     } else {
-      // Si el encuentro tiene un valor pero no mapea, preservamos el anterior si existe
       newPatientData.riskLevel = patient.riskLevel || 'Desconocido';
     }
   } else {
-    // Si este encuentro no trae riesgo, mantenemos el último nivel conocido del paciente
     newPatientData.riskLevel = patient.riskLevel || 'Desconocido';
   }
   
@@ -123,7 +122,6 @@ export function computeClinicalStatus(
     const monthsToAdd = rules.frecuenciaCitasMeses[newPatientData.riskLevel as keyof typeof rules.frecuenciaCitasMeses] || 6;
     const nextDate = add(new Date(lastEncounter.fechaAtencion), { months: monthsToAdd });
 
-    // Lógica de secuenciación: Enfermera -> Médico -> Nutricionista
     const lastProfessional = lastEncounter.professional?.type?.toLowerCase() ?? '';
     let nextProfessional = 'Enfermera'; 
     
@@ -142,7 +140,7 @@ export function computeClinicalStatus(
     };
     
     nextAppointment = {
-        id: '', // Se generará en Firestore
+        id: '',
         patientId: newPatientData.id,
         patientName: newPatientData.nombre,
         patientRut: newPatientData.id,

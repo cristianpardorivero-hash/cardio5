@@ -20,6 +20,7 @@ import {
   ArrowUpRight,
   TrendingUp,
   AlertCircle,
+  ShieldQuestion,
 } from "lucide-react";
 import { UncompensatedPatientsModal } from "./uncompensated-patients-modal";
 import { cn } from "@/lib/utils";
@@ -29,7 +30,7 @@ type IndicatorCardProps = {
   value: string;
   description: string;
   icon: React.ElementType;
-  variant?: "default" | "warning" | "error" | "success";
+  variant?: "default" | "warning" | "error" | "success" | "info";
   onClick?: () => void;
   className?: string;
 };
@@ -50,6 +51,7 @@ function IndicatorCard({
       warning: "border-amber-200 bg-amber-50/30",
       error: "border-red-200 bg-red-50/30",
       success: "border-emerald-200 bg-emerald-50/30",
+      info: "border-sky-200 bg-sky-50/30",
   };
 
   const iconColors = {
@@ -57,6 +59,7 @@ function IndicatorCard({
       warning: "text-amber-600",
       error: "text-red-600",
       success: "text-emerald-600",
+      info: "text-sky-600",
   };
 
   return (
@@ -102,7 +105,6 @@ export function DashboardClient({ patients }: DashboardClientProps) {
   }>({ isOpen: false, type: null, patients: [] });
 
   const stats = React.useMemo(() => {
-    // Solo contabilizamos pacientes ACTIVOS para el dashboard
     const activePatients = patients.filter(p => p.status !== 'Inactivo');
     
     const total = activePatients.length;
@@ -119,6 +121,8 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     const dmPercent = dm.length > 0 ? ((dmComp / dm.length) * 100).toFixed(0) : "0";
 
     const highRisk = activePatients.filter(p => p.riskLevel === 'Alto').length;
+    const moderateRisk = activePatients.filter(p => p.riskLevel === 'Moderado').length;
+    const lowRisk = activePatients.filter(p => p.riskLevel === 'Bajo').length;
 
     return {
       total,
@@ -131,6 +135,8 @@ export function DashboardClient({ patients }: DashboardClientProps) {
       htaPercent,
       dmPercent,
       highRisk,
+      moderateRisk,
+      lowRisk,
     };
   }, [patients]);
 
@@ -138,11 +144,11 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     <div className="space-y-10 pb-10">
       <PageHeader
         title="Panel de Control Clínico"
-        description="Indicadores de salud en tiempo real de la población activa."
+        description="Indicadores de salud vigentes (últimos 12 meses) de la población activa."
       />
 
-      {/* Fila 1: Indicadores Generales */}
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+      {/* Fila 1: Indicadores de Población y Compensación */}
+      <div className="grid gap-6 md:grid-cols-3">
         <IndicatorCard
             title="Población Activa"
             value={stats.total.toString()}
@@ -150,29 +156,53 @@ export function DashboardClient({ patients }: DashboardClientProps) {
             icon={Users}
         />
         <IndicatorCard
-            title="Compensación P.A."
+            title="Compensación P.A. (12m)"
             value={`${stats.htaPercent}%`}
-            description={`${stats.htaComp} de ${stats.totalHTA} pacientes`}
+            description={`${stats.htaComp} de ${stats.totalHTA} compensados`}
             icon={ShieldCheck}
             variant="success"
         />
         <IndicatorCard
-            title="Compensación HbA1c"
+            title="Compensación HbA1c (12m)"
             value={`${stats.dmPercent}%`}
-            description={`${stats.dmComp} de ${stats.totalDM} pacientes`}
+            description={`${stats.dmComp} de ${stats.totalDM} compensados`}
             icon={TrendingUp}
             variant="success"
         />
-        <IndicatorCard
-            title="Riesgo CV Crítico"
-            value={stats.highRisk.toString()}
-            description="Nivel de Riesgo Alto"
-            icon={Activity}
-            variant={stats.highRisk > 0 ? "error" : "default"}
-        />
       </div>
 
-      {/* Fila 2: Alertas de Compensación */}
+      {/* Fila 2: Distribución de Riesgo Cardiovascular */}
+      <div className="space-y-4">
+        <div className="flex items-center gap-2 border-b pb-2">
+            <Activity className="h-5 w-5 text-muted-foreground" />
+            <h2 className="text-lg font-black uppercase tracking-widest opacity-70">Distribución de Riesgo CV</h2>
+        </div>
+        <div className="grid gap-6 md:grid-cols-3">
+            <IndicatorCard
+                title="Riesgo Alto"
+                value={stats.highRisk.toString()}
+                description="Prioridad de atención inmediata"
+                icon={ShieldAlert}
+                variant={stats.highRisk > 0 ? "error" : "default"}
+            />
+            <IndicatorCard
+                title="Riesgo Moderado"
+                value={stats.moderateRisk.toString()}
+                description="Control cada 6 meses"
+                icon={ShieldCheck}
+                variant="warning"
+            />
+            <IndicatorCard
+                title="Riesgo Bajo"
+                value={stats.lowRisk.toString()}
+                description="Control anual programado"
+                icon={ShieldCheck}
+                variant="info"
+            />
+        </div>
+      </div>
+
+      {/* Fila 3: Alertas de Compensación */}
       <div className="space-y-6">
         <div className="flex items-center justify-between border-b pb-2">
             <div className="flex items-center gap-2">
@@ -185,7 +215,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
             <IndicatorCard
               title="Diabetes No Compensada"
               value={stats.dmNotComp.length.toString()}
-              description="Fuera de meta HbA1c"
+              description="Fuera de meta HbA1c (12m)"
               icon={ShieldAlert}
               variant="error"
               onClick={() => setModalState({ isOpen: true, type: 'dm', patients: stats.dmNotComp })}
@@ -194,7 +224,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
             <IndicatorCard
               title="P.A. No Compensada"
               value={stats.htaNotComp.length.toString()}
-              description="Fuera de meta Presión Arterial"
+              description="Fuera de meta P.A. (12m)"
               icon={ShieldAlert}
               variant="warning"
               onClick={() => setModalState({ isOpen: true, type: 'hta', patients: stats.htaNotComp })}
@@ -203,7 +233,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
         </div>
       </div>
 
-      {/* Fila 3: Distribución Demográfica */}
+      {/* Fila 4: Distribución Demográfica */}
       <Card className="shadow-lg border-2 border-muted/50 bg-muted/5 overflow-hidden rounded-2xl">
           <CardHeader className="bg-muted/10 border-b pb-6">
               <div className="flex justify-between items-center">
