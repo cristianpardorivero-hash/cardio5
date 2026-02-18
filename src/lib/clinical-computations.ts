@@ -89,11 +89,24 @@ export function computeClinicalStatus(
 
   // 4. Nivel de Riesgo y Comorbilidades
   const lastRiskEncounter = encounters
-    .filter(e => e.riesgoCardiovascular && e.riesgoCardiovascular !== 'Desconocido')
+    .filter(e => e.riesgoCardiovascular && e.riesgoCardiovascular !== 'Desconocido' && e.riesgoCardiovascular !== '')
     .sort((a, b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
   
   if (lastRiskEncounter?.riesgoCardiovascular) {
-    newPatientData.riskLevel = lastRiskEncounter.riesgoCardiovascular as any;
+    const raw = String(lastRiskEncounter.riesgoCardiovascular).toLowerCase();
+    if (raw.includes('alto')) {
+      newPatientData.riskLevel = 'Alto';
+    } else if (raw.includes('medio')) {
+      newPatientData.riskLevel = 'Medio';
+    } else if (raw.includes('bajo')) {
+      newPatientData.riskLevel = 'Bajo';
+    } else {
+      // Si el encuentro tiene un valor pero no mapea, preservamos el anterior si existe
+      newPatientData.riskLevel = patient.riskLevel || 'Desconocido';
+    }
+  } else {
+    // Si este encuentro no trae riesgo, mantenemos el último nivel conocido del paciente
+    newPatientData.riskLevel = patient.riskLevel || 'Desconocido';
   }
   
   const existingComorbidities = new Set<string>(patient.comorbidities || []);

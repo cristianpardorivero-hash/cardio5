@@ -37,7 +37,6 @@ const DEFAULT_RULES: ClinicalRules = {
     Bajo: 12,
     Medio: 6,
     Alto: 3,
-    MuyAlto: 3,
   },
   updatedAt: new Date(),
 };

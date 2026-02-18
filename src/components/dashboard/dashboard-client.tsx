@@ -118,7 +118,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     const htaPercent = hta.length > 0 ? ((htaComp / hta.length) * 100).toFixed(0) : "0";
     const dmPercent = dm.length > 0 ? ((dmComp / dm.length) * 100).toFixed(0) : "0";
 
-    const highRisk = activePatients.filter(p => p.riskLevel === 'Alto' || p.riskLevel === 'Muy Alto').length;
+    const highRisk = activePatients.filter(p => p.riskLevel === 'Alto').length;
 
     return {
       total,
@@ -166,7 +166,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
         <IndicatorCard
             title="Riesgo CV Crítico"
             value={stats.highRisk.toString()}
-            description="Nivel Alto o Muy Alto"
+            description="Nivel de Riesgo Alto"
             icon={Activity}
             variant={stats.highRisk > 0 ? "error" : "default"}
         />

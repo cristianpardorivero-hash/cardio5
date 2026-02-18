@@ -26,7 +26,7 @@ export const patientSchema = z.object({
   status: z.enum(['Activo', 'Inactivo']).default('Activo'),
   
   // Resumen clínico calculado
-  riskLevel: z.enum(['Bajo', 'Medio', 'Alto', 'Muy Alto', 'Desconocido']).optional().nullable(),
+  riskLevel: z.enum(['Bajo', 'Medio', 'Alto', 'Desconocido']).optional().nullable(),
   compensationHTA: clinicalStatusSchema.optional(),
   compensationDM2: clinicalStatusSchema.optional(),
   compensationLDL: clinicalStatusSchema.optional(),
@@ -157,7 +157,6 @@ export const clinicalRulesSchema = z.object({
     Bajo: z.number(),
     Medio: z.number(),
     Alto: z.number(),
-    MuyAlto: z.number(),
   }),
   updatedAt: z.any(),
 });

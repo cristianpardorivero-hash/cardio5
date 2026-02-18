@@ -77,17 +77,17 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
   }, [initialPatients, searchTerm]);
 
   const getRiskVariant = (
-    risk?: "Bajo" | "Medio" | "Alto" | "Muy Alto"
+    risk?: "Bajo" | "Medio" | "Alto" | "Desconocido"
   ): "default" | "secondary" | "destructive" => {
     switch (risk) {
       case "Alto":
-      case "Muy Alto":
         return "destructive";
       case "Medio":
         return "secondary";
       case "Bajo":
-      default:
         return "default";
+      default:
+        return "secondary";
     }
   };
   
@@ -228,7 +228,7 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
                         <CompensationBadge status={patient.compensationDM2?.status} />
                       </TableCell>
                       <TableCell>
-                        <Badge variant={getRiskVariant(patient.riskLevel)}>
+                        <Badge variant={getRiskVariant(patient.riskLevel as any)}>
                            {patient.riskLevel || 'N/A'}
                         </Badge>
                       </TableCell>
