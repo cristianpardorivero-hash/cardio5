@@ -24,7 +24,7 @@ import { format, startOfDay, isBefore, isAfter, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
 import Link from 'next/link';
 import { Button } from "../ui/button";
-import { ChevronRight, Download, Calendar as CalendarIcon, X, CalendarCheck } from "lucide-react";
+import { ChevronRight, Download, Calendar as CalendarIcon, X, CalendarCheck, AlertCircle } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
@@ -38,7 +38,7 @@ type VirtualAppointment = {
     patientName: string;
     patientRut: string;
     professional: string;
-    date: string; // ISO String for projection or scheduled
+    date: string; // ISO String
     time?: string;
     status: Appointment['status'] | 'Sin Programar';
     isReal?: boolean;
@@ -95,12 +95,21 @@ export function AppointmentsClient() {
 
   const { data: realAppointments, isLoading: loadingReal } = useCollection<Appointment>(appointmentsQuery);
 
-  // Combinar sugerencias del algoritmo (nextControls) con citas reales de la DB
+  // Combinar sugerencias del algoritmo con citas reales
   const allVirtualAppointments = React.useMemo(() => {
     const list: VirtualAppointment[] = [];
     
     // 1. Procesar citas reales de la base de datos
     realAppointments?.forEach(app => {
+        const appDate = app.scheduledDate?.toDate();
+        const dateStr = appDate?.toISOString().split('T')[0] || '';
+        
+        // Determinar si una cita programada/confirmada está atrasada dinámicamente
+        let currentStatus = app.status;
+        if ((app.status === 'Programada' || app.status === 'Confirmada') && appDate && isBefore(startOfDay(appDate), simulationDate)) {
+            currentStatus = 'Atrasada';
+        }
+
         list.push({
             id: app.id,
             dbId: app.id,
@@ -108,14 +117,14 @@ export function AppointmentsClient() {
             patientName: app.patientName || 'Paciente',
             patientRut: app.patientRut || 'N/A',
             professional: app.professional,
-            date: app.scheduledDate?.toDate().toISOString().split('T')[0] || '',
-            time: app.scheduledDate?.toDate().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }),
-            status: app.status,
+            date: dateStr,
+            time: appDate?.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }),
+            status: currentStatus,
             isReal: true
         });
     });
 
-    // 2. Procesar sugerencias del algoritmo que NO tengan una cita real aún
+    // 2. Procesar sugerencias del algoritmo (nextControls)
     patients.filter(p => p.status !== 'Inactivo').forEach(p => {
         const nc = p.nextControls;
         if (!nc) return;
@@ -126,11 +135,12 @@ export function AppointmentsClient() {
             const dateStr = nc[role];
             if (!dateStr) return;
 
-            // Evitar duplicados si ya hay una cita real para este paciente/profesional en fechas cercanas
+            // Evitar duplicados si ya hay una cita real para este paciente/profesional
             const exists = realAppointments?.some(app => 
                 app.patientId === p.id && 
                 app.professional.toUpperCase() === role.toUpperCase() &&
-                app.scheduledDate?.toDate().toISOString().startsWith(dateStr)
+                app.status !== 'Cancelada' &&
+                app.status !== 'Realizada'
             );
 
             if (!exists) {
@@ -156,7 +166,7 @@ export function AppointmentsClient() {
     return allVirtualAppointments.filter(appt => {
         // Filtro por Tab
         if (activeTab === 'upcoming') {
-            const isUpcoming = appt.status === 'Programada' || appt.status === 'Confirmada' || appt.status === 'Sin Programar';
+            const isUpcoming = appt.status === 'Programada' || appt.status === 'Confirmada' || appt.status === 'Sin Programar' || appt.status === 'Reprogramada';
             if (!isUpcoming) return false;
         }
         if (activeTab === 'overdue' && appt.status !== 'Atrasada') return false;
@@ -199,7 +209,7 @@ export function AppointmentsClient() {
     <>
       <PageHeader
         title="Gestión de Citas"
-        description="Planifica y coordina los controles sugeridos por el algoritmo PSCV."
+        description="Coordina los controles del PSCV. Las citas atrasadas pueden ser programadas manteniendo su trazabilidad."
       >
         <Button onClick={handleDownload} variant="outline" disabled={filteredAppointments.length === 0}>
           <Download className="mr-2 h-4 w-4" />
@@ -212,7 +222,15 @@ export function AppointmentsClient() {
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full md:w-auto">
                 <TabsList className="grid w-full grid-cols-3">
                   <TabsTrigger value="upcoming">Planificadas</TabsTrigger>
-                  <TabsTrigger value="overdue">Atrasadas</TabsTrigger>
+                  <TabsTrigger value="overdue" className="relative">
+                    Atrasadas
+                    {allVirtualAppointments.filter(a => a.status === 'Atrasada').length > 0 && (
+                        <span className="absolute -top-1 -right-1 flex h-2 w-2">
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                            <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
+                        </span>
+                    )}
+                  </TabsTrigger>
                   <TabsTrigger value="history">Historial</TabsTrigger>
                 </TabsList>
             </Tabs>
@@ -281,7 +299,7 @@ export function AppointmentsClient() {
                 <Table>
                     <TableHeader>
                         <TableRow>
-                            <TableHead>Fecha Programada</TableHead>
+                            <TableHead>Fecha Programada / Sugerida</TableHead>
                             <TableHead>Paciente</TableHead>
                             <TableHead>Profesional</TableHead>
                             <TableHead>Estado</TableHead>
@@ -303,15 +321,23 @@ export function AppointmentsClient() {
                             filteredAppointments.map((appt) => (
                                 <TableRow key={appt.id}>
                                     <TableCell>
-                                        <div className="font-bold text-primary">{formatDateLiteral(appt.date)}</div>
+                                        <div className={cn(
+                                            "font-bold",
+                                            appt.status === 'Atrasada' ? "text-destructive" : "text-primary"
+                                        )}>
+                                            {formatDateLiteral(appt.date)}
+                                        </div>
                                         {appt.time && <div className="text-xs font-medium text-muted-foreground">{appt.time} hrs</div>}
+                                        {!appt.isReal && <div className="text-[10px] text-muted-foreground uppercase tracking-tighter mt-1 flex items-center gap-1">
+                                            <AlertCircle className="h-2 w-2"/> Sugerencia Algoritmo
+                                        </div>}
                                     </TableCell>
                                     <TableCell>
                                         <div className="font-bold">{appt.patientName}</div>
                                         <div className="text-xs text-muted-foreground">RUT: {appt.patientRut}</div>
                                     </TableCell>
                                     <TableCell>
-                                        <Badge variant="outline" className="font-bold border-primary/20 bg-primary/5 text-primary">
+                                        <Badge variant="outline" className="font-bold border-primary/20 bg-primary/5 text-primary uppercase">
                                             {appt.professional}
                                         </Badge>
                                     </TableCell>
@@ -323,7 +349,7 @@ export function AppointmentsClient() {
                                     <TableCell className="text-right space-x-2">
                                         <Button variant="outline" size="sm" onClick={() => setSelectedSlot(appt)}>
                                             <CalendarCheck className="mr-2 h-4 w-4" />
-                                            Gestionar
+                                            {appt.status === 'Atrasada' ? 'Reprogramar' : 'Gestionar'}
                                         </Button>
                                         <Button variant="ghost" size="icon" asChild>
                                           <Link href={`/patients/${appt.patientId}`}>
@@ -339,7 +365,7 @@ export function AppointmentsClient() {
                                 <TableCell colSpan={5} className="h-48 text-center text-muted-foreground">
                                     <div className="flex flex-col items-center gap-2">
                                         <CalendarIcon className="h-10 w-10 opacity-20" />
-                                        <p>No se encontraron citas que coincidan con los filtros.</p>
+                                        <p>No se encontraron citas en esta categoría.</p>
                                     </div>
                                 </TableCell>
                             </TableRow>
@@ -358,4 +384,3 @@ export function AppointmentsClient() {
     </>
   );
 }
-

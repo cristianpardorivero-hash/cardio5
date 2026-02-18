@@ -19,9 +19,9 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { format, parseISO } from "date-fns";
+import { format, parseISO, isBefore, startOfDay } from "date-fns";
 import { es } from "date-fns/locale";
-import { CalendarIcon, Loader2 } from "lucide-react";
+import { CalendarIcon, Loader2, AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Appointment } from "@/lib/types";
 
@@ -41,6 +41,9 @@ export function ScheduleDialog({ isOpen, onOpenChange, appointment }: ScheduleDi
   const [time, setTime] = React.useState("09:00");
   const [status, setStatus] = React.useState<Appointment['status']>("Programada");
 
+  // Fecha de simulación del sistema
+  const simulationDate = startOfDay(new Date(2026, 1, 18));
+
   React.useEffect(() => {
     if (appointment && isOpen) {
       if (appointment.date) {
@@ -49,6 +52,8 @@ export function ScheduleDialog({ isOpen, onOpenChange, appointment }: ScheduleDi
       if (appointment.time) {
         setTime(appointment.time);
       }
+      
+      // Si ya es una cita real, mantenemos su estado o la marcamos como programada si era virtual
       if (appointment.status !== 'Sin Programar' && appointment.status !== 'Atrasada') {
           setStatus(appointment.status);
       } else {
@@ -62,12 +67,15 @@ export function ScheduleDialog({ isOpen, onOpenChange, appointment }: ScheduleDi
 
     setIsSaving(true);
     try {
-      const appRef = doc(firestore, "appointments", appointment.dbId || `${appointment.patientId}-${appointment.professional.toLowerCase()}-${appointment.date}`);
+      // ID determinístico para evitar duplicados de sugerencias del mismo profesional/paciente/fecha
+      const docId = appointment.dbId || `${appointment.patientId}-${appointment.professional.toLowerCase()}-${appointment.date.replace(/-/g, '')}`;
+      const appRef = doc(firestore, "appointments", docId);
       
       const [hours, minutes] = time.split(':').map(Number);
       const scheduledDateTime = new Date(date);
       scheduledDateTime.setHours(hours, minutes, 0, 0);
 
+      // Si la fecha elegida sigue siendo en el pasado, el sistema la detectará como atrasada en el listado
       const appData: Partial<Appointment> = {
         id: appRef.id,
         patientId: appointment.patientId,
@@ -86,8 +94,8 @@ export function ScheduleDialog({ isOpen, onOpenChange, appointment }: ScheduleDi
       await setDoc(appRef, appData, { merge: true });
 
       toast({
-        title: "Cita Actualizada",
-        description: `La cita para ${appointment.patientName} ha sido guardada con éxito.`,
+        title: "Agenda Actualizada",
+        description: `Se ha guardado la cita para ${appointment.patientName} como ${status}.`,
       });
       onOpenChange(false);
     } catch (error: any) {
@@ -101,13 +109,15 @@ export function ScheduleDialog({ isOpen, onOpenChange, appointment }: ScheduleDi
     }
   };
 
+  const isSelectedDateOverdue = date && isBefore(startOfDay(date), simulationDate);
+
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle>Gestionar Cita</DialogTitle>
+          <DialogTitle>Gestionar Cita {appointment?.status === 'Atrasada' && "Atrasada"}</DialogTitle>
           <DialogDescription>
-            Configura la fecha, hora y estado oficial para el control de {appointment?.professional}.
+            Actualiza la programación para el control de {appointment?.professional}. 
           </DialogDescription>
         </DialogHeader>
 
@@ -120,14 +130,15 @@ export function ScheduleDialog({ isOpen, onOpenChange, appointment }: ScheduleDi
           </div>
 
           <div className="grid gap-2">
-            <Label htmlFor="date">Fecha de Cita</Label>
+            <Label htmlFor="date">Nueva Fecha de Cita</Label>
             <Popover>
               <PopoverTrigger asChild>
                 <Button
                   variant={"outline"}
                   className={cn(
                     "w-full justify-start text-left font-normal",
-                    !date && "text-muted-foreground"
+                    !date && "text-muted-foreground",
+                    isSelectedDateOverdue && "border-destructive text-destructive"
                   )}
                 >
                   <CalendarIcon className="mr-2 h-4 w-4" />
@@ -144,6 +155,11 @@ export function ScheduleDialog({ isOpen, onOpenChange, appointment }: ScheduleDi
                 />
               </PopoverContent>
             </Popover>
+            {isSelectedDateOverdue && (
+                <div className="flex items-center gap-1.5 text-[10px] text-destructive font-bold uppercase">
+                    <AlertTriangle className="h-3 w-3" /> La fecha seleccionada ya ha pasado
+                </div>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-4">
@@ -180,7 +196,7 @@ export function ScheduleDialog({ isOpen, onOpenChange, appointment }: ScheduleDi
           </Button>
           <Button onClick={handleSave} disabled={isSaving || !date}>
             {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Guardar Cambios
+            {isSelectedDateOverdue ? "Guardar como Atrasada" : "Confirmar Agenda"}
           </Button>
         </DialogFooter>
       </DialogContent>
