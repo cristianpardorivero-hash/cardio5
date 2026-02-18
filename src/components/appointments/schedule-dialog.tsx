@@ -17,11 +17,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Calendar } from "@/components/ui/calendar";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { format, parseISO, isBefore, startOfDay } from "date-fns";
 import { es } from "date-fns/locale";
-import { CalendarIcon, Loader2, AlertTriangle, Clock } from "lucide-react";
+import { CalendarIcon, Loader2, AlertTriangle, Clock, Edit3 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Appointment } from "@/lib/types";
 
@@ -36,7 +34,6 @@ export function ScheduleDialog({ isOpen, onOpenChange, appointment }: ScheduleDi
   const firestore = useFirestore();
   const { toast } = useToast();
   const [isSaving, setIsSaving] = React.useState(false);
-  const [isCalendarOpen, setIsCalendarOpen] = React.useState(false);
 
   const [date, setDate] = React.useState<Date | undefined>(undefined);
   const [time, setTime] = React.useState("09:00");
@@ -47,20 +44,16 @@ export function ScheduleDialog({ isOpen, onOpenChange, appointment }: ScheduleDi
 
   React.useEffect(() => {
     if (appointment && isOpen) {
-      // Inicializar con la fecha sugerida o la fecha programada existente
       if (appointment.date) {
         try {
-            const parsed = parseISO(appointment.date);
-            if (!isNaN(parsed.getTime())) {
-                setDate(parsed);
-            } else {
-                setDate(new Date(2026, 1, 18));
-            }
+            const [y, m, d] = appointment.date.split('-').map(Number);
+            const localDate = new Date(y, m - 1, d);
+            setDate(localDate);
         } catch {
             setDate(new Date(2026, 1, 18));
         }
       } else {
-        setDate(new Date(2026, 1, 18)); // Default a la fecha de simulación si no hay dato
+        setDate(new Date(2026, 1, 18)); 
       }
       
       if (appointment.time) {
@@ -69,7 +62,6 @@ export function ScheduleDialog({ isOpen, onOpenChange, appointment }: ScheduleDi
         setTime("09:00");
       }
       
-      // Lógica de estado inicial
       if (appointment.status === 'Sin Programar' || appointment.status === 'Atrasada') {
           setStatus("Programada");
       } else {
@@ -83,7 +75,6 @@ export function ScheduleDialog({ isOpen, onOpenChange, appointment }: ScheduleDi
 
     setIsSaving(true);
     try {
-      // Usar ID de la DB si existe, o generar uno basado en Paciente-Profesional-Fecha
       const docId = appointment.dbId || `${appointment.patientId}-${appointment.professional.toLowerCase()}-${format(date, 'yyyyMMdd')}`;
       const appRef = doc(firestore, "appointments", docId);
       
@@ -124,6 +115,13 @@ export function ScheduleDialog({ isOpen, onOpenChange, appointment }: ScheduleDi
     }
   };
 
+  const handleDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = e.target.value;
+    if (!val) return;
+    const [y, m, d] = val.split('-').map(Number);
+    setDate(new Date(y, m - 1, d));
+  };
+
   const isSelectedDateOverdue = date && isBefore(startOfDay(date), simulationDate);
 
   return (
@@ -148,37 +146,19 @@ export function ScheduleDialog({ isOpen, onOpenChange, appointment }: ScheduleDi
 
           <div className="space-y-4">
             <div className="grid gap-2">
-              <Label htmlFor="date" className="flex items-center gap-2">
-                Fecha de la Cita
+              <Label htmlFor="date-picker" className="flex items-center gap-2">
+                <Edit3 className="h-3.5 w-3.5" /> Fecha (Cambio Manual)
               </Label>
-              <Popover open={isCalendarOpen} onOpenChange={setIsCalendarOpen}>
-                <PopoverTrigger asChild>
-                  <Button
-                    id="date-picker"
-                    variant={"outline"}
-                    className={cn(
-                      "w-full justify-start text-left font-normal h-11",
-                      !date && "text-muted-foreground",
-                      isSelectedDateOverdue && "border-amber-500 text-amber-700 bg-amber-50"
-                    )}
-                  >
-                    <CalendarIcon className="mr-2 h-4 w-4" />
-                    {date ? format(date, "PPP", { locale: es }) : <span>Seleccionar fecha...</span>}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0" align="start">
-                  <Calendar
-                    mode="single"
-                    selected={date}
-                    onSelect={(newDate) => {
-                        setDate(newDate);
-                        setIsCalendarOpen(false);
-                    }}
-                    initialFocus
-                    locale={es}
-                  />
-                </PopoverContent>
-              </Popover>
+              <Input
+                id="date-picker"
+                type="date"
+                value={date ? format(date, "yyyy-MM-dd") : ""}
+                onChange={handleDateChange}
+                className={cn(
+                  "w-full h-11",
+                  isSelectedDateOverdue && "border-amber-500 text-amber-700 bg-amber-50"
+                )}
+              />
               {isSelectedDateOverdue && (
                   <div className="flex items-center gap-1.5 text-[11px] text-amber-600 font-bold bg-amber-50 p-2 rounded border border-amber-200">
                       <AlertTriangle className="h-3.5 w-3.5" /> 

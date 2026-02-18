@@ -11,8 +11,8 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
-    Heart, Weight, Ruler, BarChart3, Droplets, TestTube2, Thermometer,
-    Beaker, Filter, Scaling, Stethoscope
+    Heart, Weight, Ruler, BarChart3, Droplets, TestTube2, TestTube, 
+    Thermometer, Beaker, Filter, Scaling, Stethoscope
 } from "lucide-react";
 
 type EncounterCardProps = {
@@ -102,7 +102,7 @@ export function EncounterCard({ encounter }: EncounterCardProps) {
          <div>
             <h4 className="font-semibold text-sm mb-4">Resultados de Laboratorio</h4>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <InfoItem icon={TestTube2} label="Colesterol Total" value={encounter.colesterolTotal} unit="mg/dL" />
+                <InfoItem icon={TestTube} label="Colesterol Total" value={encounter.colesterolTotal} unit="mg/dL" />
                 <InfoItem icon={TestTube2} label="Colesterol HDL" value={encounter.colesterolHDL} unit="mg/dL" />
                 <InfoItem icon={TestTube2} label="Colesterol LDL" value={encounter.colesterolLDL} unit="mg/dL" />
                 <InfoItem icon={Droplets} label="Triglicéridos" value={encounter.trigliceridos} unit="mg/dL" />
