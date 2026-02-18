@@ -65,7 +65,7 @@ const statusLabelMap: Record<VirtualAppointment['status'], string> = {
     'Reprogramada': 'Reprogramada',
 };
 
-/** Helper to display dates without timezone shifts */
+/** Helper para mostrar fechas locales sin desfase */
 const formatDateLiteral = (dateStr: string) => {
     if (!dateStr) return 'N/A';
     try {
@@ -85,7 +85,7 @@ export function AppointmentsClient() {
   const [date, setDate] = React.useState<DateRange | undefined>(undefined);
   const [selectedSlot, setSelectedSlot] = React.useState<VirtualAppointment | null>(null);
 
-  // Fecha de simulación del sistema
+  // Fecha de simulación del sistema (Feb 18, 2026)
   const simulationDate = startOfDay(new Date(2026, 1, 18));
 
   const appointmentsQuery = React.useMemo(() => {
@@ -95,18 +95,20 @@ export function AppointmentsClient() {
 
   const { data: realAppointments, isLoading: loadingReal } = useCollection<Appointment>(appointmentsQuery);
 
-  // Combinar sugerencias del algoritmo con citas reales
+  // Combinar sugerencias del algoritmo con citas reales de Firestore
   const allVirtualAppointments = React.useMemo(() => {
     const list: VirtualAppointment[] = [];
     
-    // 1. Procesar citas reales de la base de datos
+    // 1. Procesar citas reales registradas en Firestore
     realAppointments?.forEach(app => {
         const appDate = app.scheduledDate?.toDate();
-        const dateStr = appDate?.toISOString().split('T')[0] || '';
+        if (!appDate) return;
         
-        // Determinar si una cita programada/confirmada está atrasada dinámicamente
+        const dateStr = appDate.toISOString().split('T')[0];
+        
+        // Determinar si una cita programada está atrasada dinámicamente respecto a la simulación
         let currentStatus = app.status;
-        if ((app.status === 'Programada' || app.status === 'Confirmada') && appDate && isBefore(startOfDay(appDate), simulationDate)) {
+        if ((app.status === 'Programada' || app.status === 'Confirmada') && isBefore(startOfDay(appDate), simulationDate)) {
             currentStatus = 'Atrasada';
         }
 
@@ -118,13 +120,13 @@ export function AppointmentsClient() {
             patientRut: app.patientRut || 'N/A',
             professional: app.professional,
             date: dateStr,
-            time: appDate?.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }),
+            time: appDate.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }),
             status: currentStatus,
             isReal: true
         });
     });
 
-    // 2. Procesar sugerencias del algoritmo (nextControls)
+    // 2. Procesar sugerencias del algoritmo (solo si no hay cita real vigente para ese profesional)
     patients.filter(p => p.status !== 'Inactivo').forEach(p => {
         const nc = p.nextControls;
         if (!nc) return;
@@ -135,18 +137,17 @@ export function AppointmentsClient() {
             const dateStr = nc[role];
             if (!dateStr) return;
 
-            // Evitar duplicados si ya hay una cita real para este paciente/profesional
+            // Evitar mostrar sugerencia si ya hay una cita real programada/confirmada para este profesional
             const exists = realAppointments?.some(app => 
                 app.patientId === p.id && 
                 app.professional.toUpperCase() === role.toUpperCase() &&
-                app.status !== 'Cancelada' &&
-                app.status !== 'Realizada'
+                ['Programada', 'Confirmada', 'Reprogramada'].includes(app.status)
             );
 
             if (!exists) {
                 const dateObj = startOfDay(parseISO(dateStr));
                 list.push({
-                    id: `${p.id}-${role}-virtual`,
+                    id: `${p.id}-${role}-suggested`,
                     patientId: p.id,
                     patientName: p.nombre,
                     patientRut: p.id,
@@ -164,18 +165,18 @@ export function AppointmentsClient() {
 
   const filteredAppointments = React.useMemo(() => {
     return allVirtualAppointments.filter(appt => {
-        // Filtro por Tab
+        // Filtrar por Pestaña
         if (activeTab === 'upcoming') {
-            const isUpcoming = appt.status === 'Programada' || appt.status === 'Confirmada' || appt.status === 'Sin Programar' || appt.status === 'Reprogramada';
+            const isUpcoming = ['Programada', 'Confirmada', 'Sin Programar', 'Reprogramada'].includes(appt.status);
             if (!isUpcoming) return false;
         }
         if (activeTab === 'overdue' && appt.status !== 'Atrasada') return false;
-        if (activeTab === 'history' && (appt.status !== 'Realizada' && appt.status !== 'Cancelada')) return false;
+        if (activeTab === 'history' && !['Realizada', 'Cancelada'].includes(appt.status)) return false;
 
-        // Filtro por Profesional
+        // Filtrar por Profesional
         if (professionalFilter !== 'all' && appt.professional.toUpperCase() !== professionalFilter.toUpperCase()) return false;
 
-        // Filtro por Rango de Fecha
+        // Filtrar por Rango de Fecha
         if (date?.from) {
             const apptDate = startOfDay(parseISO(appt.date));
             const from = startOfDay(date.from);
@@ -196,11 +197,12 @@ export function AppointmentsClient() {
         "RUT": appt.patientRut,
         "Profesional": appt.professional,
         "Estado": appt.status,
+        "Tipo": appt.isReal ? "Programada" : "Sugerencia PSCV"
     }));
     const worksheet = XLSX.utils.json_to_sheet(worksheetData);
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, "Citas");
-    XLSX.writeFile(workbook, `Gestión_Citas_${activeTab}.xlsx`);
+    XLSX.writeFile(workbook, `Agenda_PSCV_${activeTab}.xlsx`);
   };
 
   const isLoading = loadingPatients || loadingReal;
@@ -208,12 +210,12 @@ export function AppointmentsClient() {
   return (
     <>
       <PageHeader
-        title="Gestión de Citas"
-        description="Coordina los controles del PSCV. Las citas atrasadas pueden ser programadas manteniendo su trazabilidad."
+        title="Gestión de Citas y Agenda"
+        description="Coordine los controles del PSCV. Las sugerencias nacen 'Sin Programar' y las atrasadas deben ser gestionadas prioritariamente."
       >
         <Button onClick={handleDownload} variant="outline" disabled={filteredAppointments.length === 0}>
           <Download className="mr-2 h-4 w-4" />
-          Descargar Reporte
+          Exportar Lista
         </Button>
       </PageHeader>
 
@@ -225,9 +227,9 @@ export function AppointmentsClient() {
                   <TabsTrigger value="overdue" className="relative">
                     Atrasadas
                     {allVirtualAppointments.filter(a => a.status === 'Atrasada').length > 0 && (
-                        <span className="absolute -top-1 -right-1 flex h-2 w-2">
+                        <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
                             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-                            <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
+                            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500"></span>
                         </span>
                     )}
                   </TabsTrigger>
@@ -242,7 +244,7 @@ export function AppointmentsClient() {
                             id="date"
                             variant={"outline"}
                             className={cn(
-                                "w-full sm:w-[260px] justify-start text-left font-normal",
+                                "w-full sm:w-[260px] justify-start text-left font-normal h-10",
                                 !date && "text-muted-foreground"
                             )}
                         >
@@ -257,7 +259,7 @@ export function AppointmentsClient() {
                                     format(date.from, "d LLL, y", { locale: es })
                                 )
                             ) : (
-                                <span>Filtrar por fecha...</span>
+                                <span>Filtrar por periodo...</span>
                             )}
                         </Button>
                     </PopoverTrigger>
@@ -275,11 +277,11 @@ export function AppointmentsClient() {
                 </Popover>
                 
                 <Select value={professionalFilter} onValueChange={setProfessionalFilter}>
-                  <SelectTrigger className="w-full sm:w-[220px]">
+                  <SelectTrigger className="w-full sm:w-[200px] h-10">
                       <SelectValue placeholder="Profesional..." />
                   </SelectTrigger>
                   <SelectContent>
-                      <SelectItem value="all">Todos los profesionales</SelectItem>
+                      <SelectItem value="all">Todos</SelectItem>
                       <SelectItem value="MEDICO">Médicos</SelectItem>
                       <SelectItem value="ENFERMERA">Enfermeras</SelectItem>
                       <SelectItem value="NUTRICIONISTA">Nutricionistas</SelectItem>
@@ -287,19 +289,19 @@ export function AppointmentsClient() {
                 </Select>
 
                 {(date || professionalFilter !== 'all') && (
-                    <Button variant="ghost" size="icon" onClick={() => { setDate(undefined); setProfessionalFilter('all'); }} title="Limpiar Filtros">
+                    <Button variant="ghost" size="icon" onClick={() => { setDate(undefined); setProfessionalFilter('all'); }} className="h-10 w-10">
                         <X className="h-4 w-4" />
                     </Button>
                 )}
             </div>
         </div>
 
-        <Card>
+        <Card className="shadow-sm">
             <CardContent className="p-0">
                 <Table>
-                    <TableHeader>
+                    <TableHeader className="bg-muted/50">
                         <TableRow>
-                            <TableHead>Fecha Programada / Sugerida</TableHead>
+                            <TableHead className="w-[200px]">Fecha Programada</TableHead>
                             <TableHead>Paciente</TableHead>
                             <TableHead>Profesional</TableHead>
                             <TableHead>Estado</TableHead>
@@ -319,7 +321,7 @@ export function AppointmentsClient() {
                             ))
                         ) : filteredAppointments.length > 0 ? (
                             filteredAppointments.map((appt) => (
-                                <TableRow key={appt.id}>
+                                <TableRow key={appt.id} className="hover:bg-muted/30">
                                     <TableCell>
                                         <div className={cn(
                                             "font-bold",
@@ -327,17 +329,21 @@ export function AppointmentsClient() {
                                         )}>
                                             {formatDateLiteral(appt.date)}
                                         </div>
-                                        {appt.time && <div className="text-xs font-medium text-muted-foreground">{appt.time} hrs</div>}
-                                        {!appt.isReal && <div className="text-[10px] text-muted-foreground uppercase tracking-tighter mt-1 flex items-center gap-1">
-                                            <AlertCircle className="h-2 w-2"/> Sugerencia Algoritmo
+                                        {appt.time ? (
+                                            <div className="text-xs font-medium text-muted-foreground">{appt.time} hrs</div>
+                                        ) : (
+                                            <div className="text-[10px] text-muted-foreground italic">Hora no definida</div>
+                                        )}
+                                        {!appt.isReal && <div className="text-[9px] text-muted-foreground uppercase font-black tracking-tighter mt-1 flex items-center gap-1">
+                                            <AlertCircle className="h-2.5 w-2.5"/> Sugerencia Algoritmo
                                         </div>}
                                     </TableCell>
                                     <TableCell>
-                                        <div className="font-bold">{appt.patientName}</div>
+                                        <div className="font-bold text-sm">{appt.patientName}</div>
                                         <div className="text-xs text-muted-foreground">RUT: {appt.patientRut}</div>
                                     </TableCell>
                                     <TableCell>
-                                        <Badge variant="outline" className="font-bold border-primary/20 bg-primary/5 text-primary uppercase">
+                                        <Badge variant="outline" className="font-bold border-primary/20 bg-primary/5 text-primary uppercase text-[10px]">
                                             {appt.professional}
                                         </Badge>
                                     </TableCell>
@@ -347,9 +353,9 @@ export function AppointmentsClient() {
                                         </Badge>
                                     </TableCell>
                                     <TableCell className="text-right space-x-2">
-                                        <Button variant="outline" size="sm" onClick={() => setSelectedSlot(appt)}>
+                                        <Button variant="outline" size="sm" onClick={() => setSelectedSlot(appt)} className="font-bold">
                                             <CalendarCheck className="mr-2 h-4 w-4" />
-                                            {appt.status === 'Atrasada' ? 'Reprogramar' : 'Gestionar'}
+                                            Gestionar
                                         </Button>
                                         <Button variant="ghost" size="icon" asChild>
                                           <Link href={`/patients/${appt.patientId}`}>
@@ -364,8 +370,8 @@ export function AppointmentsClient() {
                             <TableRow>
                                 <TableCell colSpan={5} className="h-48 text-center text-muted-foreground">
                                     <div className="flex flex-col items-center gap-2">
-                                        <CalendarIcon className="h-10 w-10 opacity-20" />
-                                        <p>No se encontraron citas en esta categoría.</p>
+                                        <CalendarIcon className="h-10 w-10 opacity-10" />
+                                        <p className="font-medium">No se encontraron citas en este periodo o categoría.</p>
                                     </div>
                                 </TableCell>
                             </TableRow>
