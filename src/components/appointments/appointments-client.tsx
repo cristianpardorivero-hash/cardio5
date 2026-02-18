@@ -4,7 +4,9 @@
 import * as React from "react";
 import * as XLSX from "xlsx";
 import { usePatientsContext } from "@/contexts/patients-context";
-import type { Patient } from "@/lib/types";
+import { useCollection, useFirestore } from "@/firebase";
+import { collection, query, orderBy } from "firebase/firestore";
+import type { Patient, Appointment } from "@/lib/types";
 import { PageHeader } from "@/components/shared/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -22,12 +24,13 @@ import { format, startOfDay, isBefore, isAfter, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
 import Link from 'next/link';
 import { Button } from "../ui/button";
-import { ChevronRight, Download, Calendar as CalendarIcon, X } from "lucide-react";
+import { ChevronRight, Download, Calendar as CalendarIcon, X, CalendarCheck } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { cn } from "@/lib/utils";
 import type { DateRange } from "react-day-picker";
+import { ScheduleDialog } from "./schedule-dialog";
 
 type VirtualAppointment = {
     id: string;
@@ -35,14 +38,31 @@ type VirtualAppointment = {
     patientName: string;
     patientRut: string;
     professional: string;
-    date: string;
-    status: 'Programada' | 'Atrasada' | 'Realizada';
+    date: string; // ISO String for projection or scheduled
+    time?: string;
+    status: Appointment['status'] | 'Sin Programar';
+    isReal?: boolean;
+    dbId?: string;
 };
 
-const statusVariantMap: Record<VirtualAppointment['status'], "default" | "secondary" | "destructive" | "outline"> = {
+const statusVariantMap: Record<VirtualAppointment['status'], "default" | "secondary" | "destructive" | "outline" | "success" | "warning"> = {
+    'Sin Programar': 'secondary',
     'Programada': 'default',
-    'Atrasada': 'destructive',
+    'Confirmada': 'success',
     'Realizada': 'outline',
+    'Atrasada': 'destructive',
+    'Cancelada': 'destructive',
+    'Reprogramada': 'warning',
+};
+
+const statusLabelMap: Record<VirtualAppointment['status'], string> = {
+    'Sin Programar': 'Sin Programar',
+    'Programada': 'Programada',
+    'Confirmada': 'Confirmada',
+    'Realizada': 'Realizada',
+    'Atrasada': 'Atrasada',
+    'Cancelada': 'Cancelada',
+    'Reprogramada': 'Reprogramada',
 };
 
 /** Helper to display dates without timezone shifts */
@@ -57,133 +77,90 @@ const formatDateLiteral = (dateStr: string) => {
     }
 };
 
-function AppointmentsTable({ appointments, isLoading }: { appointments: VirtualAppointment[], isLoading: boolean }) {
-    if (isLoading) {
-        return (
-            <TableBody>
-                {Array.from({ length: 5 }).map((_, i) => (
-                    <TableRow key={i}>
-                        <TableCell><Skeleton className="h-5 w-32" /></TableCell>
-                        <TableCell><Skeleton className="h-5 w-48" /></TableCell>
-                        <TableCell><Skeleton className="h-5 w-24" /></TableCell>
-                        <TableCell><Skeleton className="h-5 w-28" /></TableCell>
-                        <TableCell><Skeleton className="h-5 w-24" /></TableCell>
-                    </TableRow>
-                ))}
-            </TableBody>
-        )
-    }
-
-    if (!appointments || appointments.length === 0) {
-        return (
-            <TableBody>
-                <TableRow>
-                    <TableCell colSpan={5} className="h-48 text-center text-muted-foreground bg-muted/5">
-                        <div className="flex flex-col items-center gap-2">
-                            <CalendarIcon className="h-10 w-10 opacity-20" />
-                            <p>No se encontraron citas que coincidan con los filtros seleccionados.</p>
-                        </div>
-                    </TableCell>
-                </TableRow>
-            </TableBody>
-        )
-    }
-
-    return (
-        <TableBody>
-            {appointments.map((appt) => (
-                <TableRow key={appt.id}>
-                    <TableCell>
-                        <div className="font-medium">{formatDateLiteral(appt.date)}</div>
-                    </TableCell>
-                    <TableCell>
-                        <div className="font-medium">{appt.patientName}</div>
-                        <div className="text-xs text-muted-foreground">RUT: {appt.patientRut}</div>
-                    </TableCell>
-                    <TableCell>
-                        <Badge variant="outline" className="font-bold">{appt.professional}</Badge>
-                    </TableCell>
-                    <TableCell>
-                        <Badge variant={statusVariantMap[appt.status]}>{appt.status}</Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                        <Button variant="ghost" size="icon" asChild>
-                          <Link href={`/patients/${appt.patientId}`}>
-                            <ChevronRight className="h-4 w-4" />
-                            <span className="sr-only">Ver Paciente</span>
-                          </Link>
-                        </Button>
-                    </TableCell>
-                </TableRow>
-            ))}
-        </TableBody>
-    )
-}
-
 export function AppointmentsClient() {
   const { patients, loading: loadingPatients } = usePatientsContext();
+  const firestore = useFirestore();
   const [activeTab, setActiveTab] = React.useState("upcoming");
   const [professionalFilter, setProfessionalFilter] = React.useState("all");
   const [date, setDate] = React.useState<DateRange | undefined>(undefined);
+  const [selectedSlot, setSelectedSlot] = React.useState<VirtualAppointment | null>(null);
 
   // Fecha de simulación del sistema
   const simulationDate = startOfDay(new Date(2026, 1, 18));
 
-  // Generar lista virtual de citas basadas en nextControls de pacientes activos
+  const appointmentsQuery = React.useMemo(() => {
+    if (!firestore) return null;
+    return query(collection(firestore, "appointments"), orderBy("scheduledDate", "asc"));
+  }, [firestore]);
+
+  const { data: realAppointments, isLoading: loadingReal } = useCollection<Appointment>(appointmentsQuery);
+
+  // Combinar sugerencias del algoritmo (nextControls) con citas reales de la DB
   const allVirtualAppointments = React.useMemo(() => {
     const list: VirtualAppointment[] = [];
     
+    // 1. Procesar citas reales de la base de datos
+    realAppointments?.forEach(app => {
+        list.push({
+            id: app.id,
+            dbId: app.id,
+            patientId: app.patientId,
+            patientName: app.patientName || 'Paciente',
+            patientRut: app.patientRut || 'N/A',
+            professional: app.professional,
+            date: app.scheduledDate?.toDate().toISOString().split('T')[0] || '',
+            time: app.scheduledDate?.toDate().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }),
+            status: app.status,
+            isReal: true
+        });
+    });
+
+    // 2. Procesar sugerencias del algoritmo que NO tengan una cita real aún
     patients.filter(p => p.status !== 'Inactivo').forEach(p => {
         const nc = p.nextControls;
         if (!nc) return;
 
-        if (nc.medico) {
-            const dateObj = startOfDay(parseISO(nc.medico));
-            list.push({
-                id: `${p.id}-medico`,
-                patientId: p.id,
-                patientName: p.nombre,
-                patientRut: p.id,
-                professional: "Médico",
-                date: nc.medico,
-                status: isBefore(dateObj, simulationDate) ? 'Atrasada' : 'Programada'
-            });
-        }
-        if (nc.enfermera) {
-            const dateObj = startOfDay(parseISO(nc.enfermera));
-            list.push({
-                id: `${p.id}-enfermera`,
-                patientId: p.id,
-                patientName: p.nombre,
-                patientRut: p.id,
-                professional: "Enfermera",
-                date: nc.enfermera,
-                status: isBefore(dateObj, simulationDate) ? 'Atrasada' : 'Programada'
-            });
-        }
-        if (nc.nutricionista) {
-            const dateObj = startOfDay(parseISO(nc.nutricionista));
-            list.push({
-                id: `${p.id}-nutricionista`,
-                patientId: p.id,
-                patientName: p.nombre,
-                patientRut: p.id,
-                professional: "Nutricionista",
-                date: nc.nutricionista,
-                status: isBefore(dateObj, simulationDate) ? 'Atrasada' : 'Programada'
-            });
-        }
+        const roles: ('medico' | 'enfermera' | 'nutricionista')[] = ['medico', 'enfermera', 'nutricionista'];
+        
+        roles.forEach(role => {
+            const dateStr = nc[role];
+            if (!dateStr) return;
+
+            // Evitar duplicados si ya hay una cita real para este paciente/profesional en fechas cercanas
+            const exists = realAppointments?.some(app => 
+                app.patientId === p.id && 
+                app.professional.toUpperCase() === role.toUpperCase() &&
+                app.scheduledDate?.toDate().toISOString().startsWith(dateStr)
+            );
+
+            if (!exists) {
+                const dateObj = startOfDay(parseISO(dateStr));
+                list.push({
+                    id: `${p.id}-${role}-virtual`,
+                    patientId: p.id,
+                    patientName: p.nombre,
+                    patientRut: p.id,
+                    professional: role.charAt(0).toUpperCase() + role.slice(1),
+                    date: dateStr,
+                    status: isBefore(dateObj, simulationDate) ? 'Atrasada' : 'Sin Programar',
+                    isReal: false
+                });
+            }
+        });
     });
 
     return list.sort((a, b) => a.date.localeCompare(b.date));
-  }, [patients, simulationDate]);
+  }, [patients, realAppointments, simulationDate]);
 
   const filteredAppointments = React.useMemo(() => {
     return allVirtualAppointments.filter(appt => {
         // Filtro por Tab
-        if (activeTab === 'upcoming' && appt.status !== 'Programada') return false;
+        if (activeTab === 'upcoming') {
+            const isUpcoming = appt.status === 'Programada' || appt.status === 'Confirmada' || appt.status === 'Sin Programar';
+            if (!isUpcoming) return false;
+        }
         if (activeTab === 'overdue' && appt.status !== 'Atrasada') return false;
-        if (activeTab === 'history' && appt.status !== 'Realizada') return false;
+        if (activeTab === 'history' && (appt.status !== 'Realizada' && appt.status !== 'Cancelada')) return false;
 
         // Filtro por Profesional
         if (professionalFilter !== 'all' && appt.professional.toUpperCase() !== professionalFilter.toUpperCase()) return false;
@@ -201,30 +178,28 @@ export function AppointmentsClient() {
   }, [allVirtualAppointments, activeTab, professionalFilter, date]);
 
   const handleDownload = () => {
-    if (filteredAppointments.length === 0) {
-        alert("No hay datos para exportar con los filtros seleccionados.");
-        return;
-    }
-
+    if (filteredAppointments.length === 0) return;
     const worksheetData = filteredAppointments.map(appt => ({
-        "Fecha Programada": appt.date,
+        "Fecha": appt.date,
+        "Hora": appt.time || 'N/A',
         "Paciente": appt.patientName,
         "RUT": appt.patientRut,
         "Profesional": appt.professional,
         "Estado": appt.status,
     }));
-
     const worksheet = XLSX.utils.json_to_sheet(worksheetData);
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, "Citas");
-    XLSX.writeFile(workbook, `Reporte_Citas_${activeTab}.xlsx`);
+    XLSX.writeFile(workbook, `Gestión_Citas_${activeTab}.xlsx`);
   };
+
+  const isLoading = loadingPatients || loadingReal;
 
   return (
     <>
       <PageHeader
         title="Gestión de Citas"
-        description="Basado en la alternancia de controles (Médico/Enfermera) del programa PSCV."
+        description="Planifica y coordina los controles sugeridos por el algoritmo PSCV."
       >
         <Button onClick={handleDownload} variant="outline" disabled={filteredAppointments.length === 0}>
           <Download className="mr-2 h-4 w-4" />
@@ -236,7 +211,7 @@ export function AppointmentsClient() {
         <div className="flex flex-col md:flex-row justify-between items-center gap-4">
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full md:w-auto">
                 <TabsList className="grid w-full grid-cols-3">
-                  <TabsTrigger value="upcoming">Próximas</TabsTrigger>
+                  <TabsTrigger value="upcoming">Planificadas</TabsTrigger>
                   <TabsTrigger value="overdue">Atrasadas</TabsTrigger>
                   <TabsTrigger value="history">Historial</TabsTrigger>
                 </TabsList>
@@ -287,7 +262,7 @@ export function AppointmentsClient() {
                   </SelectTrigger>
                   <SelectContent>
                       <SelectItem value="all">Todos los profesionales</SelectItem>
-                      <SelectItem value="MÉDICO">Médicos</SelectItem>
+                      <SelectItem value="MEDICO">Médicos</SelectItem>
                       <SelectItem value="ENFERMERA">Enfermeras</SelectItem>
                       <SelectItem value="NUTRICIONISTA">Nutricionistas</SelectItem>
                   </SelectContent>
@@ -310,14 +285,77 @@ export function AppointmentsClient() {
                             <TableHead>Paciente</TableHead>
                             <TableHead>Profesional</TableHead>
                             <TableHead>Estado</TableHead>
-                            <TableHead><span className="sr-only">Acciones</span></TableHead>
+                            <TableHead className="text-right">Acciones</TableHead>
                         </TableRow>
                     </TableHeader>
-                    <AppointmentsTable appointments={filteredAppointments} isLoading={loadingPatients} />
+                    <TableBody>
+                        {isLoading ? (
+                            Array.from({ length: 5 }).map((_, i) => (
+                                <TableRow key={i}>
+                                    <TableCell><Skeleton className="h-5 w-32" /></TableCell>
+                                    <TableCell><Skeleton className="h-5 w-48" /></TableCell>
+                                    <TableCell><Skeleton className="h-5 w-24" /></TableCell>
+                                    <TableCell><Skeleton className="h-5 w-28" /></TableCell>
+                                    <TableCell><Skeleton className="h-5 w-24" /></TableCell>
+                                </TableRow>
+                            ))
+                        ) : filteredAppointments.length > 0 ? (
+                            filteredAppointments.map((appt) => (
+                                <TableRow key={appt.id}>
+                                    <TableCell>
+                                        <div className="font-bold text-primary">{formatDateLiteral(appt.date)}</div>
+                                        {appt.time && <div className="text-xs font-medium text-muted-foreground">{appt.time} hrs</div>}
+                                    </TableCell>
+                                    <TableCell>
+                                        <div className="font-bold">{appt.patientName}</div>
+                                        <div className="text-xs text-muted-foreground">RUT: {appt.patientRut}</div>
+                                    </TableCell>
+                                    <TableCell>
+                                        <Badge variant="outline" className="font-bold border-primary/20 bg-primary/5 text-primary">
+                                            {appt.professional}
+                                        </Badge>
+                                    </TableCell>
+                                    <TableCell>
+                                        <Badge variant={statusVariantMap[appt.status]} className="font-bold">
+                                            {statusLabelMap[appt.status]}
+                                        </Badge>
+                                    </TableCell>
+                                    <TableCell className="text-right space-x-2">
+                                        <Button variant="outline" size="sm" onClick={() => setSelectedSlot(appt)}>
+                                            <CalendarCheck className="mr-2 h-4 w-4" />
+                                            Gestionar
+                                        </Button>
+                                        <Button variant="ghost" size="icon" asChild>
+                                          <Link href={`/patients/${appt.patientId}`}>
+                                            <ChevronRight className="h-4 w-4" />
+                                            <span className="sr-only">Ver Paciente</span>
+                                          </Link>
+                                        </Button>
+                                    </TableCell>
+                                </TableRow>
+                            ))
+                        ) : (
+                            <TableRow>
+                                <TableCell colSpan={5} className="h-48 text-center text-muted-foreground">
+                                    <div className="flex flex-col items-center gap-2">
+                                        <CalendarIcon className="h-10 w-10 opacity-20" />
+                                        <p>No se encontraron citas que coincidan con los filtros.</p>
+                                    </div>
+                                </TableCell>
+                            </TableRow>
+                        )}
+                    </TableBody>
                 </Table>
             </CardContent>
         </Card>
       </div>
+
+      <ScheduleDialog 
+        isOpen={!!selectedSlot}
+        onOpenChange={(open) => !open && setSelectedSlot(null)}
+        appointment={selectedSlot}
+      />
     </>
   );
 }
+
