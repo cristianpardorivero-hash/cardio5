@@ -53,7 +53,7 @@ export const patientSchema = z.object({
         lastDate: z.string().optional().nullable(),
         lastType: z.enum(['MEDICO', 'ENFERMERA', 'NUTRICIONISTA']).optional().nullable(),
     }).optional(),
-    updatedAt: z.any().optional(),
+    updatedAt: z.string().optional(),
   }).optional(),
   
   lastEncounterDate: z.string().optional().nullable(),

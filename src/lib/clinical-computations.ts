@@ -120,20 +120,6 @@ function getLatestEncounterWithValue<K extends keyof Encounter>(
     .sort((a, b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
 }
 
-function getImcStatus(imc: number, age: number): string {
-    if (age < 65) {
-        if (imc < 18.5) return 'Bajo Peso';
-        if (imc < 25) return 'Normal';
-        if (imc < 30) return 'Sobrepeso';
-        return 'Obesidad';
-    } else {
-        if (imc < 23) return 'Bajo Peso';
-        if (imc < 28) return 'Normal';
-        if (imc < 32) return 'Sobrepeso';
-        return 'Obesidad';
-    }
-}
-
 export function computeClinicalStatus(
     patient: Patient, 
     encounters: Encounter[], 
@@ -146,11 +132,14 @@ export function computeClinicalStatus(
   const sortedEncounters = [...encounters].sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime());
   const lastEncounter = sortedEncounters[0];
 
+  // Fecha de referencia: Usamos la máxima entre la fecha actual y la fecha de los datos
+  // Esto previene que datos de simulación (ej. 2026) se marquen como vencidos si el reloj del sistema es 2024
   let now = startOfDay(new Date());
   if (lastEncounter && isAfter(new Date(lastEncounter.fechaAtencion), now)) {
-    now = startOfDay(new Date(lastEncounter.fechaAtcounter.fechaAtencion));
+    now = startOfDay(new Date(lastEncounter.fechaAtencion));
   }
 
+  // Actualización de estado Activo/Inactivo automático (12 meses sin atención)
   if (lastEncounter) {
     const monthsSinceLastEncounter = Math.abs(differenceInMonths(now, new Date(lastEncounter.fechaAtencion)));
     if (monthsSinceLastEncounter >= 12 && patient.status !== 'Inactivo') {
@@ -160,7 +149,7 @@ export function computeClinicalStatus(
     }
   }
 
-  // 1. Riesgo Cardiovascular
+  // 1. Riesgo Cardiovascular: Buscamos el último riesgo válido
   const lastValidRiskEncounter = sortedEncounters.find(e => 
     e.riesgoCardiovascular && 
     e.riesgoCardiovascular !== 'Desconocido' && 
@@ -177,14 +166,16 @@ export function computeClinicalStatus(
     newPatientData.riskLevel = patient.riskLevel || 'Desconocido';
   }
 
-  // 2. Compensaciones (Idem previo)
-  // ... HTA ...
+  // 2. Compensaciones (Considerando vigencia de 12 meses)
+  // --- HTA ---
   const lastPAEncounter = getLatestEncounterWithValue(encounters, 'presionSistolica');
   if (lastPAEncounter && lastPAEncounter.presionSistolica != null && lastPAEncounter.presionDiastolica != null) {
     const { presionSistolica: pas, presionDiastolica: pad, fechaAtencion } = lastPAEncounter;
     const meta = edad >= 80 ? rules.metasHTA.mayorIgual80 : rules.metasHTA.menor80;
+    
     const examDate = startOfDay(new Date(fechaAtencion));
     const expirationDate = add(examDate, { months: 12 });
+
     if (isAfter(now, expirationDate)) {
       newPatientData.compensationHTA = { status: 'Sin Datos', value: pas, value2: pad, goal: `<${meta.pas}/${meta.pad}`, date: fechaAtencion };
     } else {
@@ -193,13 +184,15 @@ export function computeClinicalStatus(
     }
   }
 
-  // ... DM2 ...
+  // --- DM2 ---
   const lastHba1cEncounter = getLatestEncounterWithValue(encounters, 'resultadoHemoglobinaGlicosilada');
   if (lastHba1cEncounter && lastHba1cEncounter.resultadoHemoglobinaGlicosilada != null) {
     const { resultadoHemoglobinaGlicosilada: hba1c, fechaAtencion } = lastHba1cEncounter;
     const metaValue = edad >= 80 ? rules.metasDM2.mayorIgual80.hba1c : rules.metasDM2.menor80.hba1c;
+    
     const examDate = startOfDay(new Date(fechaAtencion));
     const expirationDate = add(examDate, { months: 12 });
+
     if (isAfter(now, expirationDate)) {
         newPatientData.compensationDM2 = { status: 'Sin Datos', value: hba1c, goal: `<${metaValue}%`, date: fechaAtencion };
     } else {
@@ -212,12 +205,13 @@ export function computeClinicalStatus(
   if (newPatientData.status === 'Activo' && newPatientData.riskLevel !== 'Desconocido') {
     const dates = getLatestDates(encounters);
     const nextControls = computeNextControls(newPatientData.riskLevel, dates);
+    
     newPatientData.nextControls = {
         ...nextControls,
         updatedAt: new Date().toISOString()
     };
     
-    // Para retrocompatibilidad con la UI anterior, asignamos la más próxima como nextAppointment
+    // Asignamos la más próxima como nextAppointment para compatibilidad con el resto de la UI
     const nextDates = [nextControls.medico, nextControls.enfermera, nextControls.nutricionista]
         .filter(d => d !== null)
         .sort((a,b) => new Date(a!).getTime() - new Date(b!).getTime());

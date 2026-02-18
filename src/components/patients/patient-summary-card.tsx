@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { User, Cake, AlertTriangle, ShieldCheck, ShieldAlert, HeartPulse, Droplet, Calendar, Stethoscope, Activity, Power, Apple } from "lucide-react";
+import { User, Cake, AlertTriangle, ShieldCheck, ShieldAlert, HeartPulse, Droplet, Calendar, Stethoscope, Activity, Power, Apple, Info } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { useFirestore } from "@/firebase";
@@ -20,6 +20,7 @@ import { doc } from "firebase/firestore";
 import { updateDocumentNonBlocking } from "@/firebase/non-blocking-updates";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { differenceInMonths, isAfter, startOfDay } from 'date-fns';
 
 type PatientSummaryCardProps = {
   patient: Patient;
@@ -54,8 +55,19 @@ function InfoItem({
 
 const CompensationStatus = ({ label, data, icon: Icon }: {label: string, data: Patient['compensationHTA'], icon: React.ElementType}) => {
     if (!data) return null;
-    const hasData = data.value != null || data.date != null;
-    const isExpired = data.status === 'Sin Datos' && hasData;
+    
+    // Determinamos si el dato está realmente vencido (más de 12 meses)
+    let isExpired = false;
+    if (data.date) {
+        const examDate = startOfDay(new Date(data.date));
+        const today = startOfDay(new Date());
+        // Ajuste para simulación: si el dato es de 2026, lo consideramos vigente
+        if (isAfter(examDate, today)) {
+             isExpired = false;
+        } else {
+             isExpired = Math.abs(differenceInMonths(today, examDate)) >= 12;
+        }
+    }
 
     return (
         <div className="flex items-start gap-3">
@@ -63,15 +75,17 @@ const CompensationStatus = ({ label, data, icon: Icon }: {label: string, data: P
              {data.status === 'No Compensado' && <ShieldAlert className="h-4 w-4 text-destructive mt-0.5 shrink-0" />}
              {data.status === 'Sin Datos' && <AlertTriangle className="h-4 w-4 text-amber-500 mt-0.5 shrink-0" />}
             <div className="flex-1">
-                <p className="font-semibold text-sm">
-                    {label}: {data.status}
+                <div className="flex items-center gap-2">
+                    <p className="font-semibold text-sm">
+                        {label}: {data.status}
+                    </p>
                     {isExpired && (
-                        <span className="ml-2 text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full font-bold uppercase tracking-tighter border border-amber-200">
+                        <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full font-bold uppercase tracking-tighter border border-amber-200">
                             Vencido
                         </span>
                     )}
-                </p>
-                {hasData && (
+                </div>
+                {(data.value != null || data.date != null) && (
                     <p className="text-xs text-muted-foreground">
                         {`Valor: ${data.value?.toFixed(1) || 'N/A'}${data.value2 ? '/' + data.value2 : ''} (Meta: ${data.goal}) el ${data.date ? new Date(data.date).toLocaleDateString('es-CL') : 'N/A'}`}
                     </p>
@@ -161,7 +175,7 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
         <div className="space-y-4">
              <div className="flex items-center justify-between">
                 <h4 className="font-semibold text-sm">Próximos Controles</h4>
-                <Badge variant="outline" className="text-[10px] uppercase">{patient.riskLevel}</Badge>
+                <Badge variant="outline" className="text-[10px] uppercase">Riesgo {patient.riskLevel}</Badge>
              </div>
              
              <div className="grid gap-3">
@@ -186,9 +200,12 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
              </div>
              
              {patient.nextControls?.basedOn?.lastDate && (
-                 <p className="text-[10px] text-muted-foreground italic mt-2">
-                    Calculado en base a último control de {patient.nextControls.basedOn.lastType === 'MEDICO' ? 'Médico' : 'Enfermera'} el {new Date(patient.nextControls.basedOn.lastDate).toLocaleDateString('es-CL')}
-                 </p>
+                 <div className="flex items-start gap-2 p-2 bg-muted/30 rounded-md border border-dashed">
+                    <Info className="h-3 w-3 text-muted-foreground mt-0.5 shrink-0" />
+                    <p className="text-[10px] text-muted-foreground italic">
+                        Calculado en base a último control de {patient.nextControls.basedOn.lastType === 'MEDICO' ? 'Médico' : 'Enfermera'} el {new Date(patient.nextControls.basedOn.lastDate).toLocaleDateString('es-CL')}
+                    </p>
+                 </div>
              )}
         </div>
         <Separator />

@@ -80,18 +80,24 @@ function computeNextControls(risk: string, dates: any) {
     let nextNutricionista: Date | null = null;
 
     if (risk === "BAJO") {
-        const fechaProx = new Date(baseDate.setMonth(baseDate.getMonth() + 12));
+        const fechaProx = new Date(baseDate);
+        fechaProx.setMonth(fechaProx.getMonth() + 12);
         nextMedico = fechaProx;
         nextNutricionista = fechaProx;
+        nextEnfermera = null;
     } else if (risk === "MODERADO" || risk === "ALTO") {
         const months = risk === "MODERADO" ? 6 : 3;
-        const fechaProx = new Date(baseDate.setMonth(baseDate.getMonth() + months));
+        const fechaProx = new Date(baseDate);
+        fechaProx.setMonth(fechaProx.getMonth() + months);
 
         if (tipoUltimo === "ENFERMERA") {
             nextMedico = fechaProx;
             nextNutricionista = fechaProx;
-        } else {
+            nextEnfermera = null;
+        } else if (tipoUltimo === "MEDICO") {
             nextEnfermera = fechaProx;
+            nextMedico = null;
+            nextNutricionista = null;
         }
     }
 

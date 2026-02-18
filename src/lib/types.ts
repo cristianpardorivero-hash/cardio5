@@ -17,3 +17,14 @@ export type ClinicalRules = z.infer<typeof clinicalRulesSchema>;
 export type ImportBatch = z.infer<typeof importBatchSchema>;
 
 export type StaffType = "MEDICO" | "ENFERMERA" | "NUTRICIONISTA" | null;
+
+export type NextControls = {
+  medico: string | null;
+  enfermera: string | null;
+  nutricionista: string | null;
+  basedOn: {
+    lastDate: string | null;
+    lastType: "MEDICO" | "ENFERMERA" | null;
+  };
+  updatedAt: string;
+};
