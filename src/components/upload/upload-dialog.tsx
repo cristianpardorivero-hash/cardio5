@@ -35,55 +35,57 @@ type UploadDialogProps = {
   onOpenChange: (isOpen: boolean) => void;
 };
 
-const normalizeHeader = (s: string): string => String(s ?? "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[.\u00BA\u00B0]/g, "").replace(/[-_/]+/g, " ").replace(/\s+/g, " ");
+const normalizeHeader = (s: string): string => 
+  String(s ?? "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[.\u00BA\u00B0]/g, "").replace(/[-_/]+/g, " ").replace(/\s+/g, " ");
 
 const getCell = (row: any, rowKeyMap: Map<string, string>, expectedHeader: string): any => {
     const normalizedExpected = normalizeHeader(expectedHeader);
     
-    // Mapa de alias para cabeceras comunes en exportaciones clínicas (Chile)
-    const aliases: Record<string, string[]> = {
-        "riesgo cardiovascular": ["riesgo cv", "rcv", "riesgo", "cv", "cardiovascular"],
-        "resultado hemoglobina glicosilada": ["hba1c", "glicosilada", "hba1 c", "hba1", "glicosilada (%)"],
-        "presion arterial sistolica": ["pa sistolica", "pas", "pa s", "sistolica", "p.a. sistolica", "p.a.s."],
-        "presion arterial diastolica": ["pa diastolica", "pad", "pa d", "diastolica", "p.a. diastolica", "p.a.d."],
-        "colesterol ldl": ["ldl", "col ldl", "colesterol-ldl"],
-        "peso kg": ["peso", "peso (kg)", "peso kg"],
-        "talla cm": ["talla", "talla (cm)", "estatura"],
-        "f atencion": ["fecha", "f atención", "fecha atención", "f. atención", "f.atencion"],
-        "paciente": ["rut", "id", "identificador", "paciente", "rut paciente"],
-        "funcionario": ["profesional", "medico", "enfermera", "funcionario", "nombre profesional"],
-        "estamento": ["tipo funcionario", "estamento", "cargo", "tipo", "especialidad"]
+    // Mapeo directo para las columnas exactas proporcionadas por el usuario
+    const directMappings: Record<string, string> = {
+        "paciente": "Paciente",
+        "f atencion": "F.Atención",
+        "funcionario": "Funcionario ",
+        "tipo funcionario": "Tipo-Funcionario ",
+        "sexo": "Sexo ",
+        "edad": "Edad Expresada en Años",
+        "riesgo cardiovascular": "Riesgo Cardiovascular",
+        "resultado hemoglobina glicosilada": "Resultado-Hemoglobina-Glicosilada",
+        "presion arterial sistolica": "Presión Arterial Sistólica",
+        "presion arterial diastolica": "Presión Arterial Diastólica",
+        "colesterol ldl": "Colesterol LDL (mg/dl)",
+        "peso kg": "Peso (kg)",
+        "talla cm": "Talla (cm)",
+        "imc": "IMC",
+        "circunferencia de cintura": "Circunferencia de Cintura (cms)",
+        "trigliceridos": "Triglicéridos mg/dL ",
+        "glicemia": "Glicemia mg/dL",
+        "vfg": "Velocidad de Filtración Glomerular (VFG) ",
+        "rac": "Razón Albúmina Creatinina (RAC) ",
+        "ecg": "Fecha Último Electrocardiograma",
+        "fondo ojo": "Vigencia Fondo de Ojo"
     };
 
-    const currentAliases = aliases[normalizedExpected] || [];
+    const targetKey = directMappings[normalizedExpected];
+    if (targetKey && row[targetKey] !== undefined) return row[targetKey];
 
+    // Fallback a búsqueda por normalización si no hay mapeo directo
     for (const [normalizedKey, originalKey] of rowKeyMap.entries()) {
         if (normalizedKey === normalizedExpected) return row[originalKey];
-        if (currentAliases.includes(normalizedKey)) return row[originalKey];
-        if (normalizedKey.includes(normalizedExpected) || normalizedExpected.includes(normalizedKey)) return row[originalKey];
-        
-        // Búsqueda en los alias
-        for (const alias of currentAliases) {
-            if (normalizedKey.includes(alias)) return row[originalKey];
-        }
     }
     return undefined;
 };
 
 const parseNumber = (val: any): number | null => {
   if (val === null || val === undefined) return null;
-  // Evitamos parsear RUTs o Años como métricas si son muy grandes, 
-  // pero permitimos valores clínicos comunes (PA, HbA1c, etc)
   const raw = String(val).trim();
   if (raw === "" || isNaN(parseFloat(raw.replace(",", ".")))) return null;
-  
   const num = Number(raw.replace(",", "."));
   return isFinite(num) ? num : null;
 };
 
 const parseDate = (val: any): string | undefined => {
   if (!val) return undefined;
-
   let date: Date | undefined;
   if (typeof val === 'number' && val > 1 && val < 100000) {
     date = new Date(Math.round((val - 25569) * 864e5));
@@ -117,18 +119,8 @@ const parseDate = (val: any): string | undefined => {
 const normalizeRut = (rut: string): string | null => {
     if (!rut) return null;
     let r = String(rut).trim().toUpperCase().replace(/[^0-9K]/g, '');
-    if (r.length < 1) return null; // RUTs cortos permitidos para demos
+    if (r.length < 1) return null;
     return r;
-};
-
-const getConditionValue = (row: any, rowKeyMap: Map<string, string>, key: string): string | null => {
-    const originalValue = getCell(row, rowKeyMap, key);
-    if (!originalValue) return null;
-    const normalizedValue = normalizeHeader(String(originalValue));
-    if (normalizedValue === 'si' || normalizedValue === 'sí' || normalizedValue === normalizeHeader(key)) {
-        return key; 
-    }
-    return null;
 };
 
 export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
@@ -150,7 +142,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
 
   const processAndUpload = async (jsonData: any[]) => {
     if (!user || !firestore || !rules || !file) {
-      addLog("Error: Faltan requisitos (Auth, Firestore, Reglas o Archivo).");
+      addLog("Error: Faltan requisitos.");
       setIsProcessing(false);
       return;
     }
@@ -159,7 +151,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     setLogs([]);
     const totalRows = jsonData.length;
     setProgress({ processed: 0, total: totalRows });
-    setStatusText(`Iniciando procesamiento de ${totalRows} filas...`);
+    setStatusText(`Analizando ${totalRows} filas...`);
 
     const importId = doc(collection(firestore, 'imports')).id;
     const importRef = doc(collection(firestore, 'imports'), importId);
@@ -187,9 +179,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             processedRowsCount++;
             const rowKeyMap = new Map(Object.keys(row).map(k => [normalizeHeader(k), k]));
 
-            const patientIdentifier = getCell(row, rowKeyMap, "Paciente") || getCell(row, rowKeyMap, "RUT");
-            const rut = normalizeRut(String(patientIdentifier));
-
+            const rut = normalizeRut(String(getCell(row, rowKeyMap, "Paciente")));
             if (!rut) {
                 errorCount++;
                 continue;
@@ -197,17 +187,13 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
 
             const encounterId = doc(collection(firestore, `patients/${rut}/encounters`)).id;
             
-            // Detección mejorada de profesional y estamento
-            const staffType = getCell(row, rowKeyMap, "Estamento");
-            const profName = getCell(row, rowKeyMap, "Funcionario");
-
             const encounter: Encounter = {
                 id: encounterId,
                 patientId: rut,
-                fechaAtencion: parseDate(getCell(row, rowKeyMap, "F.Atención")) || new Date().toISOString().split('T')[0],
+                fechaAtencion: parseDate(getCell(row, rowKeyMap, "F.Atención")) || "2026-01-01",
                 professional: {
-                    name: String(profName || "N/A"),
-                    type: String(staffType || "N/A"),
+                    name: String(getCell(row, rowKeyMap, "Funcionario") || "N/A"),
+                    type: String(getCell(row, rowKeyMap, "Tipo Funcionario") || "N/A"),
                 },
                 presionSistolica: parseNumber(getCell(row, rowKeyMap, "Presión Arterial Sistólica")),
                 presionDiastolica: parseNumber(getCell(row, rowKeyMap, "Presión Arterial Diastólica")),
@@ -217,14 +203,19 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                 resultadoHemoglobinaGlicosilada: parseNumber(getCell(row, rowKeyMap, "Resultado-Hemoglobina-Glicosilada")),
                 colesterolLDL: parseNumber(getCell(row, rowKeyMap, "Colesterol LDL")),
                 riesgoCardiovascular: String(getCell(row, rowKeyMap, "Riesgo Cardiovascular") || "Desconocido"),
-                diabetes: getConditionValue(row, rowKeyMap, 'Diabetes'),
-                hipertension: getConditionValue(row, rowKeyMap, 'Hipertensión'),
-                dislipidemia: getConditionValue(row, rowKeyMap, 'Dislipidemia'),
+                diabetes: row["Diabetes"] ? "Diabetes" : null,
+                hipertension: row["Hipertensión"] ? "Hipertensión" : null,
+                dislipidemia: row["Dislipidemia"] ? "Dislipidemia" : null,
                 createdAt: serverTimestamp(),
                 importBatchId: importId,
-                patientName: String(patientIdentifier || ''),
+                patientName: String(getCell(row, rowKeyMap, "Paciente") || ''),
                 sexo: String(getCell(row, rowKeyMap, "Sexo") || ''),
                 edadAnos: parseNumber(getCell(row, rowKeyMap, "Edad")),
+                diagnosticos: [
+                    row["Diagnostico 1 (CIE10)"],
+                    row["Diagnostico 2 (CIE10)"],
+                    row["Diagnostico 3 (CIE10)"]
+                ].filter(Boolean) as string[],
             };
 
             if (!patientEncountersMap.has(rut)) {
@@ -233,10 +224,9 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             patientEncountersMap.get(rut)!.push(encounter);
         }
         
-        setStatusText(`Analizando ${processedRowsCount} de ${totalRows} filas...`);
+        setStatusText(`Procesando fila ${processedRowsCount} de ${totalRows}...`);
         setProgress({ processed: processedRowsCount, total: totalRows });
         await updateDoc(importRef, { processedRows: processedRowsCount });
-        await new Promise(resolve => setTimeout(resolve, 0));
     }
     
     const patientRuts = Array.from(patientEncountersMap.keys());
@@ -280,19 +270,14 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     
     try {
         await Promise.all(writePromises);
-        addLog(`Importación exitosa: ${patientRuts.length} pacientes procesados.`);
+        addLog(`Importación completada para ${patientRuts.length} pacientes.`);
+        await updateDoc(importRef, { status: 'Terminado', errorCount });
     } catch(e: any) {
-        errorCount = patientRuts.length;
-        addLog(`Error en escritura: ${e.message}`);
+        addLog(`Error en carga: ${e.message}`);
+        await updateDoc(importRef, { status: 'Fallido', errorCount: patientRuts.length });
     }
     
-    await updateDoc(importRef, {
-        status: errorCount > 0 ? 'Fallido' : 'Terminado',
-        processedRows: processedRowsCount,
-        errorCount: errorCount,
-    });
-
-    toast({ title: "Carga Finalizada", description: "Los datos de los pacientes han sido importados correctamente." });
+    toast({ title: "Carga Finalizada", description: "Datos importados correctamente." });
     refetchPatients();
     setIsProcessing(false);
   };
@@ -308,7 +293,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         const jsonData = XLSX.utils.sheet_to_json(sheet, { defval: null });
         processAndUpload(jsonData as any[]);
       } catch (error: any) {
-        addLog(`Error al leer Excel: ${error.message}`);
+        addLog(`Error: ${error.message}`);
         setIsProcessing(false);
       }
     };
@@ -319,8 +304,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     if (isProcessing) return;
     setFile(null);
     setLogs([]);
-    setProgress({ processed: 0, total: 0 });
-    setStatusText("");
     onOpenChange(false);
   }
 
@@ -330,7 +313,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         <DialogHeader>
           <DialogTitle>Importar Controles de Pacientes</DialogTitle>
           <DialogDescription>
-            Sube tu archivo Excel (.xlsx) con los registros de atención. El sistema detectará automáticamente los profesionales y calculará los próximos controles basándose en el riesgo.
+            Sube el archivo Excel con las columnas estándar. El sistema calculará automáticamente la compensación y los próximos controles.
           </DialogDescription>
         </DialogHeader>
 
@@ -339,9 +322,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
               <label className="flex flex-col items-center justify-center w-full h-40 border-2 border-dashed rounded-lg cursor-pointer hover:bg-slate-50 border-slate-300 transition-colors">
                 <div className="flex flex-col items-center justify-center">
                   <Upload className="w-10 h-10 text-slate-400 mb-2" />
-                  <p className="text-sm text-slate-500 font-medium">
-                    Click para seleccionar archivo Excel (.xlsx)
-                  </p>
+                  <p className="text-sm text-slate-500 font-medium">Click para seleccionar Excel (.xlsx)</p>
                 </div>
                 <Input type="file" className="hidden" onChange={(e) => e.target.files && setFile(e.target.files[0])} accept=".xlsx, .xls" disabled={isProcessing}/>
               </label>
@@ -355,7 +336,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                   </div>
                 </div>
                 {!isProcessing && (
-                  <Button variant="ghost" size="sm" onClick={() => setFile(null)} className="text-red-500 hover:text-red-700 hover:bg-red-50">
+                  <Button variant="ghost" size="sm" onClick={() => setFile(null)} className="text-red-500 hover:text-red-700">
                     <X className="h-4 w-4" />
                   </Button>
                 )}
@@ -365,42 +346,31 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             {isProcessing && (
               <div className="space-y-2">
                   <Progress value={progress.total > 0 ? (progress.processed / progress.total) * 100 : 0} />
-                  <p className="text-sm text-muted-foreground text-center">
-                    {statusText}
-                  </p>
+                  <p className="text-sm text-muted-foreground text-center">{statusText}</p>
               </div>
             )}
 
             {logs.length > 0 && (
-                 <div className="border rounded-md bg-slate-950 text-slate-50 p-3 h-48 font-mono text-xs flex flex-col shadow-inner mt-2">
+                 <div className="border rounded-md bg-slate-950 text-slate-50 p-3 h-48 font-mono text-xs flex flex-col shadow-inner">
                     <div className="flex items-center gap-2 border-b border-slate-800 pb-2 mb-2">
                         <Terminal className="h-3 w-3 text-slate-400" />
-                        <span className="text-slate-400 font-bold">Consola de Carga</span>
+                        <span className="text-slate-400 font-bold">Consola</span>
                     </div>
-                    <div className="flex-1 overflow-y-auto space-y-1 pr-2">
-                        {logs.map((log, index) => (
-                         <p key={index} className="whitespace-pre-wrap">{log}</p>
-                        ))}
+                    <div className="flex-1 overflow-y-auto space-y-1">
+                        {logs.map((log, index) => <p key={index}>{log}</p>)}
                     </div>
                 </div>
             )}
         </div>
 
-        <DialogFooter className="mt-4">
-          <Button variant="outline" onClick={handleClose} disabled={isProcessing}>
-            {isProcessing ? "Cerrar (al finalizar)" : "Cerrar"}
-          </Button>
+        <DialogFooter>
+          <Button variant="outline" onClick={handleClose} disabled={isProcessing}>Cerrar</Button>
           <Button onClick={handleProcessFile} disabled={!file || isProcessing || isUserLoading || !user}>
-              {isProcessing ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              ) : (
-                <CheckCircle2 className="mr-2 h-4 w-4" />
-              )}
-              {isProcessing ? "Procesando..." : "Cargar y Procesar"}
-            </Button>
+              {isProcessing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {isProcessing ? "Procesando..." : "Cargar Datos"}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
 }
-
