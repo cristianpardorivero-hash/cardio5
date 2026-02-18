@@ -8,7 +8,7 @@ function getLatestEncounterWithValue<K extends keyof Encounter>(
   encounters: Encounter[],
   key: K
 ): Encounter | undefined {
-  return encounters
+  return [...encounters]
     .filter(e => e[key] !== null && e[key] !== undefined && e[key] !== '')
     .sort((a, b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
 }
@@ -36,7 +36,10 @@ export function computeClinicalStatus(
   const edad = patient.edadAnos ?? 0;
   const newPatientData = { ...patient };
   const now = startOfDay(new Date());
-  const lastEncounter = encounters.sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
+  
+  // Ordenamos encuentros por fecha descendente para obtener los más recientes
+  const sortedEncounters = [...encounters].sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime());
+  const lastEncounter = sortedEncounters[0];
 
   // 0. Gestión de Estado (Activo/Inactivo)
   if (lastEncounter) {
@@ -55,10 +58,10 @@ export function computeClinicalStatus(
     const meta = edad >= 80 ? rules.metasHTA.mayorIgual80 : rules.metasHTA.menor80;
     
     const examDate = startOfDay(new Date(fechaAtencion));
-    const monthsSinceExam = Math.abs(differenceInMonths(now, examDate));
+    const expirationDate = add(examDate, { months: 12 });
+    const isExpired = isAfter(now, expirationDate);
 
-    // Si el examen tiene 12 meses o más y la fecha de hoy es posterior al examen, está vencido
-    if (monthsSinceExam >= 12 && isAfter(now, examDate)) {
+    if (isExpired) {
       newPatientData.compensationHTA = { 
         status: 'Sin Datos', 
         value: pas, 
@@ -67,7 +70,6 @@ export function computeClinicalStatus(
         date: fechaAtencion 
       };
     } else {
-      // EVALUACIÓN DE COMPENSACIÓN (VIGENTE 0-11 meses)
       const isCompensated = pas < meta.pas && pad < meta.pad;
       newPatientData.compensationHTA = { 
         status: isCompensated ? 'Compensado' : 'No Compensado', 
@@ -83,26 +85,25 @@ export function computeClinicalStatus(
   const lastHba1cEncounter = getLatestEncounterWithValue(encounters, 'resultadoHemoglobinaGlicosilada');
   if (lastHba1cEncounter && lastHba1cEncounter.resultadoHemoglobinaGlicosilada != null) {
     const { resultadoHemoglobinaGlicosilada: hba1c, fechaAtencion } = lastHba1cEncounter;
-    const meta = edad >= 80 ? rules.metasDM2.mayorIgual80 : rules.metasDM2.menor80;
+    const metaValue = edad >= 80 ? rules.metasDM2.mayorIgual80.hba1c : rules.metasDM2.menor80.hba1c;
     
     const examDate = startOfDay(new Date(fechaAtencion));
-    const monthsSinceExam = Math.abs(differenceInMonths(now, examDate));
+    const expirationDate = add(examDate, { months: 12 });
+    const isExpired = isAfter(now, expirationDate);
 
-    // Si el examen tiene 12 meses o más y la fecha de hoy es posterior al examen, está vencido
-    if (monthsSinceExam >= 12 && isAfter(now, examDate)) {
+    if (isExpired) {
         newPatientData.compensationDM2 = { 
           status: 'Sin Datos', 
           value: hba1c, 
-          goal: `<${meta.hba1c}%`, 
+          goal: `<${metaValue}%`, 
           date: fechaAtencion 
         };
     } else {
-        // EVALUACIÓN DE COMPENSACIÓN (VIGENTE 0-11 meses)
-        const isCompensated = hba1c < meta.hba1c;
+        const isCompensated = hba1c < metaValue;
         newPatientData.compensationDM2 = { 
           status: isCompensated ? 'Compensado' : 'No Compensado', 
           value: hba1c, 
-          goal: `<${meta.hba1c}%`, 
+          goal: `<${metaValue}%`, 
           date: fechaAtencion 
         };
     }
@@ -115,10 +116,12 @@ export function computeClinicalStatus(
       newPatientData.lastImcStatus = getImcStatus(lastImcEncounter.imc, edad);
   }
 
-  // 4. Nivel de Riesgo Cardiovascular
-  const lastRiskEncounter = encounters
-    .filter(e => e.riesgoCardiovascular && e.riesgoCardiovascular !== 'Desconocido' && e.riesgoCardiovascular !== '')
-    .sort((a, b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
+  // 4. Nivel de Riesgo Cardiovascular - Buscamos el último riesgo registrado válido
+  const lastRiskEncounter = sortedEncounters.find(e => 
+    e.riesgoCardiovascular && 
+    e.riesgoCardiovascular !== 'Desconocido' && 
+    e.riesgoCardiovascular !== ''
+  );
   
   if (lastRiskEncounter?.riesgoCardiovascular) {
     const raw = String(lastRiskEncounter.riesgoCardiovascular).toLowerCase();
@@ -132,6 +135,7 @@ export function computeClinicalStatus(
       newPatientData.riskLevel = patient.riskLevel || 'Desconocido';
     }
   } else {
+    // Si no hay riesgo en los encuentros, mantenemos el anterior o Desconocido
     newPatientData.riskLevel = patient.riskLevel || 'Desconocido';
   }
   
@@ -151,6 +155,7 @@ export function computeClinicalStatus(
     const lastProfessional = lastEncounter.professional?.type?.toLowerCase() ?? '';
     let nextProfessional = 'Enfermera'; 
     
+    // Ciclo de atención: Enfermera -> Médico -> Nutricionista -> Enfermera
     if (lastProfessional.includes('enfermera')) {
       nextProfessional = 'Médico';
     } else if (lastProfessional.includes('médico') || lastProfessional.includes('medico')) {
