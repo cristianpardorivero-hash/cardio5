@@ -36,6 +36,7 @@ export function ScheduleDialog({ isOpen, onOpenChange, appointment }: ScheduleDi
   const firestore = useFirestore();
   const { toast } = useToast();
   const [isSaving, setIsSaving] = React.useState(false);
+  const [isCalendarOpen, setIsCalendarOpen] = React.useState(false);
 
   const [date, setDate] = React.useState<Date | undefined>(undefined);
   const [time, setTime] = React.useState("09:00");
@@ -48,7 +49,16 @@ export function ScheduleDialog({ isOpen, onOpenChange, appointment }: ScheduleDi
     if (appointment && isOpen) {
       // Inicializar con la fecha sugerida o la fecha programada existente
       if (appointment.date) {
-        setDate(parseISO(appointment.date));
+        try {
+            const parsed = parseISO(appointment.date);
+            if (!isNaN(parsed.getTime())) {
+                setDate(parsed);
+            } else {
+                setDate(new Date(2026, 1, 18));
+            }
+        } catch {
+            setDate(new Date(2026, 1, 18));
+        }
       } else {
         setDate(new Date(2026, 1, 18)); // Default a la fecha de simulación si no hay dato
       }
@@ -81,8 +91,6 @@ export function ScheduleDialog({ isOpen, onOpenChange, appointment }: ScheduleDi
       const scheduledDateTime = new Date(date);
       scheduledDateTime.setHours(hours, minutes, 0, 0);
 
-      // Si la fecha seleccionada está en el pasado, la API de listado la mostrará como Atrasada
-      // Pero aquí guardamos el estado seleccionado por el usuario (ej. Programada)
       const appData: Partial<Appointment> = {
         id: appRef.id,
         patientId: appointment.patientId,
@@ -143,9 +151,10 @@ export function ScheduleDialog({ isOpen, onOpenChange, appointment }: ScheduleDi
               <Label htmlFor="date" className="flex items-center gap-2">
                 Fecha de la Cita
               </Label>
-              <Popover>
+              <Popover open={isCalendarOpen} onOpenChange={setIsCalendarOpen}>
                 <PopoverTrigger asChild>
                   <Button
+                    id="date-picker"
                     variant={"outline"}
                     className={cn(
                       "w-full justify-start text-left font-normal h-11",
@@ -161,7 +170,10 @@ export function ScheduleDialog({ isOpen, onOpenChange, appointment }: ScheduleDi
                   <Calendar
                     mode="single"
                     selected={date}
-                    onSelect={setDate}
+                    onSelect={(newDate) => {
+                        setDate(newDate);
+                        setIsCalendarOpen(false);
+                    }}
                     initialFocus
                     locale={es}
                   />
