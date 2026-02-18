@@ -1,4 +1,3 @@
-
 "use client";
 
 import type { Patient } from "@/lib/types";
@@ -21,6 +20,7 @@ import { doc } from "firebase/firestore";
 import { updateDocumentNonBlocking } from "@/firebase/non-blocking-updates";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { differenceInMonths } from "date-fns";
 
 type PatientSummaryCardProps = {
   patient: Patient;
@@ -55,7 +55,10 @@ const CompensationStatus = ({ label, data, icon: Icon }: {label: string, data: P
     if (!data) return null;
 
     const hasData = data.value != null || data.date != null;
-    const isExpired = data.status === 'Sin Datos' && hasData;
+    
+    // Solo mostramos "Vencido" si el estado es "Sin Datos" Y realmente han pasado 12 meses o más
+    const monthsSince = data.date ? differenceInMonths(new Date(), new Date(data.date)) : 0;
+    const isExpired = data.status === 'Sin Datos' && hasData && monthsSince >= 12;
 
     return (
         <div className="flex items-start gap-3">

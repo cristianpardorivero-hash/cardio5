@@ -2,7 +2,7 @@
 // ARCHIVO DE SIMULACIÓN - En producción, esta lógica debería vivir en Cloud Functions.
 
 import type { Patient, Encounter, ClinicalRules, Appointment } from './types';
-import { add, differenceInMonths } from 'date-fns';
+import { add, differenceInMonths, parseISO, isAfter } from 'date-fns';
 
 function getLatestEncounterWithValue<K extends keyof Encounter>(
   encounters: Encounter[],
@@ -35,11 +35,13 @@ export function computeClinicalStatus(
 
   const edad = patient.edadAnos ?? 0;
   const newPatientData = { ...patient };
+  const now = new Date();
   const lastEncounter = encounters.sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
 
   // 0. Gestión de Estado (Activo/Inactivo)
   if (lastEncounter) {
-    const monthsSinceLastEncounter = differenceInMonths(new Date(), new Date(lastEncounter.fechaAtencion));
+    const monthsSinceLastEncounter = differenceInMonths(now, new Date(lastEncounter.fechaAtencion));
+    // Solo inactivar si la fecha es pasada y han pasado más de 12 meses reales
     if (monthsSinceLastEncounter >= 12 && patient.status !== 'Inactivo') {
       newPatientData.status = 'Inactivo';
     } else if (monthsSinceLastEncounter < 12 && patient.status === 'Inactivo') {
@@ -54,7 +56,7 @@ export function computeClinicalStatus(
     const meta = edad >= 80 ? rules.metasHTA.mayorIgual80 : rules.metasHTA.menor80;
     
     // Vigencia de 12 meses para HTA
-    const monthsDiff = differenceInMonths(new Date(), new Date(fechaAtencion));
+    const monthsDiff = differenceInMonths(now, new Date(fechaAtencion));
     
     if (monthsDiff >= 12) {
       newPatientData.compensationHTA = { status: 'Sin Datos', value: pas, value2: pad, goal: 'Control vencido', date: fechaAtencion };
@@ -70,10 +72,12 @@ export function computeClinicalStatus(
   if (lastHba1cEncounter && lastHba1cEncounter.resultadoHemoglobinaGlicosilada) {
     const { resultadoHemoglobinaGlicosilada: hba1c, fechaAtencion } = lastHba1cEncounter;
     const meta = edad >= 80 ? rules.metasDM2.mayorIgual80 : rules.metasDM2.menor80;
+    const vigenciaMax = rules.metasDM2?.vigenciaMeses || 12;
 
-    const monthsDiff = differenceInMonths(new Date(), new Date(fechaAtencion));
+    const monthsDiff = differenceInMonths(now, new Date(fechaAtencion));
 
-    if (monthsDiff >= rules.metasDM2.vigenciaMeses) {
+    // Solo marcar como vencido si la diferencia de meses es positiva (pasada) y mayor al límite
+    if (monthsDiff >= vigenciaMax) {
         newPatientData.compensationDM2 = { status: 'Sin Datos', value: hba1c, goal: 'Examen vencido', date: fechaAtencion };
     } else if (hba1c < meta.hba1c) {
         newPatientData.compensationDM2 = { status: 'Compensado', value: hba1c, goal: `<${meta.hba1c}%`, date: fechaAtencion };
