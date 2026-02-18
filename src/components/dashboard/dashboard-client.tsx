@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from "react";
@@ -20,7 +21,6 @@ import {
   ArrowUpRight,
   TrendingUp,
   AlertCircle,
-  ShieldQuestion,
 } from "lucide-react";
 import { UncompensatedPatientsModal } from "./uncompensated-patients-modal";
 import { cn } from "@/lib/utils";
@@ -105,6 +105,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
   }>({ isOpen: false, type: null, patients: [] });
 
   const stats = React.useMemo(() => {
+    // Filtrar solo pacientes activos para el dashboard
     const activePatients = patients.filter(p => p.status !== 'Inactivo');
     
     const total = activePatients.length;
@@ -120,9 +121,10 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     const htaPercent = hta.length > 0 ? ((htaComp / hta.length) * 100).toFixed(0) : "0";
     const dmPercent = dm.length > 0 ? ((dmComp / dm.length) * 100).toFixed(0) : "0";
 
-    const highRisk = activePatients.filter(p => p.riskLevel === 'Alto').length;
-    const moderateRisk = activePatients.filter(p => p.riskLevel === 'Moderado').length;
-    const lowRisk = activePatients.filter(p => p.riskLevel === 'Bajo').length;
+    // Contabilizar riesgos estandarizados (Insensible a mayúsculas para seguridad)
+    const highRisk = activePatients.filter(p => p.riskLevel?.toLowerCase() === 'alto').length;
+    const moderateRisk = activePatients.filter(p => p.riskLevel?.toLowerCase() === 'moderado').length;
+    const lowRisk = activePatients.filter(p => p.riskLevel?.toLowerCase() === 'bajo').length;
 
     return {
       total,
@@ -147,7 +149,6 @@ export function DashboardClient({ patients }: DashboardClientProps) {
         description="Indicadores de salud vigentes (últimos 12 meses) de la población activa."
       />
 
-      {/* Fila 1: Indicadores de Población y Compensación */}
       <div className="grid gap-6 md:grid-cols-3">
         <IndicatorCard
             title="Población Activa"
@@ -171,7 +172,6 @@ export function DashboardClient({ patients }: DashboardClientProps) {
         />
       </div>
 
-      {/* Fila 2: Distribución de Riesgo Cardiovascular */}
       <div className="space-y-4">
         <div className="flex items-center gap-2 border-b pb-2">
             <Activity className="h-5 w-5 text-muted-foreground" />
@@ -202,7 +202,6 @@ export function DashboardClient({ patients }: DashboardClientProps) {
         </div>
       </div>
 
-      {/* Fila 3: Alertas de Compensación */}
       <div className="space-y-6">
         <div className="flex items-center justify-between border-b pb-2">
             <div className="flex items-center gap-2">
@@ -233,7 +232,6 @@ export function DashboardClient({ patients }: DashboardClientProps) {
         </div>
       </div>
 
-      {/* Fila 4: Distribución Demográfica */}
       <Card className="shadow-lg border-2 border-muted/50 bg-muted/5 overflow-hidden rounded-2xl">
           <CardHeader className="bg-muted/10 border-b pb-6">
               <div className="flex justify-between items-center">
