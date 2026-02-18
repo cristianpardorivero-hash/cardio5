@@ -62,7 +62,11 @@ const getCell = (row: any, rowKeyMap: Map<string, string>, expectedHeader: strin
         "vfg": "Velocidad de Filtración Glomerular (VFG) ",
         "rac": "Razón Albúmina Creatinina (RAC) ",
         "ecg": "Fecha Último Electrocardiograma",
-        "fondo ojo": "Vigencia Fondo de Ojo"
+        "fondo ojo": "Vigencia Fondo de Ojo",
+        "diabetes": "Diabetes",
+        "hipertension": "Hipertensión",
+        "dislipidemia": "Dislipidemia",
+        "obesidad": "Obesidad"
     };
 
     const targetKey = directMappings[normalizedExpected];
@@ -109,8 +113,6 @@ const parseDate = (val: any): string | undefined => {
     } else {
       const tempDate = new Date(s);
       if (!isNaN(tempDate.getTime())) {
-          // Si el string tiene guiones pero no T (ISO simple), suele interpretarse como UTC
-          // Lo forzamos a local sumando el offset
           if (s.includes('-') && !s.includes('T')) {
             const offset = tempDate.getTimezoneOffset() * 60000;
             date = new Date(tempDate.getTime() + offset);
@@ -120,7 +122,6 @@ const parseDate = (val: any): string | undefined => {
       }
     }
   } 
-  // Caso 3: Objeto Date
   else if (val instanceof Date) {
     date = val;
   }
@@ -139,6 +140,12 @@ const normalizeRut = (rut: string): string | null => {
     let r = String(rut).trim().toUpperCase().replace(/[^0-9K]/g, '');
     if (r.length < 1) return null;
     return r;
+};
+
+const isValueTrue = (val: any): boolean => {
+  if (!val) return false;
+  const s = String(val).trim().toUpperCase();
+  return s === 'SI' || s === 'SÍ' || s === 'TRUE' || s === '1' || s === 'DIABETES' || s === 'HIPERTENSION' || s === 'OBESIDAD' || s === 'DISLIPIDEMIA';
 };
 
 export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
@@ -221,9 +228,10 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                 resultadoHemoglobinaGlicosilada: parseNumber(getCell(row, rowKeyMap, "Resultado-Hemoglobina-Glicosilada")),
                 colesterolLDL: parseNumber(getCell(row, rowKeyMap, "Colesterol LDL")),
                 riesgoCardiovascular: String(getCell(row, rowKeyMap, "Riesgo Cardiovascular") || "Desconocido"),
-                diabetes: row["Diabetes"] ? "Diabetes" : null,
-                hipertension: row["Hipertensión"] ? "Hipertensión" : null,
-                dislipidemia: row["Dislipidemia"] ? "Dislipidemia" : null,
+                diabetes: isValueTrue(getCell(row, rowKeyMap, "Diabetes")) ? "Diabetes" : null,
+                hipertension: isValueTrue(getCell(row, rowKeyMap, "Hipertensión")) ? "Hipertensión" : null,
+                dislipidemia: isValueTrue(getCell(row, rowKeyMap, "Dislipidemia")) ? "Dislipidemia" : null,
+                obesidad: isValueTrue(getCell(row, rowKeyMap, "Obesidad")) ? "Obesidad" : null,
                 createdAt: serverTimestamp(),
                 importBatchId: importId,
                 patientName: String(getCell(row, rowKeyMap, "Paciente") || ''),

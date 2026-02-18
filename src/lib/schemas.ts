@@ -108,6 +108,7 @@ export const encounterSchema = z.object({
   diabetes: z.string().optional().nullable(),
   hipertension: z.string().optional().nullable(),
   dislipidemia: z.string().optional().nullable(),
+  obesidad: z.string().optional().nullable(),
 
   importBatchId: z.string().optional().nullable(),
   createdAt: z.any(),
