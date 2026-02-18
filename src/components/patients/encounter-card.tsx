@@ -55,7 +55,9 @@ export function EncounterCard({ encounter }: EncounterCardProps) {
       <CardHeader>
         <CardTitle className="text-base flex justify-between items-center">
             <span>Atención del {new Date(encounter.fechaAtencion).toLocaleDateString('es-CL')}</span>
-            {encounter.riesgoCardiovascular && <Badge variant="outline">{encounter.riesgoCardiovascular}</Badge>}
+            {encounter.riesgoCardiovascular && encounter.riesgoCardiovascular !== 'Desconocido' && (
+                <Badge variant="outline">{encounter.riesgoCardiovascular}</Badge>
+            )}
         </CardTitle>
         <CardDescription className="flex items-center gap-2 !mt-2 text-xs">
             <Stethoscope className="h-3 w-3"/> 
@@ -97,9 +99,11 @@ export function EncounterCard({ encounter }: EncounterCardProps) {
             <div>
                  <h4 className="font-semibold text-sm mb-4">Diagnósticos (CIE-10)</h4>
                  <div className="flex flex-wrap gap-2">
-                    {encounter.diagnosticos.map((dx, index) => (
-                      <Badge key={`${dx}-${index}`} variant="secondary">{dx}</Badge>
-                    ))}
+                    {encounter.diagnosticos.map((dx, index) => {
+                        const cleanDx = String(dx || "").trim();
+                        if (!cleanDx) return null;
+                        return <Badge key={`${cleanDx}-${index}`} variant="secondary">{cleanDx}</Badge>;
+                    })}
                  </div>
             </div>
         )}

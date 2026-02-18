@@ -1,16 +1,18 @@
-
 'use client';
 
-import type { Patient, Encounter, ClinicalRules, Appointment, StaffType } from './types';
-import { add, isAfter, startOfDay, differenceInDays } from 'date-fns';
+import type { Patient, Encounter, ClinicalRules, StaffType } from './types';
+import { add, isAfter, startOfDay } from 'date-fns';
 
 /**
  * Normaliza el tipo de funcionario basándose en el string raw.
- * Implementa la lógica exacta del PSCV chileno.
+ * Maneja formatos como "ENFERMERA (O)", "MÉDICO", etc.
  */
 function normalizeStaffType(raw: string): StaffType {
   if (!raw) return null;
-  const s = raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+  const s = raw.normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .trim();
   
   if (s.includes("MEDICO")) return "MEDICO";
   if (s.includes("ENFERMER")) return "ENFERMERA";
@@ -26,9 +28,14 @@ function getLatestDates(encounters: Encounter[]) {
     ultimaMedico: null as string | null,
     ultimaEnfermera: null as string | null,
     ultimaNutricionista: null as string | null,
+    ultimaCualquiera: null as string | null,
   };
 
   const sorted = [...encounters].sort((a, b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime());
+
+  if (sorted.length > 0) {
+    latest.ultimaCualquiera = sorted[0].fechaAtencion;
+  }
 
   sorted.forEach(e => {
     const type = normalizeStaffType(e.professional?.type || "");
@@ -49,14 +56,16 @@ function getLatestDates(encounters: Encounter[]) {
 }
 
 /**
- * Implementación exacta del algoritmo de alternancia PSCV.
+ * Implementación del algoritmo de alternancia PSCV.
+ * Si no hay historial, se asume que el primer control debe ser con Médico.
  */
 function computeNextControls(risk: string | null, dates: ReturnType<typeof getLatestDates>) {
-  const { ultimaMedico, ultimaEnfermera } = dates;
+  const { ultimaMedico, ultimaEnfermera, ultimaCualquiera } = dates;
 
   let fechaUltima: string | null = null;
   let tipoUltimo: "MEDICO" | "ENFERMERA" | null = null;
 
+  // Determinar la última atención relevante para alternancia (médico/enfermera)
   if (ultimaMedico && !ultimaEnfermera) {
     fechaUltima = ultimaMedico;
     tipoUltimo = "MEDICO";
@@ -64,7 +73,7 @@ function computeNextControls(risk: string | null, dates: ReturnType<typeof getLa
     fechaUltima = ultimaEnfermera;
     tipoUltimo = "ENFERMERA";
   } else if (ultimaMedico && ultimaEnfermera) {
-    if (isAfter(new Date(ultimaMedico), new Date(ultimaEnfermera))) {
+    if (new Date(ultimaMedico).getTime() >= new Date(ultimaEnfermera).getTime()) {
       fechaUltima = ultimaMedico;
       tipoUltimo = "MEDICO";
     } else {
@@ -73,7 +82,15 @@ function computeNextControls(risk: string | null, dates: ReturnType<typeof getLa
     }
   }
 
-  if (!fechaUltima || !tipoUltimo) {
+  // FALLBACK: Si no hay médico ni enfermera, pero hay otra atención (ej. nutricionista)
+  // o simplemente hay un riesgo definido, usamos la última fecha conocida o hoy como base
+  // y pretendemos que el último fue ENFERMERA para que el próximo sea MÉDICO.
+  if (!fechaUltima && (ultimaCualquiera || risk)) {
+      fechaUltima = ultimaCualquiera || new Date(2026, 1, 18).toISOString().split('T')[0];
+      tipoUltimo = "ENFERMERA"; 
+  }
+
+  if (!fechaUltima || !tipoUltimo || !risk || risk === 'Desconocido') {
     return { medico: null, enfermera: null, nutricionista: null, basedOn: { lastDate: null, lastType: null } };
   }
 
@@ -82,15 +99,15 @@ function computeNextControls(risk: string | null, dates: ReturnType<typeof getLa
   let nextEnfermera: string | null = null;
   let nextNutricionista: string | null = null;
 
-  const r = (risk || "").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const r = risk.toUpperCase();
 
-  if (r.includes("BAJO")) {
+  if (r === "BAJO") {
     const fechaProx = add(baseDate, { months: 12 }).toISOString().split('T')[0];
     nextMedico = fechaProx;
     nextNutricionista = fechaProx;
     nextEnfermera = null;
-  } else if (r.includes("MODERADO") || r.includes("MEDIO") || r.includes("ALTO")) {
-    const months = (r.includes("MODERADO") || r.includes("MEDIO")) ? 6 : 3;
+  } else if (r === "MODERADO" || r === "ALTO") {
+    const months = r === "MODERADO" ? 6 : 3;
     const fechaProx = add(baseDate, { months }).toISOString().split('T')[0];
 
     if (tipoUltimo === "ENFERMERA") {
@@ -120,7 +137,7 @@ function getLatestEncounterWithValue<K extends keyof Encounter>(
   key: K
 ): Encounter | undefined {
   return [...encounters]
-    .filter(e => e[key] !== null && e[key] !== undefined && e[key] !== '')
+    .filter(e => e[key] !== null && e[key] !== undefined && String(e[key]).trim() !== '')
     .sort((a, b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
 }
 
@@ -133,29 +150,25 @@ export function computeClinicalStatus(
   const edad = patient.edadAnos ?? 0;
   const newPatientData = { ...patient };
   
-  // Fecha de simulación: 18 de febrero de 2026
+  // Fecha de simulación del sistema
   const simulationDate = startOfDay(new Date(2026, 1, 18)); 
 
-  // 1. Riesgo Cardiovascular (Estandarización)
+  // 1. Riesgo Cardiovascular
   const sortedByDate = [...encounters].sort((a, b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime());
-  const lastRisk = sortedByDate.find(e => e.riesgoCardiovascular)?.riesgoCardiovascular;
+  const lastRiskEntry = sortedByDate.find(e => e.riesgoCardiovascular && e.riesgoCardiovascular !== 'Desconocido');
   
-  if (lastRisk) {
-    const r = lastRisk.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (lastRiskEntry?.riesgoCardiovascular) {
+    const r = lastRiskEntry.riesgoCardiovascular.toUpperCase();
     if (r.includes('ALTO')) newPatientData.riskLevel = 'Alto';
     else if (r.includes('MODERADO') || r.includes('MEDIO')) newPatientData.riskLevel = 'Moderado';
     else if (r.includes('BAJO')) newPatientData.riskLevel = 'Bajo';
-    else newPatientData.riskLevel = 'Desconocido';
   }
 
-  // 2. Compensación con vigencia de 12 meses
-  const checkCompensation = (val: number, meta: number, date: string) => {
-    const examDate = startOfDay(new Date(date));
+  // 2. Compensación (Vigencia de 12 meses)
+  const isVigente = (dateStr: string) => {
+    const examDate = startOfDay(new Date(dateStr));
     const expiryDate = add(examDate, { months: 12 });
-    const isVigente = !isAfter(simulationDate, expiryDate);
-    
-    if (!isVigente) return { status: 'Sin Datos' as const, isVencido: true };
-    return { status: val < meta ? 'Compensado' as const : 'No Compensado' as const, isVencido: false };
+    return !isAfter(simulationDate, expiryDate);
   };
 
   // Diabetes
@@ -163,32 +176,46 @@ export function computeClinicalStatus(
   if (lastHba1c && lastHba1c.resultadoHemoglobinaGlicosilada != null) {
     const val = lastHba1c.resultadoHemoglobinaGlicosilada;
     const meta = edad >= 80 ? rules.metasDM2.mayorIgual80.hba1c : rules.metasDM2.menor80.hba1c;
-    const { status } = checkCompensation(val, meta, lastHba1c.fechaAtencion);
-    newPatientData.compensationDM2 = { status, value: val, goal: `<${meta}%`, date: lastHba1c.fechaAtencion };
+    const vigente = isVigente(lastHba1c.fechaAtencion);
+    
+    newPatientData.compensationDM2 = { 
+        status: !vigente ? 'Sin Datos' : (val < meta ? 'Compensado' : 'No Compensado'), 
+        value: val, 
+        goal: `<${meta}%`, 
+        date: lastHba1c.fechaAtencion 
+    };
   }
 
-  // P.A.
+  // Presión Arterial
   const lastPA = getLatestEncounterWithValue(encounters, 'presionSistolica');
   if (lastPA && lastPA.presionSistolica != null && lastPA.presionDiastolica != null) {
     const pas = lastPA.presionSistolica;
     const pad = lastPA.presionDiastolica;
     const meta = edad >= 80 ? rules.metasHTA.mayorIgual80 : rules.metasHTA.menor80;
+    const vigente = isVigente(lastPA.fechaAtencion);
     
-    const examDate = startOfDay(new Date(lastPA.fechaAtencion));
-    const isVigente = !isAfter(simulationDate, add(examDate, { months: 12 }));
-    
-    if (!isVigente) {
-      newPatientData.compensationHTA = { status: 'Sin Datos', value: pas, value2: pad, goal: `<${meta.pas}/${meta.pad}`, date: lastPA.fechaAtencion };
-    } else {
-      const comp = pas < meta.pas && pad < meta.pad;
-      newPatientData.compensationHTA = { status: comp ? 'Compensado' : 'No Compensado', value: pas, value2: pad, goal: `<${meta.pas}/${meta.pad}`, date: lastPA.fechaAtencion };
-    }
+    newPatientData.compensationHTA = { 
+        status: !vigente ? 'Sin Datos' : (pas < meta.pas && pad < meta.pad ? 'Compensado' : 'No Compensado'), 
+        value: pas, 
+        value2: pad, 
+        goal: `<${meta.pas}/${meta.pad}`, 
+        date: lastPA.fechaAtencion 
+    };
   }
 
   // 3. Próximos Controles (Alternancia)
-  if (newPatientData.status !== 'Inactivo' && newPatientData.riskLevel !== 'Desconocido') {
+  if (newPatientData.status !== 'Inactivo') {
     const dates = getLatestDates(encounters);
-    const nextControls = computeNextControls(newPatientData.riskLevel, dates);
+    
+    // Si la importación es parcial, intentamos usar lo que ya sabíamos del paciente
+    if (!dates.ultimaMedico && patient.nextControls?.basedOn?.lastType === 'MEDICO') {
+        dates.ultimaMedico = patient.nextControls.basedOn.lastDate;
+    }
+    if (!dates.ultimaEnfermera && patient.nextControls?.basedOn?.lastType === 'ENFERMERA') {
+        dates.ultimaEnfermera = patient.nextControls.basedOn.lastDate;
+    }
+
+    const nextControls = computeNextControls(newPatientData.riskLevel || 'Desconocido', dates);
     newPatientData.nextControls = { ...nextControls, updatedAt: new Date().toISOString() } as any;
   }
   
