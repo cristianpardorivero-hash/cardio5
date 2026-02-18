@@ -97,7 +97,9 @@ export function EncounterCard({ encounter }: EncounterCardProps) {
             <div>
                  <h4 className="font-semibold text-sm mb-4">Diagnósticos (CIE-10)</h4>
                  <div className="flex flex-wrap gap-2">
-                    {encounter.diagnosticos.map(dx => <Badge key={dx} variant="secondary">{dx}</Badge>)}
+                    {encounter.diagnosticos.map((dx, index) => (
+                      <Badge key={`${dx}-${index}`} variant="secondary">{dx}</Badge>
+                    ))}
                  </div>
             </div>
         )}

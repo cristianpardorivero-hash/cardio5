@@ -1,4 +1,3 @@
-
 'use client';
 
 import * as React from "react";
@@ -215,7 +214,9 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                     row["Diagnostico 1 (CIE10)"],
                     row["Diagnostico 2 (CIE10)"],
                     row["Diagnostico 3 (CIE10)"]
-                ].filter(Boolean) as string[],
+                ]
+                .map(d => String(d || "").trim())
+                .filter(d => d !== "") as string[],
             };
 
             if (!patientEncountersMap.has(rut)) {
