@@ -134,7 +134,6 @@ function getLatestEncounterWithValue<K extends keyof Encounter>(
 function computeVigencia(lastDateStr: string | null | undefined, monthsVigencia: number, simulationDate: Date) {
     if (!lastDateStr) return { status: 'Sin Registro' as const, dueDate: null };
     
-    // Soporte especial para el valor "1. Vigente" o similar
     if (String(lastDateStr).includes("Vigente")) {
         const dueDate = add(simulationDate, { months: monthsVigencia });
         return { 
@@ -194,6 +193,11 @@ export function computeClinicalStatus(
     const expiryDate = add(examDate, { months: 12 });
     return !isAfter(simulationDate, expiryDate);
   };
+
+  // REGLA SOLICITADA: Inactivación automática por pérdida de seguimiento (12 meses)
+  if (!isVigenteData(newPatientData.lastEncounterDate)) {
+    newPatientData.status = 'Inactivo';
+  }
 
   // Metas Diabetes: Solo si el dato tiene menos de 12 meses
   const lastHba1c = getLatestEncounterWithValue(encounters, 'resultadoHemoglobinaGlicosilada');

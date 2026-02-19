@@ -262,6 +262,7 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
     const dateLimit = subMonths(simulationDate, 12);
     
     const activePatients = patients.filter(p => {
+      // Un paciente inactivo (por decisión o por pérdida de seguimiento de 12 meses) no se cuenta
       if (p.status === 'Inactivo') return false;
       if (!p.lastEncounterDate) return false;
       return !isBefore(startOfDay(new Date(p.lastEncounterDate)), dateLimit);
