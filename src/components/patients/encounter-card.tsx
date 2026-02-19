@@ -49,7 +49,6 @@ function InfoItem({
   );
 }
 
-/** Helper to display dates without timezone shifts */
 const formatDateLiteral = (dateStr: string) => {
     if (!dateStr) return 'N/A';
     try {
@@ -119,7 +118,8 @@ export function EncounterCard({ encounter }: EncounterCardProps) {
                     {encounter.diagnosticos.map((dx, index) => {
                         const cleanDx = String(dx || "").trim();
                         if (!cleanDx) return null;
-                        return <Badge key={`${cleanDx}-${index}`} variant="secondary" className="font-medium">{cleanDx}</Badge>;
+                        // Usamos una combinación de diagnóstico e índice para evitar claves duplicadas
+                        return <Badge key={`dx-${cleanDx}-${index}`} variant="secondary" className="font-medium">{cleanDx}</Badge>;
                     })}
                  </div>
             </div>

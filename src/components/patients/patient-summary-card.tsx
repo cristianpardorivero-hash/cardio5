@@ -30,7 +30,6 @@ type PatientSummaryCardProps = {
   patient: Patient;
 };
 
-/** Helper to display dates without timezone shifts */
 const formatDateLiteral = (dateStr?: string | null) => {
     if (!dateStr) return 'N/A';
     try {
@@ -127,16 +126,15 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
     });
   };
 
-  // Identificar diagnósticos crónicos principales para mostrarlos de forma destacada
   const chronicDiagnoses = [
     { name: 'Hipertensión', icon: HeartPulse, color: 'text-red-600', bg: 'bg-red-50', border: 'border-red-100' },
     { name: 'Diabetes', icon: Droplet, color: 'text-amber-600', bg: 'bg-amber-50', border: 'border-amber-100' },
     { name: 'Dislipidemia', icon: Waves, color: 'text-blue-600', bg: 'bg-blue-50', border: 'border-blue-100' },
     { name: 'Obesidad', icon: Scale, color: 'text-orange-600', bg: 'bg-orange-50', border: 'border-orange-100' }
-  ].filter(c => patient.comorbidities?.includes(c.name));
+  ].filter(c => patient.comorbidities?.some(com => com.toLowerCase().includes(c.name.toLowerCase())));
 
   const otherComorbidities = patient.comorbidities?.filter(c => 
-    !['Hipertensión', 'Diabetes', 'Dislipidemia', 'Obesidad'].includes(c)
+    !['Hipertensión', 'Diabetes', 'Dislipidemia', 'Obesidad'].some(term => c.toLowerCase().includes(term.toLowerCase()))
   );
   
   return (
@@ -187,7 +185,6 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
             <InfoItem icon={Cake} label="Edad" value={patient.edadAnos} unit="años" />
         </div>
         
-        {/* SECCIÓN DE DIAGNÓSTICOS CRÓNICOS (SOLICITADOS POR EL USUARIO) */}
         {chronicDiagnoses.length > 0 && (
             <div className="space-y-3">
                 <h4 className="font-black text-[10px] uppercase tracking-widest text-muted-foreground flex items-center gap-2">

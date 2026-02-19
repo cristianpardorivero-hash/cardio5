@@ -31,6 +31,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const auth = useAuth();
   const router = useRouter();
 
+  // Prevenir error de hidratación asegurando que el contenido sea consistente
+  const [mounted, setMounted] = React.useState(false);
+  React.useEffect(() => {
+    setMounted(true);
+  }, []);
+
   const handleLogout = async () => {
     try {
       await signOut(auth);
@@ -39,6 +45,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       console.error("Error signing out:", error);
     }
   };
+
+  if (!mounted) {
+    return null;
+  }
 
   return (
     <SidebarProvider>
@@ -89,7 +99,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <header className="sticky top-0 z-10 flex h-16 items-center justify-between gap-4 border-b bg-background/80 px-6 backdrop-blur-sm">
           <SidebarTrigger className="md:hidden" />
           <div className="flex items-center gap-4">
-            {/* Page Title or Breadcrumbs can go here */}
           </div>
         </header>
         <main className="flex-1 p-6">{children}</main>

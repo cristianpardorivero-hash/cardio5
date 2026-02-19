@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { format, parseISO, isBefore, startOfDay } from "date-fns";
+import { format, isBefore, startOfDay } from "date-fns";
 import { es } from "date-fns/locale";
 import { CalendarIcon, Loader2, AlertTriangle, Clock, Edit3 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -35,25 +35,18 @@ export function ScheduleDialog({ isOpen, onOpenChange, appointment }: ScheduleDi
   const { toast } = useToast();
   const [isSaving, setIsSaving] = React.useState(false);
 
-  const [date, setDate] = React.useState<Date | undefined>(undefined);
+  const [dateStr, setDateStr] = React.useState("");
   const [time, setTime] = React.useState("09:00");
   const [status, setStatus] = React.useState<Appointment['status']>("Programada");
 
-  // Fecha de simulación del sistema (Feb 18, 2026)
   const simulationDate = startOfDay(new Date(2026, 1, 18));
 
   React.useEffect(() => {
     if (appointment && isOpen) {
       if (appointment.date) {
-        try {
-            const [y, m, d] = appointment.date.split('-').map(Number);
-            const localDate = new Date(y, m - 1, d);
-            setDate(localDate);
-        } catch {
-            setDate(new Date(2026, 1, 18));
-        }
+        setDateStr(appointment.date);
       } else {
-        setDate(new Date(2026, 1, 18)); 
+        setDateStr("2026-02-18");
       }
       
       if (appointment.time) {
@@ -71,16 +64,16 @@ export function ScheduleDialog({ isOpen, onOpenChange, appointment }: ScheduleDi
   }, [appointment, isOpen]);
 
   const handleSave = async () => {
-    if (!firestore || !appointment || !date || !user) return;
+    if (!firestore || !appointment || !dateStr || !user) return;
 
     setIsSaving(true);
     try {
-      const docId = appointment.dbId || `${appointment.patientId}-${appointment.professional.toLowerCase()}-${format(date, 'yyyyMMdd')}`;
+      const docId = appointment.dbId || `${appointment.patientId}-${appointment.professional.toLowerCase()}-${dateStr.replace(/-/g, '')}`;
       const appRef = doc(firestore, "appointments", docId);
       
+      const [y, m, d] = dateStr.split('-').map(Number);
       const [hours, minutes] = time.split(':').map(Number);
-      const scheduledDateTime = new Date(date);
-      scheduledDateTime.setHours(hours, minutes, 0, 0);
+      const scheduledDateTime = new Date(y, m - 1, d, hours, minutes, 0, 0);
 
       const appData: Partial<Appointment> = {
         id: appRef.id,
@@ -101,7 +94,7 @@ export function ScheduleDialog({ isOpen, onOpenChange, appointment }: ScheduleDi
 
       toast({
         title: "Cita Programada",
-        description: `Se ha coordinado el control de ${appointment.professional} para ${appointment.patientName} el día ${format(date, 'PPP', { locale: es })} a las ${time} hrs.`,
+        description: `Se ha coordinado el control de ${appointment.professional} para ${appointment.patientName} el día ${format(scheduledDateTime, 'PPP', { locale: es })} a las ${time} hrs.`,
       });
       onOpenChange(false);
     } catch (error: any) {
@@ -115,14 +108,7 @@ export function ScheduleDialog({ isOpen, onOpenChange, appointment }: ScheduleDi
     }
   };
 
-  const handleDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value;
-    if (!val) return;
-    const [y, m, d] = val.split('-').map(Number);
-    setDate(new Date(y, m - 1, d));
-  };
-
-  const isSelectedDateOverdue = date && isBefore(startOfDay(date), simulationDate);
+  const isSelectedDateOverdue = dateStr && isBefore(startOfDay(new Date(dateStr.replace(/-/g, '/'))), simulationDate);
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
@@ -146,14 +132,14 @@ export function ScheduleDialog({ isOpen, onOpenChange, appointment }: ScheduleDi
 
           <div className="space-y-4">
             <div className="grid gap-2">
-              <Label htmlFor="date-picker" className="flex items-center gap-2">
-                <Edit3 className="h-3.5 w-3.5" /> Fecha (Cambio Manual)
+              <Label htmlFor="date-picker-manual" className="flex items-center gap-2">
+                <Edit3 className="h-3.5 w-3.5" /> Fecha Manual
               </Label>
               <Input
-                id="date-picker"
+                id="date-picker-manual"
                 type="date"
-                value={date ? format(date, "yyyy-MM-dd") : ""}
-                onChange={handleDateChange}
+                value={dateStr}
+                onChange={(e) => setDateStr(e.target.value)}
                 className={cn(
                   "w-full h-11",
                   isSelectedDateOverdue && "border-amber-500 text-amber-700 bg-amber-50"
@@ -203,7 +189,7 @@ export function ScheduleDialog({ isOpen, onOpenChange, appointment }: ScheduleDi
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isSaving}>
             Cancelar
           </Button>
-          <Button onClick={handleSave} disabled={isSaving || !date} className="min-w-[140px]">
+          <Button onClick={handleSave} disabled={isSaving || !dateStr} className="min-w-[140px]">
             {isSaving ? (
                 <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
