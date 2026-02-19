@@ -1,4 +1,3 @@
-
 "use client";
 
 import * as React from "react";
@@ -290,26 +289,26 @@ export function AppointmentsClient() {
                         <Button
                             variant={"outline"}
                             className={cn(
-                                "w-full sm:w-[280px] justify-start text-left font-bold h-10 bg-background border-none shadow-sm rounded-lg",
+                                "w-full sm:w-[320px] justify-start text-left font-black text-[11px] uppercase tracking-wider h-11 bg-background border-2 border-primary/5 hover:border-primary/20 shadow-sm rounded-xl transition-all",
                                 !dateRange && "text-muted-foreground"
                             )}
                         >
-                            <CalendarIcon className="mr-2 h-4 w-4 opacity-50" />
+                            <CalendarIcon className="mr-3 h-4 w-4 text-primary" />
                             {dateRange?.from ? (
                                 dateRange.to ? (
-                                    <>
-                                        {format(dateRange.from, "d LLL, y", { locale: es })} -{" "}
-                                        {format(dateRange.to, "d LLL, y", { locale: es })}
-                                    </>
+                                    <span className="text-foreground">
+                                        {format(dateRange.from, "d MMM", { locale: es })} -{" "}
+                                        {format(dateRange.to, "d MMM, yyyy", { locale: es })}
+                                    </span>
                                 ) : (
-                                    format(dateRange.from, "d LLL, y", { locale: es })
+                                    <span className="text-foreground">{format(dateRange.from, "d MMM, yyyy", { locale: es })}</span>
                                 )
                             ) : (
-                                <span>Periodo de atención...</span>
+                                <span className="opacity-60">Seleccionar periodo...</span>
                             )}
                         </Button>
                     </PopoverTrigger>
-                    <PopoverContent className="w-auto p-0 rounded-xl overflow-hidden" align="end">
+                    <PopoverContent className="w-auto p-0 rounded-2xl overflow-hidden border-none shadow-2xl" align="end">
                         <Calendar
                             initialFocus
                             mode="range"
@@ -323,7 +322,7 @@ export function AppointmentsClient() {
                 </Popover>
                 
                 <Select value={professionalFilter} onValueChange={setProfessionalFilter}>
-                  <SelectTrigger className="w-full sm:w-[220px] h-10 bg-background border-none shadow-sm rounded-lg font-bold">
+                  <SelectTrigger className="w-full sm:w-[220px] h-11 bg-background border-2 border-primary/5 shadow-sm rounded-xl font-black text-[11px] uppercase tracking-widest">
                       <SelectValue placeholder="Especialidad..." />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl font-medium">
@@ -335,7 +334,7 @@ export function AppointmentsClient() {
                 </Select>
 
                 {(dateRange || professionalFilter !== 'all' || searchTerm) && (
-                    <Button variant="ghost" size="icon" onClick={clearFilters} className="h-10 w-10 shrink-0 hover:bg-red-50 hover:text-red-600 transition-colors">
+                    <Button variant="ghost" size="icon" onClick={clearFilters} className="h-11 w-11 shrink-0 hover:bg-red-50 hover:text-red-600 transition-colors rounded-xl">
                         <FilterX className="h-4 w-4" />
                     </Button>
                 )}
