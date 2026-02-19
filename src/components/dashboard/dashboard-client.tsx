@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import type { Patient } from "@/lib/types";
+import type { Patient, Encounter } from "@/lib/types";
 import { PageHeader } from "@/components/shared/page-header";
 import {
   Card,
@@ -18,7 +18,6 @@ import {
   TrendingUp,
   AlertCircle,
   Eye,
-  Zap,
   FlaskConical,
   Target,
   ArrowUpRight,
@@ -29,6 +28,25 @@ import { UncompensatedPatientsModal } from "./uncompensated-patients-modal";
 import { cn } from "@/lib/utils";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  XAxis,
+  YAxis,
+  Tooltip as RechartsTooltip,
+  ResponsiveContainer,
+  Legend,
+} from "recharts";
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@/components/ui/chart";
+import { useClinicalRules } from "@/contexts/clinical-rules-context";
+import { endOfMonth, format, subMonths, startOfMonth, isBefore, isAfter, startOfDay } from "date-fns";
+import { es } from "date-fns/locale";
 
 type IndicatorCardProps = {
   title: string;
@@ -143,26 +161,102 @@ function GoalProgress({ label, current, total, targetPercent, unit = "%" }: Goal
 
 type DashboardClientProps = {
   patients: Patient[];
+  allEncounters: Encounter[];
 };
 
-export function DashboardClient({ patients }: DashboardClientProps) {
+export function DashboardClient({ patients, allEncounters }: DashboardClientProps) {
+  const { rules } = useClinicalRules();
   const [modalState, setModalState] = React.useState<{
     isOpen: boolean;
     type: 'dm' | 'hta' | 'ecg' | 'fondoOjo' | 'rac' | null;
     patients: Patient[];
   }>({ isOpen: false, type: null, patients: [] });
 
+  const normalize = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+  const containsDiagnostic = (patient: Patient, keyword: string) => {
+    const normKey = normalize(keyword);
+    return patient.comorbidities?.some(c => normalize(c).includes(normKey)) || false;
+  };
+
+  const simulationDate = startOfDay(new Date(2026, 1, 18));
+
+  // --- Tendencias Históricas (Últimos 6 meses) ---
+  const trendData = React.useMemo(() => {
+    if (!rules || !allEncounters.length) return [];
+
+    const months = [];
+    for (let i = 5; i >= 0; i--) {
+      months.push(subMonths(simulationDate, i));
+    }
+
+    return months.map(monthDate => {
+      const monthEnd = endOfMonth(monthDate);
+      const monthLabel = format(monthDate, "MMM", { locale: es }).toUpperCase();
+
+      const patientsInvolved = patients.filter(p => p.status !== 'Inactivo');
+      
+      let htaTotal = 0;
+      let htaComp = 0;
+      let dmTotal = 0;
+      let dmComp = 0;
+
+      patientsInvolved.forEach(p => {
+        // Encontrar el último control de este paciente antes o durante este mes
+        const lastEncBeforeMonth = allEncounters
+          .filter(e => e.patientId === p.id && isBefore(startOfDay(new Date(e.fechaAtencion)), add(monthEnd, {days: 1})))
+          .sort((a, b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
+
+        if (!lastEncBeforeMonth) return;
+
+        const edad = p.edadAnos || 0;
+        const isHTA = containsDiagnostic(p, 'hipertension');
+        const isDM = containsDiagnostic(p, 'diabet');
+
+        if (isHTA) {
+          htaTotal++;
+          const metaHTA = edad >= 80 ? rules.metasHTA.mayorIgual80 : rules.metasHTA.menor80;
+          if (lastEncBeforeMonth.presionSistolica != null && lastEncBeforeMonth.presionDiastolica != null) {
+            if (lastEncBeforeMonth.presionSistolica < metaHTA.pas && lastEncBeforeMonth.presionDiastolica < metaHTA.pad) {
+              htaComp++;
+            }
+          }
+        }
+
+        if (isDM) {
+          dmTotal++;
+          const metaDM = edad >= 80 ? rules.metasDM2.mayorIgual80.hba1c : rules.metasDM2.menor80.hba1c;
+          if (lastEncBeforeMonth.resultadoHemoglobinaGlicosilada != null) {
+            if (lastEncBeforeMonth.resultadoHemoglobinaGlicosilada < metaDM) {
+              dmComp++;
+            }
+          }
+        }
+      });
+
+      return {
+        month: monthLabel,
+        hta: htaTotal > 0 ? Math.round((htaComp / htaTotal) * 100) : 0,
+        dm: dmTotal > 0 ? Math.round((dmComp / dmTotal) * 100) : 0,
+      };
+    });
+  }, [patients, allEncounters, rules, simulationDate]);
+
+  const chartConfig = {
+    hta: {
+      label: "Compensación HTA (%)",
+      color: "hsl(var(--chart-1))",
+    },
+    dm: {
+      label: "Compensación DM2 (%)",
+      color: "hsl(var(--chart-2))",
+    },
+  } satisfies ChartConfig;
+
   const stats = React.useMemo(() => {
     const activePatients = patients.filter(p => p.status !== 'Inactivo');
     const total = activePatients.length;
     
-    const normalize = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-
-    const containsDiagnostic = (patient: Patient, keyword: string) => {
-        const normKey = normalize(keyword);
-        return patient.comorbidities?.some(c => normalize(c).includes(normKey)) || false;
-    };
-
     const hta = activePatients.filter(p => containsDiagnostic(p, 'hipertension'));
     const dm = activePatients.filter(p => containsDiagnostic(p, 'diabet'));
     
@@ -244,6 +338,52 @@ export function DashboardClient({ patients }: DashboardClientProps) {
         {/* Main Content Area */}
         <div className="lg:col-span-8 space-y-10">
           
+          {/* Section: Comparative Trends */}
+          <div className="space-y-6">
+            <div className="flex items-center justify-between px-1">
+                <div className="flex items-center gap-3">
+                    <div className="h-8 w-1.5 bg-primary rounded-full" />
+                    <h2 className="text-sm font-black uppercase tracking-[0.3em] text-foreground/70">Tendencias de Compensación</h2>
+                </div>
+                <Badge variant="secondary" className="text-[9px] font-bold uppercase tracking-tight">Últimos 6 Meses</Badge>
+            </div>
+            <Card className="border-2 shadow-xl p-6 bg-card/30 backdrop-blur-sm">
+                <ChartContainer config={chartConfig} className="h-[300px] w-full">
+                  <BarChart data={trendData}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--muted))" />
+                    <XAxis 
+                      dataKey="month" 
+                      axisLine={false} 
+                      tickLine={false} 
+                      tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 10, fontWeight: 700 }}
+                    />
+                    <YAxis 
+                      axisLine={false} 
+                      tickLine={false} 
+                      tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 10 }}
+                      unit="%"
+                    />
+                    <ChartTooltip content={<ChartTooltipContent />} />
+                    <Legend iconType="circle" wrapperStyle={{ paddingTop: '20px', fontSize: '10px', fontWeight: 700, textTransform: 'uppercase' }} />
+                    <Bar 
+                      dataKey="hta" 
+                      name="Compensación HTA" 
+                      fill="var(--color-hta)" 
+                      radius={[4, 4, 0, 0]} 
+                      barSize={40}
+                    />
+                    <Bar 
+                      dataKey="dm" 
+                      name="Compensación DM2" 
+                      fill="var(--color-dm)" 
+                      radius={[4, 4, 0, 0]} 
+                      barSize={40}
+                    />
+                  </BarChart>
+                </ChartContainer>
+            </Card>
+          </div>
+
           {/* Section: Preventive Vigency */}
           <div className="space-y-6">
             <div className="flex items-center gap-3 px-1">

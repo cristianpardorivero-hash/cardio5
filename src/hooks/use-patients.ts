@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { collection, onSnapshot, doc, getDocs, query, orderBy, where, DocumentData, CollectionReference } from 'firebase/firestore';
+import { collection, onSnapshot, doc, getDocs, query, orderBy, where, DocumentData, CollectionReference, collectionGroup } from 'firebase/firestore';
 import { useFirestore, useUser } from '@/firebase';
 import type { Patient, Encounter } from '@/lib/types';
 import { patientSchema, encounterSchema } from '@/lib/schemas';
@@ -62,4 +62,19 @@ export function usePatientEncounters(patientId?: string) {
     const loading = isUserLoading || (!!user && collectionLoading);
     
     return { encounters: data, loading, error };
+}
+
+// Hook para obtener TODOS los controles de TODOS los pacientes (usado para tendencias globales)
+export function useAllEncounters() {
+  const firestore = useFirestore();
+  const { user, isUserLoading } = useUser();
+
+  const encountersQuery = useMemo(() => {
+    if (!firestore || isUserLoading || !user) return null;
+    return query(collectionGroup(firestore, 'encounters'), orderBy('fechaAtencion', 'desc'));
+  }, [firestore, user, isUserLoading]);
+
+  const { data, isLoading, error } = useCollection<Encounter>(encountersQuery);
+
+  return { encounters: data || [], isLoading: isUserLoading || isLoading, error };
 }

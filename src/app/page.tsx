@@ -4,12 +4,14 @@ import { DashboardClient } from "@/components/dashboard/dashboard-client";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePatientsContext } from "@/contexts/patients-context";
 import { useClinicalRules } from "@/contexts/clinical-rules-context";
+import { useAllEncounters } from "@/hooks/use-patients";
 
 export default function DashboardPage() {
   const { patients, loading: loadingPatients } = usePatientsContext();
   const { loading: loadingRules } = useClinicalRules();
+  const { encounters, isLoading: loadingEncounters } = useAllEncounters();
 
-  const isLoading = loadingPatients || loadingRules;
+  const isLoading = loadingPatients || loadingRules || loadingEncounters;
 
   if (isLoading) {
     return (
@@ -34,5 +36,5 @@ export default function DashboardPage() {
     )
   }
 
-  return <DashboardClient patients={patients} />;
+  return <DashboardClient patients={patients} allEncounters={encounters} />;
 }
