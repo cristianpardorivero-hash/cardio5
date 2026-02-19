@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from "react";
@@ -20,7 +21,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { FileUp, File, AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
+import { FileUp, File, AlertTriangle, CheckCircle2, Loader2, MessageSquare } from "lucide-react";
 import { format } from 'date-fns';
 
 const StatusBadge = ({ status }: { status: ImportBatch['status']}) => {
@@ -66,6 +67,7 @@ export function ImportsListClient() {
                   <TableHead>Archivo</TableHead>
                   <TableHead>Fecha de Carga</TableHead>
                   <TableHead>Estado</TableHead>
+                  <TableHead>Observaciones</TableHead>
                   <TableHead className="text-right">Filas Procesadas</TableHead>
                   <TableHead className="text-right">Errores</TableHead>
                 </TableRow>
@@ -77,6 +79,7 @@ export function ImportsListClient() {
                       <TableCell><Skeleton className="h-5 w-48" /></TableCell>
                       <TableCell><Skeleton className="h-5 w-32" /></TableCell>
                       <TableCell><Skeleton className="h-5 w-24" /></TableCell>
+                      <TableCell><Skeleton className="h-5 w-40" /></TableCell>
                       <TableCell><Skeleton className="h-5 w-16 ml-auto" /></TableCell>
                       <TableCell><Skeleton className="h-5 w-16 ml-auto" /></TableCell>
                     </TableRow>
@@ -96,13 +99,23 @@ export function ImportsListClient() {
                       <TableCell>
                         <StatusBadge status={batch.status} />
                       </TableCell>
+                      <TableCell className="max-w-[300px]">
+                        {batch.notes ? (
+                            <div className="flex items-start gap-2 text-xs text-muted-foreground italic">
+                                <MessageSquare className="h-3 w-3 mt-0.5 shrink-0" />
+                                <span className="line-clamp-2">{batch.notes}</span>
+                            </div>
+                        ) : (
+                            <span className="text-[10px] text-muted-foreground/50 uppercase font-black tracking-widest">Sin notas</span>
+                        )}
+                      </TableCell>
                       <TableCell className="text-right">{batch.processedRows ?? 'N/A'} / {batch.totalRows ?? 'N/A'}</TableCell>
                       <TableCell className="text-right">{batch.errorCount ?? 0}</TableCell>
                     </TableRow>
                   ))
                 ) : (
                   <TableRow>
-                    <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
+                    <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
                       No hay importaciones registradas. Sube un archivo para empezar.
                     </TableCell>
                   </TableRow>

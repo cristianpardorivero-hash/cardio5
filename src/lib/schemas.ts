@@ -174,6 +174,7 @@ export const importBatchSchema = z.object({
   processedRows: z.number().optional().nullable(),
   errorCount: z.number().optional().nullable(),
   logs: z.array(z.string()).optional(),
+  notes: z.string().optional().nullable(),
 });
 
 export const userProfileSchema = z.object({

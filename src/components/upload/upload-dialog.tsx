@@ -13,6 +13,8 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import {
   Loader2,
@@ -21,14 +23,16 @@ import {
   CheckCircle2,
   Terminal,
   X,
+  MessageSquare,
 } from "lucide-react";
 import { useFirestore, useUser } from "@/firebase";
-import { collection, writeBatch, doc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
+import { collection, doc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import { usePatientsContext } from "@/contexts/patients-context";
-import type { Patient, Encounter, Appointment, ImportBatch } from "@/lib/types";
+import type { Encounter, Patient } from "@/lib/types";
 import { useClinicalRules } from "@/contexts/clinical-rules-context";
 import { computeClinicalStatus } from "@/lib/clinical-computations";
 import { Progress } from "../ui/progress";
+import { writeBatch } from "firebase/firestore";
 
 type UploadDialogProps = {
   isOpen: boolean;
@@ -156,6 +160,7 @@ const isValueTrue = (val: any): boolean => {
 
 export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
   const [file, setFile] = React.useState<File | null>(null);
+  const [notes, setNotes] = React.useState("");
   const [isProcessing, setIsProcessing] = React.useState(false);
   const [logs, setLogs] = React.useState<string[]>([]);
   const [progress, setProgress] = React.useState({ processed: 0, total: 0 });
@@ -197,6 +202,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         totalRows: totalRows,
         processedRows: 0,
         errorCount: 0,
+        notes: notes.trim(),
     });
 
     const BATCH_SIZE = 400;
@@ -350,6 +356,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
   const handleClose = () => {
     if (isProcessing) return;
     setFile(null);
+    setNotes("");
     setLogs([]);
     onOpenChange(false);
   }
@@ -364,7 +371,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-4">
+        <div className="space-y-6 py-4">
             {!file ? (
               <label className="flex flex-col items-center justify-center w-full h-40 border-2 border-dashed rounded-lg cursor-pointer hover:bg-slate-50 border-slate-300 transition-colors">
                 <div className="flex flex-col items-center justify-center">
@@ -389,11 +396,25 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                 )}
               </div>
             )}
+
+            <div className="space-y-2">
+                <Label htmlFor="import-notes" className="flex items-center gap-2 text-xs font-black uppercase tracking-widest text-muted-foreground">
+                    <MessageSquare className="h-3 w-3" /> Observaciones de la Carga (Opcional)
+                </Label>
+                <Textarea 
+                    id="import-notes"
+                    placeholder="Ej: Datos correspondientes al corte de enero 2026..."
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    disabled={isProcessing}
+                    className="resize-none h-20"
+                />
+            </div>
             
             {isProcessing && (
               <div className="space-y-2">
                   <Progress value={progress.total > 0 ? (progress.processed / progress.total) * 100 : 0} />
-                  <p className="text-sm text-muted-foreground text-center">{statusText}</p>
+                  <p className="text-sm text-muted-foreground text-center font-medium animate-pulse">{statusText}</p>
               </div>
             )}
 
