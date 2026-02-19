@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Users, ClipboardList, Upload, CalendarDays, ShieldCheck } from "lucide-react";
+import { Home, Users, ClipboardList, Upload, CalendarDays, ShieldCheck, Sparkles } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import {
@@ -20,6 +20,7 @@ export function MainNav() {
     { href: "/", label: "Dashboard", icon: Home, visible: true },
     { href: "/patients", label: "Pacientes", icon: Users, visible: true },
     { href: "/appointments", label: "Citas", icon: CalendarDays, visible: true },
+    { href: "/ai-analysis", label: "Análisis IA", icon: Sparkles, visible: true },
     { href: "/imports", label: "Importaciones", icon: Upload, visible: !isLoading && isAdmin },
     { href: "/reports", label: "Reporte REM", icon: ClipboardList, visible: true },
     { href: "/admin/users", label: "Usuarios", icon: ShieldCheck, visible: !isLoading && isAdmin },
