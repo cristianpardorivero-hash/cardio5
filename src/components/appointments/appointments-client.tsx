@@ -19,14 +19,15 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { format, startOfDay, isBefore, isAfter, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
 import Link from 'next/link';
 import { Button } from "../ui/button";
 import { 
     ChevronRight, Download, Calendar as CalendarIcon, X, 
-    CalendarCheck, AlertCircle, Search, FilterX 
+    CalendarCheck, AlertCircle, Search, FilterX, Filter, 
+    User, Stethoscope as StethoscopeIcon, Clock
 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -109,7 +110,6 @@ export function AppointmentsClient() {
         const dateStr = appDate.toISOString().split('T')[0];
         
         let currentStatus = app.status;
-        // Marcar como atrasada visualmente si la fecha ya pasó y no está realizada/cancelada
         if (!['Realizada', 'Cancelada'].includes(app.status) && isBefore(startOfDay(appDate), simulationDate)) {
             currentStatus = 'Atrasada';
         }
@@ -128,7 +128,7 @@ export function AppointmentsClient() {
         });
     });
 
-    // 2. Sugerencias del Algoritmo (Solo si no hay una cita manual equivalente)
+    // 2. Sugerencias del Algoritmo
     patients.filter(p => p.status !== 'Inactivo').forEach(p => {
         const nc = p.nextControls;
         if (!nc) return;
@@ -160,44 +160,37 @@ export function AppointmentsClient() {
         });
     });
 
-    return list.sort((a, b) => a.date.localeCompare(b.date));
+    return list;
   }, [patients, realAppointments, simulationDate]);
 
-  const filteredAppointments = React.useMemo(() => {
-    return allVirtualAppointments.filter(appt => {
+  const filteredAndSortedAppointments = React.useMemo(() => {
+    const filtered = allVirtualAppointments.filter(appt => {
         const apptDateObj = startOfDay(parseISO(appt.date));
 
-        // Lógica de Pestañas Requerida
         if (activeTab === 'upcoming') {
-            // Planificadas: Hoy en adelante que no estén finalizadas
             const isFuture = !isBefore(apptDateObj, simulationDate);
             const isNotFinalized = !['Realizada', 'Cancelada'].includes(appt.status);
             if (!isFuture || !isNotFinalized) return false;
         }
         
         if (activeTab === 'overdue') {
-            // Atrasadas: Ayer hacia atrás que no estén finalizadas
             const isPast = isBefore(apptDateObj, simulationDate);
             const isNotFinalized = !['Realizada', 'Cancelada'].includes(appt.status);
             if (!isPast || !isNotFinalized) return false;
         }
 
         if (activeTab === 'history') {
-            // Historial: Solo las que se agendan de forma manual (Real Documents)
             if (!appt.isReal) return false;
         }
 
-        // Filtro de Búsqueda por Usuario (Nombre o RUT)
         if (searchTerm) {
             const term = searchTerm.toLowerCase();
             const matchesSearch = appt.patientName.toLowerCase().includes(term) || appt.patientRut.toLowerCase().includes(term);
             if (!matchesSearch) return false;
         }
 
-        // Filtro Profesional
         if (professionalFilter !== 'all' && appt.professional.toUpperCase() !== professionalFilter.toUpperCase()) return false;
 
-        // Filtro Fecha
         if (dateRange?.from) {
             const from = startOfDay(dateRange.from);
             const to = dateRange.to ? startOfDay(dateRange.to) : from;
@@ -206,11 +199,22 @@ export function AppointmentsClient() {
 
         return true;
     });
+
+    // Ordenamiento por contexto
+    return filtered.sort((a, b) => {
+        if (activeTab === 'history') {
+            return b.date.localeCompare(a.date); // Más reciente primero
+        }
+        if (activeTab === 'overdue') {
+            return a.date.localeCompare(b.date); // El más atrasado primero
+        }
+        return a.date.localeCompare(b.date); // Cronológico normal
+    });
   }, [allVirtualAppointments, activeTab, searchTerm, professionalFilter, dateRange, simulationDate]);
 
   const handleDownload = () => {
-    if (filteredAppointments.length === 0) return;
-    const worksheetData = filteredAppointments.map(appt => ({
+    if (filteredAndSortedAppointments.length === 0) return;
+    const worksheetData = filteredAndSortedAppointments.map(appt => ({
         "Fecha": appt.date,
         "Hora": appt.time || 'N/A',
         "Paciente": appt.patientName,
@@ -231,60 +235,66 @@ export function AppointmentsClient() {
       setDateRange(undefined);
   };
 
+  const overdueCount = allVirtualAppointments.filter(a => isBefore(parseISO(a.date), simulationDate) && !['Realizada', 'Cancelada'].includes(a.status)).length;
+
   const isLoading = loadingPatients || loadingReal;
 
   return (
     <>
       <PageHeader
         title="Gestión de Citas y Agenda"
-        description="Planifique los controles del PSCV. Las sugerencias del algoritmo aparecen aquí para ser coordinadas."
+        description="Coordinación integral de controles crónicos. Priorice los casos con alertas del algoritmo."
       >
-        <Button onClick={handleDownload} variant="outline" disabled={filteredAppointments.length === 0}>
+        <Button onClick={handleDownload} variant="outline" size="sm" className="font-bold border-primary/20 hover:bg-primary/5">
           <Download className="mr-2 h-4 w-4" />
-          Exportar Lista
+          Exportar
         </Button>
       </PageHeader>
 
       <div className="flex flex-col gap-6">
-        <div className="bg-muted/20 p-4 rounded-xl space-y-4">
-            <div className="flex flex-col md:flex-row justify-between items-center gap-4">
-                <div className="relative flex-1 w-full">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        <Card className="border-none shadow-sm bg-muted/20 p-5 rounded-2xl">
+            <div className="flex flex-col lg:flex-row items-center justify-between gap-6">
+                <div className="relative flex-1 w-full max-w-2xl">
+                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground/60" />
                     <Input 
-                        placeholder="Buscar paciente por Nombre o RUT..."
+                        placeholder="Buscar por Nombre del Paciente o RUT..."
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
-                        className="pl-10 h-11 bg-background"
+                        className="pl-12 h-12 bg-background border-none shadow-sm text-base focus-visible:ring-2 focus-visible:ring-primary/20 rounded-xl"
                     />
                 </div>
-                <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full md:w-auto">
-                    <TabsList className="grid w-full grid-cols-3 h-11">
-                      <TabsTrigger value="upcoming">Planificadas</TabsTrigger>
-                      <TabsTrigger value="overdue" className="relative">
+                <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full lg:w-auto">
+                    <TabsList className="grid grid-cols-3 h-12 bg-background/50 p-1 rounded-xl shadow-inner w-full lg:w-[480px]">
+                      <TabsTrigger value="upcoming" className="rounded-lg data-[state=active]:shadow-sm font-bold text-xs uppercase tracking-tight">Planificadas</TabsTrigger>
+                      <TabsTrigger value="overdue" className="relative rounded-lg data-[state=active]:shadow-sm font-bold text-xs uppercase tracking-tight">
                         Atrasadas
-                        {allVirtualAppointments.filter(a => isBefore(parseISO(a.date), simulationDate) && !['Realizada', 'Cancelada'].includes(a.status)).length > 0 && (
-                            <span className="absolute -top-1 -right-1 flex h-2 w-2">
+                        {overdueCount > 0 && (
+                            <span className="absolute top-1 right-1 flex h-2.5 w-2.5">
                                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-                                <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
+                                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500"></span>
                             </span>
                         )}
                       </TabsTrigger>
-                      <TabsTrigger value="history">Historial (Manual)</TabsTrigger>
+                      <TabsTrigger value="history" className="rounded-lg data-[state=active]:shadow-sm font-bold text-xs uppercase tracking-tight">Historial</TabsTrigger>
                     </TabsList>
                 </Tabs>
             </div>
 
-            <div className="flex flex-col sm:flex-row w-full justify-end items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-3 mt-6 pt-5 border-t border-border/40">
+                <div className="text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground/70 mr-auto flex items-center gap-2">
+                    <Filter className="h-3 w-3" /> Herramientas de Filtrado
+                </div>
+
                 <Popover>
                     <PopoverTrigger asChild>
                         <Button
                             variant={"outline"}
                             className={cn(
-                                "w-full sm:w-[260px] justify-start text-left font-normal h-10 bg-background",
+                                "w-full sm:w-[280px] justify-start text-left font-bold h-10 bg-background border-none shadow-sm rounded-lg",
                                 !dateRange && "text-muted-foreground"
                             )}
                         >
-                            <CalendarIcon className="mr-2 h-4 w-4" />
+                            <CalendarIcon className="mr-2 h-4 w-4 opacity-50" />
                             {dateRange?.from ? (
                                 dateRange.to ? (
                                     <>
@@ -295,11 +305,11 @@ export function AppointmentsClient() {
                                     format(dateRange.from, "d LLL, y", { locale: es })
                                 )
                             ) : (
-                                <span>Filtrar por periodo...</span>
+                                <span>Periodo de atención...</span>
                             )}
                         </Button>
                     </PopoverTrigger>
-                    <PopoverContent className="w-auto p-0" align="end">
+                    <PopoverContent className="w-auto p-0 rounded-xl overflow-hidden" align="end">
                         <Calendar
                             initialFocus
                             mode="range"
@@ -313,11 +323,11 @@ export function AppointmentsClient() {
                 </Popover>
                 
                 <Select value={professionalFilter} onValueChange={setProfessionalFilter}>
-                  <SelectTrigger className="w-full sm:w-[200px] h-10 bg-background">
-                      <SelectValue placeholder="Profesional..." />
+                  <SelectTrigger className="w-full sm:w-[220px] h-10 bg-background border-none shadow-sm rounded-lg font-bold">
+                      <SelectValue placeholder="Especialidad..." />
                   </SelectTrigger>
-                  <SelectContent>
-                      <SelectItem value="all">Todos los Profesionales</SelectItem>
+                  <SelectContent className="rounded-xl font-medium">
+                      <SelectItem value="all">Cualquier Profesional</SelectItem>
                       <SelectItem value="MEDICO">Médicos</SelectItem>
                       <SelectItem value="ENFERMERA">Enfermeras</SelectItem>
                       <SelectItem value="NUTRICIONISTA">Nutricionistas</SelectItem>
@@ -325,84 +335,93 @@ export function AppointmentsClient() {
                 </Select>
 
                 {(dateRange || professionalFilter !== 'all' || searchTerm) && (
-                    <Button variant="ghost" size="icon" onClick={clearFilters} className="h-10 w-10 shrink-0">
+                    <Button variant="ghost" size="icon" onClick={clearFilters} className="h-10 w-10 shrink-0 hover:bg-red-50 hover:text-red-600 transition-colors">
                         <FilterX className="h-4 w-4" />
                     </Button>
                 )}
             </div>
-        </div>
+        </Card>
 
-        <Card className="shadow-xl border-none overflow-hidden">
+        <Card className="shadow-2xl border-none overflow-hidden rounded-2xl bg-card/50 backdrop-blur-sm">
             <CardContent className="p-0">
                 <Table>
-                    <TableHeader className="bg-muted/50">
+                    <TableHeader className="bg-muted/30 border-b">
                         <TableRow>
-                            <TableHead className="w-[200px] font-black uppercase text-[10px] tracking-widest">Fecha Programada</TableHead>
-                            <TableHead className="font-black uppercase text-[10px] tracking-widest">Paciente</TableHead>
-                            <TableHead className="font-black uppercase text-[10px] tracking-widest">Profesional</TableHead>
-                            <TableHead className="font-black uppercase text-[10px] tracking-widest text-center">Estado</TableHead>
-                            <TableHead className="text-right font-black uppercase text-[10px] tracking-widest">Acciones</TableHead>
+                            <TableHead className="w-[220px] font-black uppercase text-[10px] tracking-widest py-5 pl-6">Fecha Programada</TableHead>
+                            <TableHead className="font-black uppercase text-[10px] tracking-widest py-5">Paciente</TableHead>
+                            <TableHead className="font-black uppercase text-[10px] tracking-widest py-5">Profesional</TableHead>
+                            <TableHead className="font-black uppercase text-[10px] tracking-widest text-center py-5">Estado</TableHead>
+                            <TableHead className="text-right font-black uppercase text-[10px] tracking-widest py-5 pr-6">Acciones</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         {isLoading ? (
                             Array.from({ length: 5 }).map((_, i) => (
-                                <TableRow key={i}>
-                                    <TableCell><Skeleton className="h-5 w-32" /></TableCell>
+                                <TableRow key={i} className="border-b/10">
+                                    <TableCell className="pl-6"><Skeleton className="h-5 w-32" /></TableCell>
                                     <TableCell><Skeleton className="h-5 w-48" /></TableCell>
                                     <TableCell><Skeleton className="h-5 w-24" /></TableCell>
                                     <TableCell><Skeleton className="h-5 w-28 mx-auto" /></TableCell>
-                                    <TableCell><Skeleton className="h-5 w-24 ml-auto" /></TableCell>
+                                    <TableCell className="pr-6"><Skeleton className="h-5 w-24 ml-auto" /></TableCell>
                                 </TableRow>
                             ))
-                        ) : filteredAppointments.length > 0 ? (
-                            filteredAppointments.map((appt) => {
+                        ) : filteredAndSortedAppointments.length > 0 ? (
+                            filteredAndSortedAppointments.map((appt) => {
                                 const isPast = isBefore(startOfDay(parseISO(appt.date)), simulationDate);
                                 const isFinalized = ['Realizada', 'Cancelada'].includes(appt.status);
                                 
                                 return (
-                                    <TableRow key={appt.id} className="hover:bg-muted/30 transition-colors">
-                                        <TableCell>
+                                    <TableRow key={appt.id} className="hover:bg-primary/5 transition-colors border-b last:border-0 group">
+                                        <TableCell className="pl-6 py-4">
                                             <div className={cn(
-                                                "font-bold",
+                                                "font-black text-sm",
                                                 isPast && !isFinalized ? "text-destructive" : "text-primary"
                                             )}>
                                                 {formatDateLiteral(appt.date)}
                                             </div>
-                                            {appt.time ? (
-                                                <div className="text-xs font-medium text-muted-foreground">{appt.time} hrs</div>
-                                            ) : (
-                                                <div className="text-[10px] text-muted-foreground italic">Hora no definida</div>
-                                            )}
+                                            <div className="flex items-center gap-2 mt-1">
+                                                {appt.time ? (
+                                                    <div className="text-[11px] font-bold text-muted-foreground flex items-center gap-1">
+                                                        <Clock className="h-3 w-3" /> {appt.time} hrs
+                                                    </div>
+                                                ) : (
+                                                    <div className="text-[10px] text-muted-foreground/60 italic">Hora pendiente</div>
+                                                )}
+                                            </div>
                                             {!appt.isReal && (
-                                                <div className="text-[9px] text-muted-foreground uppercase font-black tracking-tighter mt-1 flex items-center gap-1">
-                                                    <AlertCircle className="h-2.5 w-2.5"/> Sugerencia Algoritmo
+                                                <div className="text-[9px] text-primary/70 uppercase font-black tracking-tighter mt-2 flex items-center gap-1.5 bg-primary/10 w-fit px-2 py-0.5 rounded-full">
+                                                    <AlertCircle className="h-2.5 w-2.5"/> Sugerencia
                                                 </div>
                                             )}
-                                            {isPast && !isFinalized && (
-                                                <Badge variant="destructive" className="h-4 text-[8px] px-1 mt-1 font-black uppercase">Vencida</Badge>
-                                            )}
                                         </TableCell>
-                                        <TableCell>
-                                            <div className="font-bold text-sm">{appt.patientName}</div>
-                                            <div className="text-[10px] text-muted-foreground font-mono">RUT: {appt.patientRut}</div>
+                                        <TableCell className="py-4">
+                                            <div className="flex items-center gap-3">
+                                                <div className="h-8 w-8 rounded-full bg-muted flex items-center justify-center text-muted-foreground shrink-0 border">
+                                                    <User className="h-4 w-4" />
+                                                </div>
+                                                <div>
+                                                    <div className="font-black text-sm text-foreground/90 group-hover:text-primary transition-colors">{appt.patientName}</div>
+                                                    <div className="text-[10px] text-muted-foreground font-mono tracking-wider opacity-70">RUT: {appt.patientRut}</div>
+                                                </div>
+                                            </div>
                                         </TableCell>
-                                        <TableCell>
-                                            <Badge variant="outline" className="font-bold border-primary/20 bg-primary/5 text-primary uppercase text-[10px]">
-                                                {appt.professional}
-                                            </Badge>
+                                        <TableCell className="py-4">
+                                            <div className="flex items-center gap-2">
+                                                <StethoscopeIcon className="h-3.5 w-3.5 text-muted-foreground opacity-40" />
+                                                <span className="font-bold text-xs text-muted-foreground uppercase tracking-tight">{appt.professional}</span>
+                                            </div>
                                         </TableCell>
-                                        <TableCell className="text-center">
-                                            <Badge variant={statusVariantMap[appt.status]} className="font-bold">
+                                        <TableCell className="text-center py-4">
+                                            <Badge variant={statusVariantMap[appt.status]} className="font-black text-[10px] uppercase px-3 py-1 rounded-lg">
                                                 {statusLabelMap[appt.status]}
                                             </Badge>
                                         </TableCell>
-                                        <TableCell className="text-right space-x-2">
-                                            <Button variant="outline" size="sm" onClick={() => setSelectedSlot(appt)} className="font-bold h-8">
+                                        <TableCell className="text-right pr-6 py-4 space-x-2">
+                                            <Button variant="outline" size="sm" onClick={() => setSelectedSlot(appt)} className="font-black text-[10px] h-8 rounded-lg uppercase tracking-tight border-2">
                                                 <CalendarCheck className="mr-2 h-3.5 w-3.5" />
                                                 Gestionar
                                             </Button>
-                                            <Button variant="ghost" size="icon" asChild title="Ver Perfil" className="h-8 w-8">
+                                            <Button variant="ghost" size="icon" asChild title="Ver Perfil" className="h-8 w-8 rounded-lg hover:bg-primary hover:text-white transition-all">
                                               <Link href={`/patients/${appt.patientId}`}>
                                                 <ChevronRight className="h-4 w-4" />
                                                 <span className="sr-only">Ver Paciente</span>
@@ -414,17 +433,17 @@ export function AppointmentsClient() {
                             })
                         ) : (
                             <TableRow>
-                                <TableCell colSpan={5} className="h-64 text-center text-muted-foreground">
-                                    <div className="flex flex-col items-center gap-4">
-                                        <div className="p-4 bg-muted rounded-full">
-                                            <CalendarIcon className="h-10 w-10 opacity-20" />
+                                <TableCell colSpan={5} className="h-80 text-center text-muted-foreground">
+                                    <div className="flex flex-col items-center gap-5">
+                                        <div className="p-6 bg-muted/50 rounded-full border-2 border-dashed">
+                                            <CalendarIcon className="h-12 w-12 opacity-20" />
                                         </div>
-                                        <div>
-                                            <p className="font-bold text-foreground">No se encontraron citas en esta sección</p>
-                                            <p className="text-xs">Pruebe ajustando los filtros o la búsqueda.</p>
+                                        <div className="space-y-1">
+                                            <p className="font-black text-lg text-foreground/80 uppercase tracking-tighter">Sin registros encontrados</p>
+                                            <p className="text-sm">Ajuste los filtros o cambie de sección para ver otros controles.</p>
                                         </div>
                                         {(searchTerm || dateRange || professionalFilter !== 'all') && (
-                                            <Button variant="link" onClick={clearFilters} className="text-primary font-bold">Limpiar todos los filtros</Button>
+                                            <Button variant="link" onClick={clearFilters} className="text-primary font-black uppercase text-xs tracking-widest underline-offset-8">Limpiar filtros de búsqueda</Button>
                                         )}
                                     </div>
                                 </TableCell>
