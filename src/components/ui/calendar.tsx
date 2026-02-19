@@ -32,10 +32,10 @@ function Calendar({
         nav_button_previous: "absolute left-1",
         nav_button_next: "absolute right-1",
         table: "w-full border-collapse space-y-1",
-        head_row: "flex justify-between",
+        head_row: "flex",
         head_cell:
-          "text-muted-foreground/60 w-9 font-black uppercase text-[9px] tracking-tighter text-center",
-        row: "flex w-full mt-2",
+          "text-muted-foreground/60 w-9 font-black uppercase text-[10px] tracking-tighter text-center py-2",
+        row: "flex w-full mt-1",
         cell: cn(
           "relative p-0 text-center text-sm focus-within:relative focus-within:z-20 [&:has([aria-selected])]:bg-primary/5 first:[&:has([aria-selected])]:rounded-l-md last:[&:has([aria-selected])]:rounded-r-md",
           props.mode === "range"
