@@ -1,4 +1,3 @@
-
 "use client";
 
 import * as React from "react";
@@ -15,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/components/ui/form";
+import { Badge } from "@/components/ui/badge";
 import { useTheme } from "next-themes";
 import { Loader2, Moon, Sun, Monitor, Lock, UserCircle, BrainCircuit, Sparkles, Save } from "lucide-react";
 import { useUserProfile } from "@/hooks/use-user-profile";
