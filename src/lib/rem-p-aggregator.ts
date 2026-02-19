@@ -183,9 +183,9 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
 
     const gender = p.sexo === "Masculino" ? "hombres" : "mujeres";
 
-    // Búsqueda más robusta: Si tiene compensación calculada O el diagnóstico en comorbilidades
-    const isDiabetic = p.comorbidities?.some(c => c.toLowerCase().includes('diabet')) || (p.compensationDM2 && p.compensationDM2.status !== 'Sin Datos');
-    const isHypertensive = p.comorbidities?.some(c => c.toLowerCase().includes('hiperten')) || (p.compensationHTA && p.compensationHTA.status !== 'Sin Datos');
+    // Búsqueda ESTRICTA por diagnóstico clínico histórico (comorbilidades)
+    const isDiabetic = p.comorbidities?.some(c => c.toLowerCase().includes('diabet'));
+    const isHypertensive = p.comorbidities?.some(c => c.toLowerCase().includes('hiperten'));
     const isDislipidemic = p.comorbidities?.some(c => c.toLowerCase().includes('dislipid'));
     
     const rcv = p.riskLevel;
@@ -203,11 +203,11 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
 
     // --- SECCIÓN B (Muestreo simplificado basado en campos calculados) ---
     const secB = data.sections.B;
-    if (p.compensationHTA?.status === 'Compensado') {
+    if (isHypertensive && p.compensationHTA?.status === 'Compensado') {
         if (age && age < 80) inc(secB, "PA < 140/90 mmHg", ageGroup, gender);
         if (age && age >= 80) inc(secB, "PA < 150/90 mmHg", ageGroup, gender);
     }
-    if (p.compensationDM2?.status === 'Compensado') {
+    if (isDiabetic && p.compensationDM2?.status === 'Compensado') {
         if (age && age < 80) inc(secB, "HbA1C<7%", ageGroup, gender);
         if (age && age >= 80) inc(secB, "HbA1C<8%", ageGroup, gender);
     }

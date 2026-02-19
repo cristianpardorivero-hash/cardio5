@@ -145,13 +145,11 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     
     const total = activePatients.length;
     
-    // Búsqueda robusta: Si tiene compensación calculada O el diagnóstico en comorbilidades
+    // Búsqueda ESTRICTA por diagnóstico clínico en el historial (comorbilidades)
     const hta = activePatients.filter(p => 
-      (p.compensationHTA && p.compensationHTA.status !== 'Sin Datos') ||
       p.comorbidities?.some(c => c.toLowerCase().includes('hiperten'))
     );
     const dm = activePatients.filter(p => 
-      (p.compensationDM2 && p.compensationDM2.status !== 'Sin Datos') ||
       p.comorbidities?.some(c => c.toLowerCase().includes('diabet'))
     );
     
