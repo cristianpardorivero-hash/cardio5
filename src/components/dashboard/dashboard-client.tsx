@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from "react";
@@ -10,6 +11,7 @@ import {
   CardTitle,
   CardDescription,
 } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import {
   Users,
   Activity,
@@ -27,7 +29,6 @@ import {
 import { UncompensatedPatientsModal } from "./uncompensated-patients-modal";
 import { cn } from "@/lib/utils";
 import { Progress } from "@/components/ui/progress";
-import { Badge } from "@/components/ui/badge";
 import {
   Bar,
   BarChart,
@@ -244,11 +245,11 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
 
   const chartConfig = {
     hta: {
-      label: "Compensación HTA (%)",
+      label: "Compensación HTA",
       color: "hsl(var(--chart-1))",
     },
     dm: {
-      label: "Compensación DM2 (%)",
+      label: "Compensación DM2",
       color: "hsl(var(--chart-2))",
     },
   } satisfies ChartConfig;
@@ -361,6 +362,7 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
                       axisLine={false} 
                       tickLine={false} 
                       tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 10 }}
+                      domain={[0, 100]}
                       unit="%"
                     />
                     <ChartTooltip content={<ChartTooltipContent />} />
@@ -369,15 +371,15 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
                       dataKey="hta" 
                       name="Compensación HTA" 
                       fill="var(--color-hta)" 
-                      radius={[4, 4, 0, 0]} 
-                      barSize={40}
+                      radius={[6, 6, 0, 0]} 
+                      barSize={35}
                     />
                     <Bar 
                       dataKey="dm" 
                       name="Compensación DM2" 
                       fill="var(--color-dm)" 
-                      radius={[4, 4, 0, 0]} 
-                      barSize={40}
+                      radius={[6, 6, 0, 0]} 
+                      barSize={35}
                     />
                   </BarChart>
                 </ChartContainer>
