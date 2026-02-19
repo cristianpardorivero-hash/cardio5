@@ -1,3 +1,4 @@
+
 "use client";
 
 import type { Patient } from "@/lib/types";
@@ -219,6 +220,21 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
             </div>
         )}
 
+        {patient.medications && patient.medications.length > 0 && (
+            <div className="space-y-3">
+                <h4 className="font-black text-[10px] uppercase tracking-widest text-muted-foreground flex items-center gap-2">
+                    <Pill className="h-3.5 w-3.5" /> Tratamiento Farmacológico
+                </h4>
+                <div className="flex flex-wrap gap-1.5 p-3 bg-primary/5 rounded-xl border border-primary/10 border-dashed">
+                    {patient.medications.map((med, i) => (
+                        <Badge key={i} variant="outline" className="text-[9px] py-1 px-2.5 bg-background border-primary/20 text-primary font-black uppercase tracking-tight shadow-sm">
+                            {med}
+                        </Badge>
+                    ))}
+                </div>
+            </div>
+        )}
+
         <Separator />
         
         <div className="space-y-3">
@@ -239,24 +255,6 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
                 <VigenciaItem label="RAC (Urina)" data={patient.vigencias?.rac} icon={FlaskConical} />
             </div>
         </div>
-
-        {patient.medications && patient.medications.length > 0 && (
-            <>
-                <Separator />
-                <div className="space-y-3">
-                    <h4 className="font-black text-[10px] uppercase tracking-widest text-muted-foreground flex items-center gap-2">
-                        <Pill className="h-3.5 w-3.5" /> Tratamiento Farmacológico
-                    </h4>
-                    <div className="flex flex-wrap gap-1.5">
-                        {patient.medications.map((med, i) => (
-                            <Badge key={i} variant="outline" className="text-[9px] py-0.5 px-2 bg-primary/5 border-primary/20 text-primary font-bold">
-                                {med}
-                            </Badge>
-                        ))}
-                    </div>
-                </div>
-            </>
-        )}
 
         <Separator />
 

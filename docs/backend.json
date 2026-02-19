@@ -16,6 +16,7 @@
         "compensationHTA": { "$ref": "#/entities/ClinicalStatus" },
         "compensationDM2": { "$ref": "#/entities/ClinicalStatus" },
         "compensationLDL": { "$ref": "#/entities/ClinicalStatus" },
+        "medications": { "type": "array", "items": { "type": "string" }, "description": "Lista de fármacos prescritos." },
         "vigencias": { 
           "type": "object",
           "properties": {
@@ -55,6 +56,7 @@
         "resultadoHemoglobinaGlicosilada": { "type": "number" },
         "colesterolLDL": { "type": "number" },
         "diagnosticos": { "type": "array", "items": { "type": "string" } },
+        "medications": { "type": "array", "items": { "type": "string" } },
         "riesgoCardiovascular": { "type": "string" }
       },
       "required": ["id", "patientId", "fechaAtencion"]

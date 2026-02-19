@@ -12,7 +12,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import {
     Heart, Weight, Ruler, BarChart3, Droplets, TestTube2, TestTube, 
-    Thermometer, Beaker, Filter, Scaling, Stethoscope
+    Thermometer, Beaker, Filter, Scaling, Stethoscope, Pill
 } from "lucide-react";
 
 type EncounterCardProps = {
@@ -111,6 +111,20 @@ export function EncounterCard({ encounter }: EncounterCardProps) {
             </div>
         </div>
         
+        {encounter.medications && encounter.medications.length > 0 && (
+            <div>
+                 <h4 className="font-black text-[10px] uppercase tracking-widest text-muted-foreground mb-4 border-b pb-1">Tratamiento Farmacológico Indicado</h4>
+                 <div className="flex flex-wrap gap-2">
+                    {encounter.medications.map((med, index) => (
+                        <Badge key={`med-${index}`} variant="outline" className="font-bold border-primary/20 bg-primary/5 text-primary text-[10px] uppercase">
+                            <Pill className="mr-1.5 h-3 w-3" />
+                            {med}
+                        </Badge>
+                    ))}
+                 </div>
+            </div>
+        )}
+
         {encounter.diagnosticos && encounter.diagnosticos.length > 0 && (
             <div>
                  <h4 className="font-black text-[10px] uppercase tracking-widest text-muted-foreground mb-4 border-b pb-1">Diagnósticos (CIE-10)</h4>
@@ -118,8 +132,7 @@ export function EncounterCard({ encounter }: EncounterCardProps) {
                     {encounter.diagnosticos.map((dx, index) => {
                         const cleanDx = String(dx || "").trim();
                         if (!cleanDx) return null;
-                        // Usamos una combinación de diagnóstico e índice para evitar claves duplicadas
-                        return <Badge key={`dx-${cleanDx}-${index}`} variant="secondary" className="font-medium">{cleanDx}</Badge>;
+                        return <Badge key={`dx-${cleanDx}-${index}`} variant="secondary" className="font-medium text-[10px]">{cleanDx}</Badge>;
                     })}
                  </div>
             </div>
