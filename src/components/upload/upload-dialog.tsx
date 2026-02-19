@@ -221,6 +221,9 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
 
             const encounterId = doc(collection(firestore, `patients/${rut}/encounters`)).id;
             
+            const rawFO = getCell(row, rowKeyMap, "Vigencia Fondo de Ojo");
+            const parsedFO = parseDate(rawFO);
+
             const encounter: Encounter = {
                 id: encounterId,
                 patientId: rut,
@@ -244,7 +247,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                 medications: medications,
                 fechaUltimoElectrocardiograma: parseDate(getCell(row, rowKeyMap, "ecg")),
                 fechaUltimoRAC: parseDate(getCell(row, rowKeyMap, "rac")),
-                vigenciaFondoOjo: parseDate(getCell(row, rowKeyMap, "Vigencia Fondo de Ojo")),
+                vigenciaFondoOjo: parsedFO || (String(rawFO || '').includes("1. Vigente") ? "1. Vigente" : null),
                 createdAt: serverTimestamp(),
                 importBatchId: importId,
                 patientName: String(getCell(row, rowKeyMap, "Paciente") || '').replace(/[0-9-K]/g, '').trim(),

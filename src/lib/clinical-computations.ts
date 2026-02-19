@@ -1,3 +1,4 @@
+
 'use client';
 
 import type { Patient, Encounter, ClinicalRules, StaffType } from './types';
@@ -134,7 +135,19 @@ function getLatestEncounterWithValue<K extends keyof Encounter>(
 function computeVigencia(lastDateStr: string | null | undefined, monthsVigencia: number, simulationDate: Date) {
     if (!lastDateStr) return { status: 'Sin Registro' as const, dueDate: null };
     
+    // Soporte especial para el valor "1. Vigente" o similar
+    if (String(lastDateStr).includes("Vigente")) {
+        const dueDate = add(simulationDate, { months: monthsVigencia });
+        return { 
+            status: 'Vigente' as const, 
+            lastDate: lastDateStr, 
+            dueDate: dueDate.toISOString().split('T')[0] 
+        };
+    }
+
     const [y, m, d] = lastDateStr.split('-').map(Number);
+    if (isNaN(y) || isNaN(m) || isNaN(d)) return { status: 'Sin Registro' as const, dueDate: null };
+
     const lastDate = startOfDay(new Date(y, m - 1, d));
     const dueDate = add(lastDate, { months: monthsVigencia });
     
@@ -172,7 +185,11 @@ export function computeClinicalStatus(
   }
 
   const isVigente = (dateStr: string) => {
+    // Si es el valor especial "Vigente", se asume vigente por defecto
+    if (dateStr.includes("Vigente")) return true;
+
     const [y, m, d] = dateStr.split('-').map(Number);
+    if (isNaN(y)) return false;
     const examDate = startOfDay(new Date(y, m - 1, d));
     const expiryDate = add(examDate, { months: 12 });
     return !isAfter(simulationDate, expiryDate);
@@ -213,7 +230,7 @@ export function computeClinicalStatus(
   // Vigencias de Exámenes
   const lastECG = getLatestEncounterWithValue(encounters, 'fechaUltimoElectrocardiograma');
   const lastRAC = getLatestEncounterWithValue(encounters, 'fechaUltimoRAC');
-  const lastFO = sortedByDate.find(e => e.vigenciaFondoOjo && e.vigenciaFondoOjo !== '');
+  const lastFO = sortedByDate.find(e => (e.vigenciaFondoOjo && e.vigenciaFondoOjo !== ''));
 
   newPatientData.vigencias = {
     ecg: computeVigencia(lastECG?.fechaUltimoElectrocardiograma, rules.vigencias.ecgMeses, simulationDate),
