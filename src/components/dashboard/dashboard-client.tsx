@@ -144,8 +144,14 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     const activePatients = patients.filter(p => p.status !== 'Inactivo');
     
     const total = activePatients.length;
-    const hta = activePatients.filter(p => p.comorbidities?.includes('Hipertensión'));
-    const dm = activePatients.filter(p => p.comorbidities?.includes('Diabetes'));
+    
+    // Búsqueda más robusta de comorbilidades (case-insensitive y parcial)
+    const hta = activePatients.filter(p => 
+      p.comorbidities?.some(c => c.toLowerCase().includes('hiperten'))
+    );
+    const dm = activePatients.filter(p => 
+      p.comorbidities?.some(c => c.toLowerCase().includes('diabet'))
+    );
     
     const htaComp = hta.filter(p => p.compensationHTA?.status === 'Compensado').length;
     const dmComp = dm.filter(p => p.compensationDM2?.status === 'Compensado').length;

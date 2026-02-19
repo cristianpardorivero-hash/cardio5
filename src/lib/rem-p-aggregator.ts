@@ -158,19 +158,8 @@ const normalizeStr = (val: any): string => {
     .trim();
 };
 
-const isConditionTrue = (value: any, textToMatch: string): boolean => {
-    if (value === true) return true;
-    if (value === undefined || value === null || value === false) return false;
-    const normalizedValue = normalizeStr(value);
-    if (normalizedValue === 'si' || normalizedValue === 'sí') return true;
-    if (normalizedValue === 'no') return false;
-    return normalizedValue === normalizeStr(textToMatch);
-};
-
-
 export const aggregateRemPData = (patients: Patient[]): RemPData => {
   const data = createReportSections();
-  const today = new Date();
 
   // FILTRAR SOLO PACIENTES ACTIVOS PARA EL REPORTE
   const activePatients = patients.filter(p => p.status !== 'Inactivo');
@@ -194,11 +183,11 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
 
     const gender = p.sexo === "Masculino" ? "hombres" : "mujeres";
 
-    const isDiabetic = p.comorbidities?.includes('Diabetes');
-    const isHypertensive = p.comorbidities?.includes('Hipertensión');
-    const isDislipidemic = p.comorbidities?.includes('Dislipidemia');
+    // Búsqueda más robusta de comorbilidades (case-insensitive y parcial)
+    const isDiabetic = p.comorbidities?.some(c => c.toLowerCase().includes('diabet'));
+    const isHypertensive = p.comorbidities?.some(c => c.toLowerCase().includes('hiperten'));
+    const isDislipidemic = p.comorbidities?.some(c => c.toLowerCase().includes('dislipid'));
     
-    // El riesgo ya viene normalizado en p.riskLevel
     const rcv = p.riskLevel;
 
     // --- SECCIÓN A ---
