@@ -3,6 +3,10 @@
 import type { Patient, Encounter, ClinicalRules, StaffType } from './types';
 import { add, isAfter, startOfDay, differenceInDays, isBefore, subMonths } from 'date-fns';
 
+/**
+ * FECHA DE CORTE DEL SISTEMA: 18 de Febrero de 2026
+ * Se usa como referencia para calcular vigencias de 12 meses.
+ */
 export const SIMULATION_DATE = startOfDay(new Date(2026, 1, 18));
 
 /**
@@ -13,6 +17,7 @@ export const normalize = (s: string): string =>
 
 /**
  * Determina si un paciente tiene un diagnóstico específico basado en palabras clave y abreviaturas.
+ * Incluye variantes comunes en Chile (HTA, DM2, DLP).
  */
 export function hasDiagnostic(patient: Patient, type: 'hta' | 'dm' | 'dlp' | 'ob' | 'smoke' | 'iam' | 'acv'): boolean {
   const comorbidities = patient.comorbidities?.map(c => normalize(c)) || [];
@@ -47,10 +52,14 @@ export const parseDateRobust = (dateStr?: string | null) => {
 };
 
 /**
- * Regla de Oro: Un paciente está "Bajo Control" si es Activo Y tiene registro < 12 meses.
+ * REGLA MAESTRA: Un paciente está "Bajo Control" si:
+ * 1. Su estado en DB no es 'Inactivo' manualmente.
+ * 2. Tiene al menos un registro (encuentro) en los últimos 12 meses.
  */
 export function isPatientBajoControl(patient: Patient): boolean {
   if (patient.status === 'Inactivo') return false;
+  
+  // Si no hay fecha de último encuentro, no puede estar bajo control
   if (!patient.lastEncounterDate) return false;
   
   const lastDate = parseDateRobust(patient.lastEncounterDate);
@@ -59,6 +68,13 @@ export function isPatientBajoControl(patient: Patient): boolean {
   const dateLimit = subMonths(SIMULATION_DATE, 12);
   // Se incluye si la fecha es igual o posterior al límite (hace 12 meses)
   return !isBefore(lastDate, dateLimit);
+}
+
+/**
+ * Devuelve el estado efectivo (visual) de un paciente considerando la regla de los 12 meses.
+ */
+export function getPatientEffectiveStatus(patient: Patient): 'Activo' | 'Inactivo' {
+    return isPatientBajoControl(patient) ? 'Activo' : 'Inactivo';
 }
 
 /**
@@ -220,7 +236,7 @@ export function computeClinicalStatus(
   const mostRecentEncounter = sortedByDate[0];
   const lastActivityDate = mostRecentEncounter?.fechaAtencion || patient.lastEncounterDate;
 
-  // REGLA SOLICITADA: Inactivación automática por pérdida de seguimiento (12 meses)
+  // Inactivación automática por pérdida de seguimiento (12 meses)
   const lastDateObj = parseDateRobust(lastActivityDate);
   const dateLimit = subMonths(SIMULATION_DATE, 12);
   

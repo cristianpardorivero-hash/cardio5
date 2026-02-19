@@ -80,6 +80,10 @@ const createReportSections = (): RemPData => ({
 
 export const aggregateRemPData = (patients: Patient[]): RemPData => {
   const data = createReportSections();
+  
+  /**
+   * REGLA DE ORO REM-P: Solo contabilizar pacientes Bajo Control (< 12 meses de registro)
+   */
   const activePatients = patients.filter(p => isPatientBajoControl(p));
 
   const inc = (section: ReportSection, key: string, ageGroup: AgeGroup, gender: "hombres" | "mujeres") => {
