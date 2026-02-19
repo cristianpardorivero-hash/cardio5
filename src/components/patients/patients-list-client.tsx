@@ -1,4 +1,3 @@
-
 "use client";
 
 import * as React from "react";
@@ -10,7 +9,7 @@ import { usePatientsContext } from "@/contexts/patients-context";
 import { useToast } from "@/hooks/use-toast";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/Card";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Table,
   TableBody,
