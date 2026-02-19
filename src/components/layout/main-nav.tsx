@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from "next/link";
@@ -21,7 +20,7 @@ export function MainNav() {
     { href: "/", label: "Dashboard", icon: Home, visible: true },
     { href: "/patients", label: "Pacientes", icon: Users, visible: true },
     { href: "/appointments", label: "Citas", icon: CalendarDays, visible: true },
-    { href: "/imports", label: "Importaciones", icon: Upload, visible: true },
+    { href: "/imports", label: "Importaciones", icon: Upload, visible: !isLoading && isAdmin },
     { href: "/reports", label: "Reporte REM", icon: ClipboardList, visible: true },
     { href: "/admin/users", label: "Usuarios", icon: ShieldCheck, visible: !isLoading && isAdmin },
   ];

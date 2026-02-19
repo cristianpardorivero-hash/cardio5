@@ -1,4 +1,3 @@
-
 "use client";
 
 import * as React from "react";
@@ -33,6 +32,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Input } from "../ui/input";
+import { useUserProfile } from "@/hooks/use-user-profile";
 
 type PatientsListClientProps = {
   patients: Patient[];
@@ -62,6 +62,7 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
   const [deletionStep, setDeletionStep] = React.useState('');
   const [searchTerm, setSearchTerm] = React.useState("");
 
+  const { isAdmin, isLoading: isProfileLoading } = useUserProfile();
   const firestore = useFirestore();
   const { refetchPatients } = usePatientsContext();
   const { toast } = useToast();
@@ -101,7 +102,6 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
     const allDocsToDelete: DocumentReference<any>[] = [];
     const BATCH_SIZE = 499;
 
-    // --- Fase 1: Recolectar todas las referencias de documentos, mostrando el progreso ---
     setDeletionStep("Buscando pacientes...");
     const patientsSnapshot = await getDocs(collection(firestore, "patients"));
     if (!patientsSnapshot.empty) {
@@ -128,7 +128,6 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
         return;
     }
 
-    // --- Fase 2: Ejecutar el borrado en lotes paralelos ---
     const deletePromises: Promise<void>[] = [];
     for (let i = 0; i < allDocsToDelete.length; i += BATCH_SIZE) {
         const batch = writeBatch(firestore);
@@ -175,16 +174,18 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
         title="Pacientes"
         description="Explore y gestione los registros de todos los pacientes del programa."
       >
-        <div className="flex items-center gap-2">
-            <Button onClick={() => setIsUploadDialogOpen(true)}>
-                <Upload className="mr-2 h-4 w-4" />
-                Importar Datos
-            </Button>
-            <Button variant="destructive" onClick={() => setIsAlertOpen(true)} disabled={initialPatients.length === 0}>
-                <Trash2 className="mr-2 h-4 w-4" />
-                Eliminar Todo
-            </Button>
-        </div>
+        {!isProfileLoading && isAdmin && (
+          <div className="flex items-center gap-2">
+              <Button onClick={() => setIsUploadDialogOpen(true)}>
+                  <Upload className="mr-2 h-4 w-4" />
+                  Importar Datos
+              </Button>
+              <Button variant="destructive" onClick={() => setIsAlertOpen(true)} disabled={initialPatients.length === 0}>
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  Eliminar Todo
+              </Button>
+          </div>
+        )}
       </PageHeader>
       <Card>
         <CardContent className="p-4 space-y-4">
