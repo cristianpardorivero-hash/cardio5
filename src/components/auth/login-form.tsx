@@ -7,7 +7,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useAuth, useUser } from "@/firebase";
-import { signInWithEmailAndPassword, signInAnonymously } from "firebase/auth";
+import { signInWithEmailAndPassword } from "firebase/auth";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -39,7 +39,6 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 
 export function LoginForm() {
   const [isLoading, setIsLoading] = React.useState(false);
-  const [isAnonymousLoading, setIsAnonymousLoading] = React.useState(false);
   const auth = useAuth();
   const { user, isUserLoading } = useUser();
   const router = useRouter();
@@ -76,24 +75,6 @@ export function LoginForm() {
       setIsLoading(false);
     }
   };
-
-  const handleAnonymousSignIn = async () => {
-    setIsAnonymousLoading(true);
-    try {
-        await signInAnonymously(auth);
-        toast({ title: "Has iniciado sesión como invitado." });
-        router.push('/');
-    } catch (error: any) {
-        console.error("Error en inicio de sesión anónimo:", error);
-        toast({
-            variant: "destructive",
-            title: "Error de sesión anónima",
-            description: "No se pudo iniciar sesión como invitado.",
-        });
-    } finally {
-        setIsAnonymousLoading(false);
-    }
-  }
 
   if (isUserLoading || user) {
       return (
@@ -149,10 +130,6 @@ export function LoginForm() {
             <Button type="submit" className="w-full" disabled={isLoading}>
               {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Acceder
-            </Button>
-            <Button variant="outline" className="w-full" onClick={handleAnonymousSignIn} disabled={isAnonymousLoading}>
-                {isAnonymousLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Acceder como Invitado
             </Button>
           </CardFooter>
         </form>
