@@ -1,3 +1,4 @@
+
 import { z } from 'zod';
 
 const clinicalStatusSchema = z.object({
@@ -173,4 +174,12 @@ export const importBatchSchema = z.object({
   processedRows: z.number().optional().nullable(),
   errorCount: z.number().optional().nullable(),
   logs: z.array(z.string()).optional(),
+});
+
+export const userProfileSchema = z.object({
+  uid: z.string(),
+  email: z.string(),
+  displayName: z.string().optional().nullable(),
+  role: z.enum(["admin", "clinico"]),
+  createdAt: z.string().optional().nullable(),
 });

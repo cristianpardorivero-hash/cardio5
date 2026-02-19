@@ -11,12 +11,12 @@
         "sexo": { "type": "string", "enum": ["Masculino", "Femenino", "No especificado"] },
         "fechaNacimiento": { "type": "string", "format": "date" },
         "edadAnos": { "type": "number" },
-        "riskLevel": { "type": "string", "enum": ["Bajo", "Moderado", "Alto", "Desconocido"] },
         "status": { "type": "string", "enum": ["Activo", "Inactivo"] },
+        "riskLevel": { "type": "string", "enum": ["Bajo", "Moderado", "Alto", "Desconocido"] },
         "compensationHTA": { "$ref": "#/entities/ClinicalStatus" },
         "compensationDM2": { "$ref": "#/entities/ClinicalStatus" },
         "compensationLDL": { "$ref": "#/entities/ClinicalStatus" },
-        "medications": { "type": "array", "items": { "type": "string" }, "description": "Lista de fármacos prescritos." },
+        "medications": { "type": "array", "items": { "type": "string" } },
         "vigencias": { 
           "type": "object",
           "properties": {
@@ -79,6 +79,19 @@
         "lastDate": { "type": "string", "format": "date" },
         "dueDate": { "type": "string", "format": "date" }
       }
+    },
+    "UserProfile": {
+      "title": "User Profile",
+      "type": "object",
+      "description": "Metadatos del usuario del sistema.",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin", "clinico"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email"]
     }
   },
   "auth": {
@@ -100,6 +113,14 @@
           "entityName": "Encounter",
           "schema": { "$ref": "#/backend/entities/Encounter" },
           "description": "Subcolección con el historial de todos los controles de un paciente."
+        }
+      },
+      {
+        "path": "/users/{userId}",
+        "definition": {
+          "entityName": "UserProfile",
+          "schema": { "$ref": "#/backend/entities/UserProfile" },
+          "description": "Perfiles de usuario para gestión administrativa."
         }
       }
     ]
