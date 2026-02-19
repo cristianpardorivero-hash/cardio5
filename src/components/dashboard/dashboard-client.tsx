@@ -1,4 +1,3 @@
-
 "use client";
 
 import * as React from "react";
@@ -35,7 +34,6 @@ import {
   CartesianGrid,
   XAxis,
   YAxis,
-  Tooltip as RechartsTooltip,
   ResponsiveContainer,
   Legend,
 } from "recharts";
@@ -46,8 +44,9 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart";
 import { useClinicalRules } from "@/contexts/clinical-rules-context";
-import { endOfMonth, format, subMonths, startOfMonth, isBefore, isAfter, startOfDay, add } from "date-fns";
+import { endOfMonth, format, subMonths, isBefore, add } from "date-fns";
 import { es } from "date-fns/locale";
+import { isPatientBajoControl, hasDiagnostic, parseDateRobust, SIMULATION_DATE } from "@/lib/clinical-computations";
 
 type IndicatorCardProps = {
   title: string;
@@ -113,7 +112,6 @@ function IndicatorCard({
           {description}
         </p>
       </CardContent>
-      {/* Subtle background pattern/decoration */}
       <div className="absolute -right-4 -bottom-4 opacity-[0.03] pointer-events-none group-hover:scale-110 transition-transform">
           <Icon className="h-24 w-24" />
       </div>
@@ -173,59 +171,37 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
     patients: Patient[];
   }>({ isOpen: false, type: null, patients: [] });
 
-  const normalize = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-
-  const containsDiagnostic = (patient: Patient, keyword: string) => {
-    const normKey = normalize(keyword);
-    return patient.comorbidities?.some(c => normalize(c).includes(normKey)) || false;
-  };
-
-  const simulationDate = startOfDay(new Date(2026, 1, 18));
-
-  // Función de parseo robusto compartida
-  const parseDateRobust = (dateStr?: string | null) => {
-    if (!dateStr) return null;
-    const parts = dateStr.split('-');
-    let y, m, d;
-    if (parts[0].length === 4) {
-      [y, m, d] = parts.map(Number);
-    } else {
-      [d, m, y] = parts.map(Number);
-    }
-    if (isNaN(y) || isNaN(m) || isNaN(d)) return null;
-    return startOfDay(new Date(y, m - 1, d));
-  };
-
-  // --- Tendencias Históricas (Últimos 6 meses) ---
   const trendData = React.useMemo(() => {
     if (!rules || !allEncounters.length) return [];
 
     const months = [];
     for (let i = 5; i >= 0; i--) {
-      months.push(subMonths(simulationDate, i));
+      months.push(subMonths(SIMULATION_DATE, i));
     }
 
     return months.map(monthDate => {
       const monthEnd = endOfMonth(monthDate);
       const monthLabel = format(monthDate, "MMM", { locale: es }).toUpperCase();
+      const dateLimit = subMonths(monthEnd, 12);
 
-      const patientsInvolved = patients.filter(p => p.status !== 'Inactivo');
+      const activeAtThatTime = patients.filter(p => {
+        if (p.status === 'Inactivo') return false; 
+        const pDate = parseDateRobust(p.lastEncounterDate);
+        if (!pDate) return false;
+        return !isBefore(pDate, dateLimit) && isBefore(pDate, add(monthEnd, { days: 1 }));
+      });
       
       let htaTotal = 0;
       let htaComp = 0;
       let dmTotal = 0;
       let dmComp = 0;
 
-      patientsInvolved.forEach(p => {
-        const dateLimit = subMonths(monthEnd, 12);
-        
+      activeAtThatTime.forEach(p => {
         const lastEncBeforeMonth = allEncounters
           .filter(e => {
             if (e.patientId !== p.id) return false;
             const fecha = parseDateRobust(e.fechaAtencion);
-            if (!fecha) return false;
-            // Registro debe ser antes del fin de mes Y máximo 12 meses atrás
-            return isBefore(fecha, add(monthEnd, {days: 1})) && !isBefore(fecha, dateLimit);
+            return fecha && isBefore(fecha, add(monthEnd, {days: 1})) && !isBefore(fecha, dateLimit);
           })
           .sort((a, b) => {
             const da = parseDateRobust(a.fechaAtencion)?.getTime() || 0;
@@ -236,8 +212,8 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
         if (!lastEncBeforeMonth) return;
 
         const edad = p.edadAnos || 0;
-        const isHTA = containsDiagnostic(p, 'hipertension');
-        const isDM = containsDiagnostic(p, 'diabet');
+        const isHTA = hasDiagnostic(p, 'hta');
+        const isDM = hasDiagnostic(p, 'dm');
 
         if (isHTA) {
           htaTotal++;
@@ -266,38 +242,20 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
         dm: dmTotal > 0 ? Math.round((dmComp / dmTotal) * 100) : 0,
       };
     });
-  }, [patients, allEncounters, rules, simulationDate]);
+  }, [patients, allEncounters, rules]);
 
   const chartConfig = {
-    hta: {
-      label: "Compensación HTA",
-      color: "hsl(var(--chart-1))",
-    },
-    dm: {
-      label: "Compensación DM2",
-      color: "hsl(var(--chart-2))",
-    },
+    hta: { label: "Compensación HTA", color: "hsl(var(--chart-1))" },
+    dm: { label: "Compensación DM2", color: "hsl(var(--chart-2))" },
   } satisfies ChartConfig;
 
   const stats = React.useMemo(() => {
-    const dateLimit = subMonths(simulationDate, 12);
-    
-    const activePatients = patients.filter(p => {
-      if (p.status === 'Inactivo') return false;
-      if (!p.lastEncounterDate) return false;
-      const lastDate = parseDateRobust(p.lastEncounterDate);
-      if (!lastDate) return false;
-      return !isBefore(lastDate, dateLimit);
-    });
-
+    const activePatients = patients.filter(p => isPatientBajoControl(p));
     const total = activePatients.length;
     
-    const hta = activePatients.filter(p => containsDiagnostic(p, 'hipertension'));
-    const dm = activePatients.filter(p => containsDiagnostic(p, 'diabet'));
+    const hta = activePatients.filter(p => hasDiagnostic(p, 'hta'));
+    const dm = activePatients.filter(p => hasDiagnostic(p, 'dm'));
     
-    // Solo contar como compensados si tienen el status y el registro es vigente (<12m)
-    // (La lógica en patient-summary-card ya pone Sin Datos si no es vigente, 
-    // pero aquí reforzamos el filtro sobre activePatients)
     const htaComp = hta.filter(p => p.compensationHTA?.status === 'Compensado').length;
     const dmComp = dm.filter(p => p.compensationDM2?.status === 'Compensado').length;
 
@@ -306,10 +264,6 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
 
     const htaPercent = hta.length > 0 ? (htaComp / hta.length) * 100 : 0;
     const dmPercent = dm.length > 0 ? (dmComp / dm.length) * 100 : 0;
-
-    const highRisk = activePatients.filter(p => p.riskLevel?.toLowerCase() === 'alto').length;
-    const moderateRisk = activePatients.filter(p => p.riskLevel?.toLowerCase() === 'moderado').length;
-    const lowRisk = activePatients.filter(p => p.riskLevel?.toLowerCase() === 'bajo').length;
 
     const ecgVigentes = activePatients.filter(p => p.vigencias?.ecg?.status === 'Vigente').length;
     const foVigentes = activePatients.filter(p => p.vigencias?.fondoOjo?.status === 'Vigente').length;
@@ -328,16 +282,16 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
       dmNotComp,
       htaPercent,
       dmPercent,
-      highRisk,
-      moderateRisk,
-      lowRisk,
       ecgVencidos,
       fondoOjoVencidos,
       racVencidos,
       ecgVigentes,
-      foVigentes
+      foVigentes,
+      highRisk: activePatients.filter(p => p.riskLevel === 'Alto').length,
+      moderateRisk: activePatients.filter(p => p.riskLevel === 'Moderado').length,
+      lowRisk: activePatients.filter(p => p.riskLevel === 'Bajo').length,
     };
-  }, [patients, simulationDate]);
+  }, [patients]);
 
   return (
     <div className="space-y-12 pb-20">
@@ -346,7 +300,6 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
         description="Monitorización de indicadores, compensación y metas institucionales vigentes."
       />
 
-      {/* Top Indicators - The "Big Numbers" */}
       <div className="grid gap-6 md:grid-cols-3">
         <IndicatorCard
             title="Población Bajo Control"
@@ -373,10 +326,7 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
       </div>
 
       <div className="grid gap-8 lg:grid-cols-12">
-        {/* Main Content Area */}
         <div className="lg:col-span-8 space-y-10">
-          
-          {/* Section: Comparative Trends */}
           <div className="space-y-6">
             <div className="flex items-center justify-between px-1">
                 <div className="flex items-center gap-3">
@@ -404,26 +354,13 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
                     />
                     <ChartTooltip content={<ChartTooltipContent />} />
                     <Legend iconType="circle" wrapperStyle={{ paddingTop: '20px', fontSize: '10px', fontWeight: 700, textTransform: 'uppercase' }} />
-                    <Bar 
-                      dataKey="hta" 
-                      name="Compensación HTA" 
-                      fill="var(--color-hta)" 
-                      radius={[6, 6, 0, 0]} 
-                      barSize={35}
-                    />
-                    <Bar 
-                      dataKey="dm" 
-                      name="Compensación DM2" 
-                      fill="var(--color-dm)" 
-                      radius={[6, 6, 0, 0]} 
-                      barSize={35}
-                    />
+                    <Bar dataKey="hta" name="Compensación HTA" fill="var(--color-hta)" radius={[6, 6, 0, 0]} barSize={35} />
+                    <Bar dataKey="dm" name="Compensación DM2" fill="var(--color-dm)" radius={[6, 6, 0, 0]} barSize={35} />
                   </BarChart>
                 </ChartContainer>
             </Card>
           </div>
 
-          {/* Section: Preventive Vigency */}
           <div className="space-y-6">
             <div className="flex items-center gap-3 px-1">
                 <div className="h-8 w-1.5 bg-primary rounded-full" />
@@ -456,40 +393,8 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
                 />
             </div>
           </div>
-
-          {/* Section: Priority Interventions */}
-          <div className="space-y-6">
-            <div className="flex items-center justify-between px-1">
-                <div className="flex items-center gap-3">
-                    <AlertCircle className="h-6 w-6 text-destructive animate-pulse" />
-                    <h2 className="text-xl font-black tracking-tight">Foco en Descompensación</h2>
-                </div>
-                <Badge variant="outline" className="border-destructive/20 text-destructive bg-destructive/5 font-black uppercase tracking-tighter text-[10px]">Intervención Requerida</Badge>
-            </div>
-            <div className="grid gap-6 md:grid-cols-2">
-                <IndicatorCard
-                  title="Diabetes en Riesgo"
-                  value={stats.dmNotComp.length.toString()}
-                  description="Pacientes sobre meta HbA1c"
-                  icon={ShieldAlert}
-                  variant="error"
-                  onClick={() => setModalState({ isOpen: true, type: 'dm', patients: stats.dmNotComp })}
-                  className="py-10 border-l-4 border-l-destructive"
-                />
-                <IndicatorCard
-                  title="Hipertensión en Riesgo"
-                  value={stats.htaNotComp.length.toString()}
-                  description="Pacientes sobre meta de P.A."
-                  icon={ShieldAlert}
-                  variant="warning"
-                  onClick={() => setModalState({ isOpen: true, type: 'hta', patients: stats.htaNotComp })}
-                  className="py-10 border-l-4 border-l-amber-500"
-                />
-            </div>
-          </div>
         </div>
 
-        {/* Sidebar Style Area: Goals and Targets */}
         <div className="lg:col-span-4">
           <Card className="h-full border-2 border-primary/10 shadow-xl bg-card/50 backdrop-blur-sm overflow-hidden sticky top-24">
             <div className="absolute top-0 left-0 w-full h-1 bg-primary" />
@@ -503,73 +408,24 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-10">
-              <GoalProgress 
-                label="Compensación HTA" 
-                current={stats.htaComp} 
-                total={stats.totalHTA} 
-                targetPercent={70} 
-              />
-              <GoalProgress 
-                label="Compensación DM2" 
-                current={stats.dmComp} 
-                total={stats.totalDM} 
-                targetPercent={50} 
-              />
-              <GoalProgress 
-                label="Cobertura Fondo Ojo" 
-                current={stats.foVigentes} 
-                total={stats.totalDM} 
-                targetPercent={80} 
-              />
-              <GoalProgress 
-                label="Cobertura ECG Anual" 
-                current={stats.ecgVigentes} 
-                total={stats.total} 
-                targetPercent={90} 
-              />
-              
-              <div className="mt-8 p-5 bg-primary/5 rounded-2xl border border-primary/10 space-y-3">
-                <div className="flex items-center gap-2">
-                    <ClipboardList className="h-4 w-4 text-primary" />
-                    <span className="text-[10px] font-black uppercase tracking-widest text-primary">Nota de Gestión</span>
-                </div>
-                <p className="text-[11px] leading-relaxed text-muted-foreground italic font-medium">
-                    "El cumplimiento de estas metas impacta directamente en la calidad de vida de los pacientes y en el presupuesto institucional asignado al programa."
-                </p>
-              </div>
+              <GoalProgress label="Compensación HTA" current={stats.htaComp} total={stats.totalHTA} targetPercent={70} />
+              <GoalProgress label="Compensación DM2" current={stats.dmComp} total={stats.totalDM} targetPercent={50} />
+              <GoalProgress label="Cobertura Fondo Ojo" current={stats.foVigentes} total={stats.totalDM} targetPercent={80} />
+              <GoalProgress label="Cobertura ECG Anual" current={stats.ecgVigentes} total={stats.total} targetPercent={90} />
             </CardContent>
           </Card>
         </div>
       </div>
 
-      {/* Risk Distribution Bottom Bar */}
       <div className="space-y-6 pt-6 border-t">
         <div className="flex items-center gap-3 px-1">
             <div className="h-8 w-1.5 bg-muted-foreground/30 rounded-full" />
             <h2 className="text-sm font-black uppercase tracking-[0.3em] text-foreground/50">Distribución de Riesgo Cardiovascular</h2>
         </div>
         <div className="grid gap-6 md:grid-cols-3">
-            <IndicatorCard
-                title="Riesgo Alto"
-                value={stats.highRisk.toString()}
-                description="Pacientes con control trimestral"
-                icon={ShieldAlert}
-                variant={stats.highRisk > 0 ? "error" : "default"}
-            />
-            <IndicatorCard
-                title="Riesgo Moderado"
-                value={stats.moderateRisk.toString()}
-                description="Pacientes con control semestral"
-                icon={ShieldCheck}
-                variant="warning"
-            />
-            <IndicatorCard
-                title="Riesgo Bajo"
-                value={stats.lowRisk.toString()}
-                description="Pacientes con control anual"
-                icon={ShieldCheck}
-                variant="info"
-            />
+            <IndicatorCard title="Riesgo Alto" value={stats.highRisk.toString()} description="Control trimestral" icon={ShieldAlert} variant={stats.highRisk > 0 ? "error" : "default"} />
+            <IndicatorCard title="Riesgo Moderado" value={stats.moderateRisk.toString()} description="Control semestral" icon={ShieldCheck} variant="warning" />
+            <IndicatorCard title="Riesgo Bajo" value={stats.lowRisk.toString()} description="Control anual" icon={ShieldCheck} variant="info" />
         </div>
       </div>
 

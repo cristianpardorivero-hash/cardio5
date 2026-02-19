@@ -1,18 +1,72 @@
 'use client';
 
 import type { Patient, Encounter, ClinicalRules, StaffType } from './types';
-import { add, isAfter, startOfDay, differenceInDays } from 'date-fns';
+import { add, isAfter, startOfDay, differenceInDays, isBefore, subMonths } from 'date-fns';
+
+export const SIMULATION_DATE = startOfDay(new Date(2026, 1, 18));
+
+/**
+ * Normaliza strings para comparaciones seguras (sin acentos, minúsculas).
+ */
+export const normalize = (s: string): string => 
+  String(s ?? "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+/**
+ * Determina si un paciente tiene un diagnóstico específico basado en palabras clave y abreviaturas.
+ */
+export function hasDiagnostic(patient: Patient, type: 'hta' | 'dm' | 'dlp' | 'ob' | 'smoke' | 'iam' | 'acv'): boolean {
+  const comorbidities = patient.comorbidities?.map(c => normalize(c)) || [];
+  
+  const keywords: Record<string, string[]> = {
+    hta: ['hipertension', 'hta'],
+    dm: ['diabet', 'dm2', 'dmt2'],
+    dlp: ['dislipid', 'dlp'],
+    ob: ['obesidad', 'obeso'],
+    smoke: ['tabaquismo', 'fumador', 'tabaco'],
+    iam: ['iam', 'infarto', 'miocardio'],
+    acv: ['acv', 'ataque cerebrovascular', 'isquemico', 'hemorragico']
+  };
+
+  return keywords[type].some(key => comorbidities.some(c => c.includes(key)));
+}
+
+/**
+ * Parseo robusto de fechas YYYY-MM-DD o DD-MM-YYYY
+ */
+export const parseDateRobust = (dateStr?: string | null) => {
+  if (!dateStr) return null;
+  const parts = dateStr.split(/[-/]/);
+  let y, m, d;
+  if (parts[0].length === 4) {
+    [y, m, d] = parts.map(Number);
+  } else {
+    [d, m, y] = parts.map(Number);
+  }
+  if (isNaN(y) || isNaN(m) || isNaN(d)) return null;
+  return startOfDay(new Date(y, m - 1, d));
+};
+
+/**
+ * Regla de Oro: Un paciente está "Bajo Control" si es Activo Y tiene registro < 12 meses.
+ */
+export function isPatientBajoControl(patient: Patient): boolean {
+  if (patient.status === 'Inactivo') return false;
+  if (!patient.lastEncounterDate) return false;
+  
+  const lastDate = parseDateRobust(patient.lastEncounterDate);
+  if (!lastDate) return false;
+
+  const dateLimit = subMonths(SIMULATION_DATE, 12);
+  // Se incluye si la fecha es igual o posterior al límite (hace 12 meses)
+  return !isBefore(lastDate, dateLimit);
+}
 
 /**
  * Normaliza el tipo de funcionario basándose en el string raw.
  */
 function normalizeStaffType(raw: string): StaffType {
   if (!raw) return null;
-  const s = raw.normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toUpperCase()
-    .trim();
-  
+  const s = normalize(raw).toUpperCase();
   if (s.includes("MEDICO")) return "MEDICO";
   if (s.includes("ENFERMER")) return "ENFERMERA";
   if (s.includes("NUTRICION")) return "NUTRICIONISTA";
@@ -27,25 +81,20 @@ function getLatestDates(encounters: Encounter[]) {
     ultimaCualquiera: null as string | null,
   };
 
-  const sorted = [...encounters].sort((a, b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime());
+  const sorted = [...encounters].sort((a, b) => new Date(a.fechaAtencion).getTime() - new Date(b.fechaAtencion).getTime());
+  const reversed = [...sorted].reverse();
 
-  if (sorted.length > 0) {
-    latest.ultimaCualquiera = sorted[0].fechaAtencion;
+  if (reversed.length > 0) {
+    latest.ultimaCualquiera = reversed[0].fechaAtencion;
   }
 
-  sorted.forEach(e => {
+  reversed.forEach(e => {
     const type = normalizeStaffType(e.professional?.type || "");
     if (!type) return;
 
-    if (type === "MEDICO" && !latest.ultimaMedico) {
-      latest.ultimaMedico = e.fechaAtencion;
-    }
-    if (type === "ENFERMERA" && !latest.ultimaEnfermera) {
-      latest.ultimaEnfermera = e.fechaAtencion;
-    }
-    if (type === "NUTRICIONISTA" && !latest.ultimaNutricionista) {
-      latest.ultimaNutricionista = e.fechaAtencion;
-    }
+    if (type === "MEDICO" && !latest.ultimaMedico) latest.ultimaMedico = e.fechaAtencion;
+    if (type === "ENFERMERA" && !latest.ultimaEnfermera) latest.ultimaEnfermera = e.fechaAtencion;
+    if (type === "NUTRICIONISTA" && !latest.ultimaNutricionista) latest.ultimaNutricionista = e.fechaAtencion;
   });
 
   return latest;
@@ -74,7 +123,7 @@ function computeNextControls(risk: string | null, dates: ReturnType<typeof getLa
   }
 
   if (!fechaUltima && (ultimaCualquiera || risk)) {
-      fechaUltima = ultimaCualquiera || "2026-02-18";
+      fechaUltima = ultimaCualquiera || SIMULATION_DATE.toISOString().split('T')[0];
       tipoUltimo = "ENFERMERA"; 
   }
 
@@ -82,8 +131,7 @@ function computeNextControls(risk: string | null, dates: ReturnType<typeof getLa
     return { medico: null, enfermera: null, nutricionista: null, basedOn: { lastDate: null, lastType: null } };
   }
 
-  const [y, m, d] = fechaUltima.split('-').map(Number);
-  const baseDate = new Date(y, m - 1, d);
+  const baseDate = parseDateRobust(fechaUltima) || SIMULATION_DATE;
 
   let nextMedico: string | null = null;
   let nextEnfermera: string | null = null;
@@ -138,17 +186,15 @@ function computeVigencia(lastDateStr: string | null | undefined, monthsVigencia:
         const dueDate = add(simulationDate, { months: monthsVigencia });
         return { 
             status: 'Vigente' as const, 
-            lastDate: lastDateStr, 
+            lastDate: "Vigente", 
             dueDate: dueDate.toISOString().split('T')[0] 
         };
     }
 
-    const [y, m, d] = lastDateStr.split('-').map(Number);
-    if (isNaN(y) || isNaN(m) || isNaN(d)) return { status: 'Sin Registro' as const, dueDate: null };
+    const lastDate = parseDateRobust(lastDateStr);
+    if (!lastDate) return { status: 'Sin Registro' as const, dueDate: null };
 
-    const lastDate = startOfDay(new Date(y, m - 1, d));
     const dueDate = add(lastDate, { months: monthsVigencia });
-    
     const daysUntilDue = differenceInDays(dueDate, simulationDate);
     
     let status: 'Vigente' | 'Próximo a Vencer' | 'Atrasado' = 'Vigente';
@@ -169,34 +215,16 @@ export function computeClinicalStatus(
 
   const edad = patient.edadAnos ?? 0;
   const newPatientData = { ...patient };
-  const simulationDate = startOfDay(new Date(2026, 1, 18)); 
 
   const sortedByDate = [...encounters].sort((a, b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime());
   const mostRecentEncounter = sortedByDate[0];
   const lastActivityDate = mostRecentEncounter?.fechaAtencion || patient.lastEncounterDate;
 
-  // Función crítica: Define si un dato es válido (menos de 12 meses)
-  const isVigenteData = (dateStr?: string | null) => {
-    if (!dateStr) return false;
-    if (dateStr.includes("Vigente")) return true;
-
-    const parts = dateStr.split('-');
-    // Manejar tanto YYYY-MM-DD como DD-MM-YYYY por seguridad
-    let y, m, d;
-    if (parts[0].length === 4) {
-      [y, m, d] = parts.map(Number);
-    } else {
-      [d, m, y] = parts.map(Number);
-    }
-    
-    if (isNaN(y)) return false;
-    const examDate = startOfDay(new Date(y, m - 1, d));
-    const expiryDate = add(examDate, { months: 12 });
-    return !isAfter(simulationDate, expiryDate);
-  };
-
   // REGLA SOLICITADA: Inactivación automática por pérdida de seguimiento (12 meses)
-  if (!isVigenteData(lastActivityDate)) {
+  const lastDateObj = parseDateRobust(lastActivityDate);
+  const dateLimit = subMonths(SIMULATION_DATE, 12);
+  
+  if (!lastDateObj || isBefore(lastDateObj, dateLimit)) {
     newPatientData.status = 'Inactivo';
   }
 
@@ -209,7 +237,12 @@ export function computeClinicalStatus(
     else if (r.includes('BAJO')) newPatientData.riskLevel = 'Bajo';
   }
 
-  // Metas Diabetes: Solo si el dato tiene menos de 12 meses
+  const isVigenteData = (dateStr?: string | null) => {
+    const d = parseDateRobust(dateStr);
+    return d ? !isBefore(d, dateLimit) : false;
+  };
+
+  // Metas Diabetes
   const lastHba1c = getLatestEncounterWithValue(encounters, 'resultadoHemoglobinaGlicosilada');
   if (lastHba1c && lastHba1c.resultadoHemoglobinaGlicosilada != null) {
     const val = lastHba1c.resultadoHemoglobinaGlicosilada;
@@ -226,7 +259,7 @@ export function computeClinicalStatus(
     newPatientData.compensationDM2 = { status: 'Sin Datos' };
   }
 
-  // Metas Hipertensión: Solo si el dato tiene menos de 12 meses
+  // Metas Hipertensión
   const lastPA = getLatestEncounterWithValue(encounters, 'presionSistolica');
   if (lastPA && lastPA.presionSistolica != null && lastPA.presionDiastolica != null) {
     const pas = lastPA.presionSistolica;
@@ -251,9 +284,9 @@ export function computeClinicalStatus(
   const lastFO = sortedByDate.find(e => (e.vigenciaFondoOjo && e.vigenciaFondoOjo !== ''));
 
   newPatientData.vigencias = {
-    ecg: computeVigencia(lastECG?.fechaUltimoElectrocardiograma, rules.vigencias.ecgMeses, simulationDate),
-    rac: computeVigencia(lastRAC?.fechaUltimoRAC || lastRAC?.fechaAtencion, rules.vigencias.racMeses, simulationDate),
-    fondoOjo: computeVigencia(lastFO?.vigenciaFondoOjo || lastFO?.fechaAtencion, rules.vigencias.fondoOjoMeses, simulationDate),
+    ecg: computeVigencia(lastECG?.fechaUltimoElectrocardiograma, rules.vigencias.ecgMeses, SIMULATION_DATE),
+    rac: computeVigencia(lastRAC?.fechaUltimoRAC || lastRAC?.fechaAtencion, rules.vigencias.racMeses, SIMULATION_DATE),
+    fondoOjo: computeVigencia(lastFO?.vigenciaFondoOjo || lastFO?.fechaAtencion, rules.vigencias.fondoOjoMeses, SIMULATION_DATE),
   };
 
   // Agregación de Comorbilidades y Medicamentos
