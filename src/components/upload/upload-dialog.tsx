@@ -1,3 +1,4 @@
+
 'use client';
 
 import * as React from "react";
@@ -232,7 +233,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                 vigenciaFondoOjo: parseDate(getCell(row, rowKeyMap, "Vigencia Fondo de Ojo")),
                 createdAt: serverTimestamp(),
                 importBatchId: importId,
-                patientName: String(getCell(row, rowKeyMap, "Paciente") || ''),
+                patientName: String(getCell(row, rowKeyMap, "Paciente") || '').replace(/[0-9-K]/g, '').trim(),
                 sexo: String(getCell(row, rowKeyMap, "Sexo") || ''),
                 edadAnos: parseNumber(getCell(row, rowKeyMap, "Edad")),
                 diagnosticos: [
@@ -273,7 +274,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             const patient: Patient = {
                 id: rut,
                 docId: rut,
-                nombre: String(mostRecentRow.patientName || 'Sin Nombre').replace(rut, '').replace('-', '').trim(),
+                nombre: mostRecentRow.patientName || 'Paciente',
                 sexo: sexo,
                 edadAnos: mostRecentRow.edadAnos ?? (existingPatient?.edadAnos || null),
                 lastEncounterDate: mostRecentRow.fechaAtencion,
@@ -284,7 +285,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             const { updatedPatient } = computeClinicalStatus(patient, encounters, rules!);
             const patientRef = doc(firestore, 'patients', rut);
             
-            // Asegurar que no hay undefined en updatedPatient antes de escribir
+            // Sanitización profunda de undefined
             const sanitizedPatient = JSON.parse(JSON.stringify(updatedPatient, (key, value) => value === undefined ? null : value));
             
             batch.set(patientRef, { ...sanitizedPatient, updatedAt: serverTimestamp() }, { merge: true });
@@ -300,14 +301,14 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     
     try {
         await Promise.all(writePromises);
-        addLog(`Importación completada.`);
+        addLog(`Importación completada con éxito.`);
         await updateDoc(importRef, { status: 'Terminado', errorCount });
     } catch(e: any) {
-        addLog(`Error en carga: ${e.message}`);
-        await updateDoc(importRef, { status: 'Fallido', errorCount: patientRuts.length });
+        addLog(`Error en carga a Firestore: ${e.message}`);
+        await updateDoc(importRef, { status: 'Fallido', errorCount: totalRows });
     }
     
-    toast({ title: "Carga Finalizada", description: "Datos importados correctamente." });
+    toast({ title: "Carga Finalizada", description: "La agenda se ha poblado con las sugerencias automáticas." });
     refetchPatients();
     setIsProcessing(false);
   };
@@ -323,7 +324,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         const jsonData = XLSX.utils.sheet_to_json(sheet, { defval: null });
         processAndUpload(jsonData as any[]);
       } catch (error: any) {
-        addLog(`Error: ${error.message}`);
+        addLog(`Error en lectura de archivo: ${error.message}`);
         setIsProcessing(false);
       }
     };
@@ -343,7 +344,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         <DialogHeader>
           <DialogTitle>Importar Controles de Pacientes</DialogTitle>
           <DialogDescription>
-            Sube el archivo Excel. El sistema detectará medicamentos, diagnósticos y vigencias automáticamente.
+            Suba su archivo Excel. El sistema generará automáticamente las sugerencias de citas basadas en el algoritmo PSCV.
           </DialogDescription>
         </DialogHeader>
 
@@ -352,7 +353,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
               <label className="flex flex-col items-center justify-center w-full h-40 border-2 border-dashed rounded-lg cursor-pointer hover:bg-slate-50 border-slate-300 transition-colors">
                 <div className="flex flex-col items-center justify-center">
                   <Upload className="w-10 h-10 text-slate-400 mb-2" />
-                  <p className="text-sm text-slate-500 font-medium">Click para seleccionar Excel (.xlsx)</p>
+                  <p className="text-sm text-slate-500 font-medium">Click para seleccionar archivo Excel (.xlsx)</p>
                 </div>
                 <Input type="file" className="hidden" onChange={(e) => e.target.files && setFile(e.target.files[0])} accept=".xlsx, .xls" disabled={isProcessing}/>
               </label>
@@ -384,7 +385,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                  <div className="border rounded-md bg-slate-950 text-slate-50 p-3 h-48 font-mono text-xs flex flex-col shadow-inner">
                     <div className="flex items-center gap-2 border-b border-slate-800 pb-2 mb-2">
                         <Terminal className="h-3 w-3 text-slate-400" />
-                        <span className="text-slate-400 font-bold">Consola</span>
+                        <span className="text-slate-400 font-bold">Consola de Importación</span>
                     </div>
                     <div className="flex-1 overflow-y-auto space-y-1">
                         {logs.map((log, index) => <p key={index}>{log}</p>)}
@@ -397,7 +398,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
           <Button variant="outline" onClick={handleClose} disabled={isProcessing}>Cerrar</Button>
           <Button onClick={handleProcessFile} disabled={!file || isProcessing || isUserLoading || !user}>
               {isProcessing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {isProcessing ? "Procesando..." : "Cargar Datos"}
+              {isProcessing ? "Procesando..." : "Cargar y Generar Agenda"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -24,7 +24,7 @@ import { format, startOfDay, isBefore, isAfter, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
 import Link from 'next/link';
 import { Button } from "../ui/button";
-import { ChevronRight, Download, Calendar as CalendarIcon, X, CalendarCheck, AlertCircle } from "lucide-react";
+import { ChevronRight, Download, Calendar as CalendarIcon, X, CalendarCheck, AlertCircle, AlertTriangle } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
@@ -65,7 +65,6 @@ const statusLabelMap: Record<VirtualAppointment['status'], string> = {
     'Reprogramada': 'Reprogramada',
 };
 
-/** Helper para mostrar fechas locales sin desfase */
 const formatDateLiteral = (dateStr: string) => {
     if (!dateStr) return 'N/A';
     try {
@@ -82,10 +81,9 @@ export function AppointmentsClient() {
   const firestore = useFirestore();
   const [activeTab, setActiveTab] = React.useState("upcoming");
   const [professionalFilter, setProfessionalFilter] = React.useState("all");
-  const [date, setDate] = React.useState<DateRange | undefined>(undefined);
+  const [dateRange, setDateRange] = React.useState<DateRange | undefined>(undefined);
   const [selectedSlot, setSelectedSlot] = React.useState<VirtualAppointment | null>(null);
 
-  // Fecha de simulación del sistema (Feb 18, 2026)
   const simulationDate = startOfDay(new Date(2026, 1, 18));
 
   const appointmentsQuery = React.useMemo(() => {
@@ -95,18 +93,15 @@ export function AppointmentsClient() {
 
   const { data: realAppointments, isLoading: loadingReal } = useCollection<Appointment>(appointmentsQuery);
 
-  // Combinar sugerencias del algoritmo con citas reales de Firestore
   const allVirtualAppointments = React.useMemo(() => {
     const list: VirtualAppointment[] = [];
     
-    // 1. Procesar citas reales registradas en Firestore
+    // 1. Citas Reales
     realAppointments?.forEach(app => {
         const appDate = app.scheduledDate?.toDate();
         if (!appDate) return;
-        
         const dateStr = appDate.toISOString().split('T')[0];
         
-        // Determinar si una cita programada está atrasada dinámicamente respecto a la simulación
         let currentStatus = app.status;
         if ((app.status === 'Programada' || app.status === 'Confirmada') && isBefore(startOfDay(appDate), simulationDate)) {
             currentStatus = 'Atrasada';
@@ -126,22 +121,20 @@ export function AppointmentsClient() {
         });
     });
 
-    // 2. Procesar sugerencias del algoritmo (solo si no hay cita real vigente para ese profesional)
+    // 2. Sugerencias del Algoritmo
     patients.filter(p => p.status !== 'Inactivo').forEach(p => {
         const nc = p.nextControls;
         if (!nc) return;
 
         const roles: ('medico' | 'enfermera' | 'nutricionista')[] = ['medico', 'enfermera', 'nutricionista'];
-        
         roles.forEach(role => {
             const dateStr = nc[role];
             if (!dateStr) return;
 
-            // Evitar mostrar sugerencia si ya hay una cita real programada/confirmada para este profesional
             const exists = realAppointments?.some(app => 
                 app.patientId === p.id && 
                 app.professional.toUpperCase() === role.toUpperCase() &&
-                ['Programada', 'Confirmada', 'Reprogramada'].includes(app.status)
+                ['Programada', 'Confirmada', 'Reprogramada', 'Realizada'].includes(app.status)
             );
 
             if (!exists) {
@@ -165,28 +158,39 @@ export function AppointmentsClient() {
 
   const filteredAppointments = React.useMemo(() => {
     return allVirtualAppointments.filter(appt => {
-        // Filtrar por Pestaña
-        if (activeTab === 'upcoming') {
-            const isUpcoming = ['Programada', 'Confirmada', 'Sin Programar', 'Reprogramada'].includes(appt.status);
-            if (!isUpcoming) return false;
-        }
-        if (activeTab === 'overdue' && appt.status !== 'Atrasada') return false;
-        if (activeTab === 'history' && !['Realizada', 'Cancelada'].includes(appt.status)) return false;
+        const apptDateObj = startOfDay(parseISO(appt.date));
 
-        // Filtrar por Profesional
+        // Lógica de Pestañas
+        if (activeTab === 'upcoming') {
+            // Planificadas: Sugerencias (aunque estén vencidas) + Programadas futuras
+            const isSuggestion = !appt.isReal && (appt.status === 'Sin Programar' || appt.status === 'Atrasada');
+            const isConfirmedFuture = appt.isReal && ['Programada', 'Confirmada', 'Reprogramada'].includes(appt.status) && !isBefore(apptDateObj, simulationDate);
+            if (!isSuggestion && !isConfirmedFuture) return false;
+        }
+        
+        if (activeTab === 'overdue') {
+            // Atrasadas: Solo las que están REALMENTE en mora (fecha pasada y no realizada)
+            if (appt.status !== 'Atrasada') return false;
+        }
+
+        if (activeTab === 'history') {
+            // Historial: Realizadas o Canceladas
+            if (!['Realizada', 'Cancelada'].includes(appt.status)) return false;
+        }
+
+        // Filtro Profesional
         if (professionalFilter !== 'all' && appt.professional.toUpperCase() !== professionalFilter.toUpperCase()) return false;
 
-        // Filtrar por Rango de Fecha
-        if (date?.from) {
-            const apptDate = startOfDay(parseISO(appt.date));
-            const from = startOfDay(date.from);
-            const to = date.to ? startOfDay(date.to) : from;
-            if (isBefore(apptDate, from) || isAfter(apptDate, to)) return false;
+        // Filtro Fecha
+        if (dateRange?.from) {
+            const from = startOfDay(dateRange.from);
+            const to = dateRange.to ? startOfDay(dateRange.to) : from;
+            if (isBefore(apptDateObj, from) || isAfter(apptDateObj, to)) return false;
         }
 
         return true;
     });
-  }, [allVirtualAppointments, activeTab, professionalFilter, date]);
+  }, [allVirtualAppointments, activeTab, professionalFilter, dateRange, simulationDate]);
 
   const handleDownload = () => {
     if (filteredAppointments.length === 0) return;
@@ -211,7 +215,7 @@ export function AppointmentsClient() {
     <>
       <PageHeader
         title="Gestión de Citas y Agenda"
-        description="Coordine los controles del PSCV. Las sugerencias nacen 'Sin Programar' y las atrasadas deben ser gestionadas prioritariamente."
+        description="Planifique los controles del PSCV. Las sugerencias del algoritmo aparecen aquí para ser coordinadas."
       >
         <Button onClick={handleDownload} variant="outline" disabled={filteredAppointments.length === 0}>
           <Download className="mr-2 h-4 w-4" />
@@ -241,22 +245,21 @@ export function AppointmentsClient() {
                 <Popover>
                     <PopoverTrigger asChild>
                         <Button
-                            id="date"
                             variant={"outline"}
                             className={cn(
                                 "w-full sm:w-[260px] justify-start text-left font-normal h-10",
-                                !date && "text-muted-foreground"
+                                !dateRange && "text-muted-foreground"
                             )}
                         >
                             <CalendarIcon className="mr-2 h-4 w-4" />
-                            {date?.from ? (
-                                date.to ? (
+                            {dateRange?.from ? (
+                                dateRange.to ? (
                                     <>
-                                        {format(date.from, "d LLL, y", { locale: es })} -{" "}
-                                        {format(date.to, "d LLL, y", { locale: es })}
+                                        {format(dateRange.from, "d LLL, y", { locale: es })} -{" "}
+                                        {format(dateRange.to, "d LLL, y", { locale: es })}
                                     </>
                                 ) : (
-                                    format(date.from, "d LLL, y", { locale: es })
+                                    format(dateRange.from, "d LLL, y", { locale: es })
                                 )
                             ) : (
                                 <span>Filtrar por periodo...</span>
@@ -267,9 +270,9 @@ export function AppointmentsClient() {
                         <Calendar
                             initialFocus
                             mode="range"
-                            defaultMonth={date?.from}
-                            selected={date}
-                            onSelect={setDate}
+                            defaultMonth={dateRange?.from}
+                            selected={dateRange}
+                            onSelect={setDateRange}
                             numberOfMonths={2}
                             locale={es}
                         />
@@ -288,8 +291,8 @@ export function AppointmentsClient() {
                   </SelectContent>
                 </Select>
 
-                {(date || professionalFilter !== 'all') && (
-                    <Button variant="ghost" size="icon" onClick={() => { setDate(undefined); setProfessionalFilter('all'); }} className="h-10 w-10">
+                {(dateRange || professionalFilter !== 'all') && (
+                    <Button variant="ghost" size="icon" onClick={() => { setDateRange(undefined); setProfessionalFilter('all'); }} className="h-10 w-10">
                         <X className="h-4 w-4" />
                     </Button>
                 )}
@@ -320,58 +323,67 @@ export function AppointmentsClient() {
                                 </TableRow>
                             ))
                         ) : filteredAppointments.length > 0 ? (
-                            filteredAppointments.map((appt) => (
-                                <TableRow key={appt.id} className="hover:bg-muted/30">
-                                    <TableCell>
-                                        <div className={cn(
-                                            "font-bold",
-                                            appt.status === 'Atrasada' ? "text-destructive" : "text-primary"
-                                        )}>
-                                            {formatDateLiteral(appt.date)}
-                                        </div>
-                                        {appt.time ? (
-                                            <div className="text-xs font-medium text-muted-foreground">{appt.time} hrs</div>
-                                        ) : (
-                                            <div className="text-[10px] text-muted-foreground italic">Hora no definida</div>
-                                        )}
-                                        {!appt.isReal && <div className="text-[9px] text-muted-foreground uppercase font-black tracking-tighter mt-1 flex items-center gap-1">
-                                            <AlertCircle className="h-2.5 w-2.5"/> Sugerencia Algoritmo
-                                        </div>}
-                                    </TableCell>
-                                    <TableCell>
-                                        <div className="font-bold text-sm">{appt.patientName}</div>
-                                        <div className="text-xs text-muted-foreground">RUT: {appt.patientRut}</div>
-                                    </TableCell>
-                                    <TableCell>
-                                        <Badge variant="outline" className="font-bold border-primary/20 bg-primary/5 text-primary uppercase text-[10px]">
-                                            {appt.professional}
-                                        </Badge>
-                                    </TableCell>
-                                    <TableCell>
-                                        <Badge variant={statusVariantMap[appt.status]} className="font-bold">
-                                            {statusLabelMap[appt.status]}
-                                        </Badge>
-                                    </TableCell>
-                                    <TableCell className="text-right space-x-2">
-                                        <Button variant="outline" size="sm" onClick={() => setSelectedSlot(appt)} className="font-bold">
-                                            <CalendarCheck className="mr-2 h-4 w-4" />
-                                            Gestionar
-                                        </Button>
-                                        <Button variant="ghost" size="icon" asChild>
-                                          <Link href={`/patients/${appt.patientId}`}>
-                                            <ChevronRight className="h-4 w-4" />
-                                            <span className="sr-only">Ver Paciente</span>
-                                          </Link>
-                                        </Button>
-                                    </TableCell>
-                                </TableRow>
-                            ))
+                            filteredAppointments.map((appt) => {
+                                const isPast = isBefore(startOfDay(parseISO(appt.date)), simulationDate);
+                                return (
+                                    <TableRow key={appt.id} className="hover:bg-muted/30">
+                                        <TableCell>
+                                            <div className={cn(
+                                                "font-bold",
+                                                isPast ? "text-destructive" : "text-primary"
+                                            )}>
+                                                {formatDateLiteral(appt.date)}
+                                            </div>
+                                            {appt.time ? (
+                                                <div className="text-xs font-medium text-muted-foreground">{appt.time} hrs</div>
+                                            ) : (
+                                                <div className="text-[10px] text-muted-foreground italic">Hora no definida</div>
+                                            )}
+                                            {!appt.isReal && (
+                                                <div className="text-[9px] text-muted-foreground uppercase font-black tracking-tighter mt-1 flex items-center gap-1">
+                                                    <AlertCircle className="h-2.5 w-2.5"/> Sugerencia Algoritmo
+                                                </div>
+                                            )}
+                                            {isPast && appt.status !== 'Realizada' && (
+                                                <Badge variant="destructive" className="h-4 text-[8px] px-1 mt-1 font-black uppercase">Vencida</Badge>
+                                            )}
+                                        </TableCell>
+                                        <TableCell>
+                                            <div className="font-bold text-sm">{appt.patientName}</div>
+                                            <div className="text-xs text-muted-foreground">RUT: {appt.patientRut}</div>
+                                        </TableCell>
+                                        <TableCell>
+                                            <Badge variant="outline" className="font-bold border-primary/20 bg-primary/5 text-primary uppercase text-[10px]">
+                                                {appt.professional}
+                                            </Badge>
+                                        </TableCell>
+                                        <TableCell>
+                                            <Badge variant={statusVariantMap[appt.status]} className="font-bold">
+                                                {statusLabelMap[appt.status]}
+                                            </Badge>
+                                        </TableCell>
+                                        <TableCell className="text-right space-x-2">
+                                            <Button variant="outline" size="sm" onClick={() => setSelectedSlot(appt)} className="font-bold">
+                                                <CalendarCheck className="mr-2 h-4 w-4" />
+                                                Gestionar
+                                            </Button>
+                                            <Button variant="ghost" size="icon" asChild title="Ver Perfil">
+                                              <Link href={`/patients/${appt.patientId}`}>
+                                                <ChevronRight className="h-4 w-4" />
+                                                <span className="sr-only">Ver Paciente</span>
+                                              </Link>
+                                            </Button>
+                                        </TableCell>
+                                    </TableRow>
+                                );
+                            })
                         ) : (
                             <TableRow>
                                 <TableCell colSpan={5} className="h-48 text-center text-muted-foreground">
                                     <div className="flex flex-col items-center gap-2">
                                         <CalendarIcon className="h-10 w-10 opacity-10" />
-                                        <p className="font-medium">No se encontraron citas en este periodo o categoría.</p>
+                                        <p className="font-medium">No se encontraron citas planificadas automáticas.</p>
+                                        <p className="text-xs">Suba un archivo Excel para poblar la agenda automáticamente.</p>
                                     </div>
                                 </TableCell>
                             </TableRow>
