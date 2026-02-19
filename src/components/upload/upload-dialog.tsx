@@ -86,8 +86,8 @@ const parseNumber = (val: any): number | null => {
   return isFinite(num) ? num : null;
 };
 
-const parseDate = (val: any): string | undefined => {
-  if (!val) return undefined;
+const parseDate = (val: any): string | null => {
+  if (val === null || val === undefined) return null;
   let date: Date | undefined;
   
   if (typeof val === 'number') {
@@ -97,6 +97,7 @@ const parseDate = (val: any): string | undefined => {
   } 
   else if (typeof val === 'string') {
     const s = val.trim();
+    if (!s) return null;
     const parts = s.split(/[\/\-]/);
     if (parts.length === 3) {
       if (parts[0].length === 4) {
@@ -122,7 +123,7 @@ const parseDate = (val: any): string | undefined => {
     const day = String(date.getDate()).padStart(2, '0');
     return `${year}-${month}-${day}`;
   }
-  return undefined;
+  return null;
 };
 
 const normalizeRut = (rut: string): string | null => {
@@ -270,12 +271,11 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             const existingPatient = existingPatients.find(p => p.id === rut);
 
             const patient: Patient = {
-                ...(existingPatient as Patient || {}),
                 id: rut,
                 docId: rut,
                 nombre: String(mostRecentRow.patientName || 'Sin Nombre').replace(rut, '').replace('-', '').trim(),
                 sexo: sexo,
-                edadAnos: mostRecentRow.edadAnos ?? existingPatient?.edadAnos ?? null,
+                edadAnos: mostRecentRow.edadAnos ?? (existingPatient?.edadAnos || null),
                 lastEncounterDate: mostRecentRow.fechaAtencion,
                 avatarId: existingPatient?.avatarId || `patient-${(parseInt(rut.substring(0, 6)) % 6) + 1}`,
                 status: (existingPatient?.status as any) || 'Activo',
@@ -283,11 +283,16 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
 
             const { updatedPatient } = computeClinicalStatus(patient, encounters, rules!);
             const patientRef = doc(firestore, 'patients', rut);
-            batch.set(patientRef, { ...updatedPatient, updatedAt: serverTimestamp() }, { merge: true });
+            
+            // Asegurar que no hay undefined en updatedPatient antes de escribir
+            const sanitizedPatient = JSON.parse(JSON.stringify(updatedPatient, (key, value) => value === undefined ? null : value));
+            
+            batch.set(patientRef, { ...sanitizedPatient, updatedAt: serverTimestamp() }, { merge: true });
 
             encounters.forEach(enc => {
                 const encounterRef = doc(firestore, `patients/${rut}/encounters`, enc.id);
-                batch.set(encounterRef, enc);
+                const sanitizedEncounter = JSON.parse(JSON.stringify(enc, (key, value) => value === undefined ? null : value));
+                batch.set(encounterRef, sanitizedEncounter);
             });
         }
         writePromises.push(batch.commit());
