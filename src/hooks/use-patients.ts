@@ -71,10 +71,21 @@ export function useAllEncounters() {
 
   const encountersQuery = useMemo(() => {
     if (!firestore || isUserLoading || !user) return null;
-    return query(collectionGroup(firestore, 'encounters'), orderBy('fechaAtencion', 'desc'));
+    // Eliminamos el orderBy para evitar el requisito de índice COLLECTION_GROUP_DESC
+    return collectionGroup(firestore, 'encounters');
   }, [firestore, user, isUserLoading]);
 
   const { data, isLoading, error } = useCollection<Encounter>(encountersQuery);
 
-  return { encounters: data || [], isLoading: isUserLoading || isLoading, error };
+  // Ordenamos en el cliente para evitar el error de índice de Firestore
+  const sortedData = useMemo(() => {
+    if (!data) return [];
+    return [...data].sort((a, b) => {
+        const dateA = new Date(a.fechaAtencion || 0).getTime();
+        const dateB = new Date(b.fechaAtencion || 0).getTime();
+        return dateB - dateA;
+    });
+  }, [data]);
+
+  return { encounters: sortedData, isLoading: isUserLoading || isLoading, error };
 }
