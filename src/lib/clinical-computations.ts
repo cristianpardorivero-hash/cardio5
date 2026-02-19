@@ -172,22 +172,23 @@ export function computeClinicalStatus(
   const simulationDate = startOfDay(new Date(2026, 1, 18)); 
 
   const sortedByDate = [...encounters].sort((a, b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime());
-  
-  // Riesgo Cardiovascular
-  const lastRiskEntry = sortedByDate.find(e => e.riesgoCardiovascular && e.riesgoCardiovascular !== 'Desconocido');
-  if (lastRiskEntry?.riesgoCardiovascular) {
-    const r = lastRiskEntry.riesgoCardiovascular.toUpperCase();
-    if (r.includes('ALTO')) newPatientData.riskLevel = 'Alto';
-    else if (r.includes('MODERADO') || r.includes('MEDIO')) newPatientData.riskLevel = 'Moderado';
-    else if (r.includes('BAJO')) newPatientData.riskLevel = 'Bajo';
-  }
+  const mostRecentEncounter = sortedByDate[0];
+  const lastActivityDate = mostRecentEncounter?.fechaAtencion || patient.lastEncounterDate;
 
   // Función crítica: Define si un dato es válido (menos de 12 meses)
   const isVigenteData = (dateStr?: string | null) => {
     if (!dateStr) return false;
     if (dateStr.includes("Vigente")) return true;
 
-    const [y, m, d] = dateStr.split('-').map(Number);
+    const parts = dateStr.split('-');
+    // Manejar tanto YYYY-MM-DD como DD-MM-YYYY por seguridad
+    let y, m, d;
+    if (parts[0].length === 4) {
+      [y, m, d] = parts.map(Number);
+    } else {
+      [d, m, y] = parts.map(Number);
+    }
+    
     if (isNaN(y)) return false;
     const examDate = startOfDay(new Date(y, m - 1, d));
     const expiryDate = add(examDate, { months: 12 });
@@ -195,8 +196,17 @@ export function computeClinicalStatus(
   };
 
   // REGLA SOLICITADA: Inactivación automática por pérdida de seguimiento (12 meses)
-  if (!isVigenteData(newPatientData.lastEncounterDate)) {
+  if (!isVigenteData(lastActivityDate)) {
     newPatientData.status = 'Inactivo';
+  }
+
+  // Riesgo Cardiovascular
+  const lastRiskEntry = sortedByDate.find(e => e.riesgoCardiovascular && e.riesgoCardiovascular !== 'Desconocido');
+  if (lastRiskEntry?.riesgoCardiovascular) {
+    const r = lastRiskEntry.riesgoCardiovascular.toUpperCase();
+    if (r.includes('ALTO')) newPatientData.riskLevel = 'Alto';
+    else if (r.includes('MODERADO') || r.includes('MEDIO')) newPatientData.riskLevel = 'Moderado';
+    else if (r.includes('BAJO')) newPatientData.riskLevel = 'Bajo';
   }
 
   // Metas Diabetes: Solo si el dato tiene menos de 12 meses

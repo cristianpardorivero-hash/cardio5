@@ -1,4 +1,3 @@
-
 "use client";
 
 import type { Patient } from "@/lib/types";
@@ -16,7 +15,7 @@ import { Separator } from "@/components/ui/separator";
 import { 
   User, Cake, AlertTriangle, ShieldCheck, ShieldAlert, 
   HeartPulse, Droplet, Calendar, Stethoscope, Activity, 
-  Power, Apple, Info, Waves, Scale, Pill, Eye, Zap, FlaskConical
+  Power, Apple, Info, Waves, Scale, Pill, Eye, Zap, FlaskConical, Clock
 } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -25,6 +24,7 @@ import { doc } from "firebase/firestore";
 import { updateDocumentNonBlocking } from "@/firebase/non-blocking-updates";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { startOfDay, add, isAfter } from "date-fns";
 
 type PatientSummaryCardProps = {
   patient: Patient;
@@ -33,8 +33,13 @@ type PatientSummaryCardProps = {
 const formatDateLiteral = (dateStr?: string | null) => {
     if (!dateStr) return 'N/A';
     try {
-        const [y, m, d] = dateStr.split('-').map(Number);
-        const date = new Date(y, m - 1, d);
+        const parts = dateStr.split('-');
+        let date;
+        if (parts[0].length === 4) {
+          date = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
+        } else {
+          date = new Date(parseInt(parts[2]), parseInt(parts[1]) - 1, parseInt(parts[0]));
+        }
         return date.toLocaleDateString('es-CL', {
             day: '2-digit',
             month: '2-digit',
@@ -137,6 +142,25 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
   const firestore = useFirestore();
   const { toast } = useToast();
 
+  const simulationDate = startOfDay(new Date(2026, 1, 18));
+  
+  // Lógica de cálculo de estado visual inmediato
+  const isExpired = React.useMemo(() => {
+    if (!patient.lastEncounterDate) return true;
+    const parts = patient.lastEncounterDate.split('-');
+    let y, m, d;
+    if (parts[0].length === 4) {
+      [y, m, d] = parts.map(Number);
+    } else {
+      [d, m, y] = parts.map(Number);
+    }
+    const lastDate = startOfDay(new Date(y, m - 1, d));
+    const expiryDate = add(lastDate, { months: 12 });
+    return isAfter(simulationDate, expiryDate);
+  }, [patient.lastEncounterDate, simulationDate]);
+
+  const effectiveStatus = isExpired ? 'Inactivo' : patient.status;
+
   const getRiskVariant = (risk?: string): "destructive" | "secondary" | "default" => {
     if (risk === "Alto") return "destructive";
     if (risk === "Moderado") return "secondary";
@@ -172,11 +196,11 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
               alt={`Avatar de ${patient.nombre}`}
               width={96}
               height={96}
-              className={cn("rounded-full border-4 shadow-sm", patient.status === 'Inactivo' ? "grayscale opacity-50" : "border-primary/10")}
+              className={cn("rounded-full border-4 shadow-sm", effectiveStatus === 'Inactivo' ? "grayscale opacity-50" : "border-primary/10")}
               data-ai-hint={avatar.imageHint}
             />
-            {patient.status === 'Inactivo' && (
-              <Badge className="absolute bottom-0 right-0 bg-muted-foreground">Inactivo</Badge>
+            {effectiveStatus === 'Inactivo' && (
+              <Badge className="absolute bottom-0 right-0 bg-destructive text-white border-2 border-background">Inactivo</Badge>
             )}
           </div>
         )}
@@ -187,13 +211,25 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
                     Riesgo {patient.riskLevel}
                 </Badge>
             )}
-            <div className="flex items-center gap-3 bg-muted/40 px-4 py-2 rounded-full border shadow-inner">
-                <Label htmlFor="status-toggle" className="text-[10px] font-black uppercase tracking-widest cursor-pointer">Estado Activo</Label>
-                <Switch 
-                  id="status-toggle" 
-                  checked={patient.status !== 'Inactivo'} 
-                  onCheckedChange={handleStatusToggle}
-                />
+            
+            <div className={cn(
+              "flex flex-col items-center gap-2 p-3 rounded-2xl border w-full",
+              isExpired ? "bg-red-50 border-red-200" : "bg-muted/40"
+            )}>
+                <div className="flex items-center gap-3">
+                    <Label htmlFor="status-toggle" className="text-[10px] font-black uppercase tracking-widest cursor-pointer">Estado en Programa</Label>
+                    <Switch 
+                      id="status-toggle" 
+                      checked={effectiveStatus !== 'Inactivo'} 
+                      onCheckedChange={handleStatusToggle}
+                      disabled={isExpired}
+                    />
+                </div>
+                {isExpired && (
+                  <div className="flex items-center gap-1.5 text-[9px] text-red-600 font-bold uppercase animate-pulse">
+                    <Clock className="h-3 w-3" /> Pérdida de Seguimiento (>12 meses)
+                  </div>
+                )}
             </div>
         </CardDescription>
       </CardHeader>
