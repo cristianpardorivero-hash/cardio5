@@ -22,7 +22,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { 
   ChevronRight, Upload, Trash2, Loader2, ShieldCheck, ShieldAlert, 
-  AlertTriangle, UserCheck, UserMinus, Clock, FilterX, Search
+  AlertTriangle, UserCheck, UserMinus, Clock, FilterX, Search, FileDown
 } from "lucide-react";
 import { UploadDialog } from "@/components/upload/upload-dialog";
 import {
@@ -45,6 +45,8 @@ import {
 } from "@/components/ui/select";
 import { useUserProfile } from "@/hooks/use-user-profile";
 import { startOfDay, add, isAfter } from "date-fns";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
 
 type PatientsListClientProps = {
   patients: Patient[];
@@ -151,6 +153,58 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
     setRiskFilter("all");
   };
 
+  const handleExportPDF = () => {
+    const doc = new jsPDF();
+    const now = new Date().toLocaleDateString('es-CL');
+    
+    // Header
+    doc.setFontSize(18);
+    doc.text("NÓMINA DE PACIENTES PSCV", 14, 20);
+    doc.setFontSize(10);
+    doc.text(`Fecha de Emisión: ${now}`, 14, 28);
+    doc.text(`Institución: HCUREPTO`, 14, 33);
+    
+    // Filtros aplicados
+    let yPos = 40;
+    const filters = [];
+    if (searchTerm) filters.push(`Búsqueda: ${searchTerm}`);
+    if (statusFilter !== 'all') filters.push(`Estado: ${statusFilter}`);
+    if (htaFilter !== 'all') filters.push(`Comp. HTA: ${htaFilter}`);
+    if (dm2Filter !== 'all') filters.push(`Comp. DM2: ${dm2Filter}`);
+    if (riskFilter !== 'all') filters.push(`Riesgo: ${riskFilter}`);
+    
+    if (filters.length > 0) {
+        doc.setFontSize(9);
+        doc.setTextColor(100);
+        doc.text(`Filtros aplicados: ${filters.join(" | ")}`, 14, yPos);
+        yPos += 8;
+    }
+
+    autoTable(doc, {
+        startY: yPos,
+        head: [['Nombre', 'RUT', 'Estado', 'Comp. HTA', 'Comp. DM2', 'Riesgo CV']],
+        body: patients.map(p => {
+            const isExpired = checkIsExpired(p.lastEncounterDate);
+            const status = (p.status === 'Inactivo' || isExpired) ? 'Inactivo' : 'Activo';
+            const hta = isExpired ? 'Sin Datos' : (p.compensationHTA?.status || 'Sin Datos');
+            const dm2 = isExpired ? 'Sin Datos' : (p.compensationDM2?.status || 'Sin Datos');
+            return [
+                p.nombre,
+                p.id,
+                status,
+                hta,
+                dm2,
+                p.riskLevel || 'Desconocido'
+            ];
+        }),
+        theme: 'striped',
+        headStyles: { fillColor: [0, 150, 200] },
+        styles: { fontSize: 8 },
+    });
+
+    doc.save(`Nomina_Pacientes_PSCV_${now.replace(/\//g, '-')}.pdf`);
+  };
+
   const getRiskVariant = (
     risk?: "Bajo" | "Moderado" | "Alto" | "Desconocido"
   ): "default" | "secondary" | "destructive" => {
@@ -240,18 +294,24 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
         title="Pacientes"
         description="Explore y gestione los registros de todos los pacientes del programa."
       >
-        {!isProfileLoading && isAdmin && (
-          <div className="flex items-center gap-2">
-              <Button onClick={() => setIsUploadDialogOpen(true)}>
-                  <Upload className="mr-2 h-4 w-4" />
-                  Importar Datos
-              </Button>
-              <Button variant="destructive" onClick={() => setIsAlertOpen(true)} disabled={initialPatients.length === 0}>
-                  <Trash2 className="mr-2 h-4 w-4" />
-                  Eliminar Todo
-              </Button>
-          </div>
-        )}
+        <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={handleExportPDF} disabled={patients.length === 0}>
+                <FileDown className="mr-2 h-4 w-4" />
+                Exportar PDF
+            </Button>
+            {!isProfileLoading && isAdmin && (
+              <>
+                  <Button onClick={() => setIsUploadDialogOpen(true)}>
+                      <Upload className="mr-2 h-4 w-4" />
+                      Importar Datos
+                  </Button>
+                  <Button variant="destructive" onClick={() => setIsAlertOpen(true)} disabled={initialPatients.length === 0}>
+                      <Trash2 className="mr-2 h-4 w-4" />
+                      Eliminar Todo
+                  </Button>
+              </>
+            )}
+        </div>
       </PageHeader>
 
       <Card className="mb-6">
