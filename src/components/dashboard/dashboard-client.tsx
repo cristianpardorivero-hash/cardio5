@@ -145,12 +145,15 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     
     const total = activePatients.length;
     
-    // Búsqueda ESTRICTA por diagnóstico clínico en el historial (comorbilidades)
+    // Búsqueda por diagnóstico clínico específico "Hipertensión" o "Diabetes"
+    // Se utiliza normalización para asegurar que coincida independientemente de acentos
+    const normalize = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
     const hta = activePatients.filter(p => 
-      p.comorbidities?.some(c => c.toLowerCase().includes('hiperten'))
+      p.comorbidities?.some(c => normalize(c).includes('hipertension'))
     );
     const dm = activePatients.filter(p => 
-      p.comorbidities?.some(c => c.toLowerCase().includes('diabet'))
+      p.comorbidities?.some(c => normalize(c).includes('diabet'))
     );
     
     const htaComp = hta.filter(p => p.compensationHTA?.status === 'Compensado').length;

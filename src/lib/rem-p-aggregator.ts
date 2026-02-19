@@ -184,9 +184,10 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     const gender = p.sexo === "Masculino" ? "hombres" : "mujeres";
 
     // Búsqueda ESTRICTA por diagnóstico clínico histórico (comorbilidades)
-    const isDiabetic = p.comorbidities?.some(c => c.toLowerCase().includes('diabet'));
-    const isHypertensive = p.comorbidities?.some(c => c.toLowerCase().includes('hiperten'));
-    const isDislipidemic = p.comorbidities?.some(c => c.toLowerCase().includes('dislipid'));
+    // Se utiliza el término exacto "hipertension" normalizado
+    const isDiabetic = p.comorbidities?.some(c => normalizeStr(c).includes('diabet'));
+    const isHypertensive = p.comorbidities?.some(c => normalizeStr(c).includes('hipertension'));
+    const isDislipidemic = p.comorbidities?.some(c => normalizeStr(c).includes('dislipid'));
     
     const rcv = p.riskLevel;
 
