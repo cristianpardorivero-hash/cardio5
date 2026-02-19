@@ -20,7 +20,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { ChevronRight, Upload, Trash2, Loader2, ShieldCheck, ShieldAlert, AlertTriangle, UserCheck, UserMinus, Clock } from "lucide-react";
+import { 
+  ChevronRight, Upload, Trash2, Loader2, ShieldCheck, ShieldAlert, 
+  AlertTriangle, UserCheck, UserMinus, Clock, FilterX, Search
+} from "lucide-react";
 import { UploadDialog } from "@/components/upload/upload-dialog";
 import {
   AlertDialog,
@@ -32,7 +35,14 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Input } from "../ui/input";
+import { Input } from "@/components/ui/input";
+import { 
+  Select, 
+  SelectContent, 
+  SelectItem, 
+  SelectTrigger, 
+  SelectValue 
+} from "@/components/ui/select";
 import { useUserProfile } from "@/hooks/use-user-profile";
 import { startOfDay, add, isAfter } from "date-fns";
 
@@ -71,7 +81,13 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
   const [isDeleting, setIsDeleting] = React.useState(false);
   const [isAlertOpen, setIsAlertOpen] = React.useState(false);
   const [deletionStep, setDeletionStep] = React.useState('');
+  
+  // Estados para filtros
   const [searchTerm, setSearchTerm] = React.useState("");
+  const [statusFilter, setStatusFilter] = React.useState("all");
+  const [htaFilter, setHtaFilter] = React.useState("all");
+  const [dm2Filter, setDm2Filter] = React.useState("all");
+  const [riskFilter, setRiskFilter] = React.useState("all");
 
   const { isAdmin, isLoading: isProfileLoading } = useUserProfile();
   const firestore = useFirestore();
@@ -98,12 +114,42 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
   const patients = React.useMemo(() => {
     const lowercasedFilter = searchTerm.toLowerCase();
     return initialPatients.filter(patient => {
-        return (
-            patient.nombre.toLowerCase().includes(lowercasedFilter) ||
-            patient.id.includes(lowercasedFilter)
-        );
+        // Búsqueda por texto
+        const matchesSearch = patient.nombre.toLowerCase().includes(lowercasedFilter) ||
+                              patient.id.includes(lowercasedFilter);
+        
+        if (!matchesSearch) return false;
+
+        // Regla proactiva de 12 meses
+        const isExpired = checkIsExpired(patient.lastEncounterDate);
+        const effectiveStatus = (patient.status === 'Inactivo' || isExpired) ? 'Inactivo' : 'Activo';
+
+        // Filtro por Estado
+        if (statusFilter !== 'all' && effectiveStatus !== statusFilter) return false;
+
+        // Filtro por Compensación HTA
+        const effectiveHtaStatus = isExpired ? 'Sin Datos' : (patient.compensationHTA?.status || 'Sin Datos');
+        if (htaFilter !== 'all' && effectiveHtaStatus !== htaFilter) return false;
+
+        // Filtro por Compensación DM2
+        const effectiveDm2Status = isExpired ? 'Sin Datos' : (patient.compensationDM2?.status || 'Sin Datos');
+        if (dm2Filter !== 'all' && effectiveDm2Status !== dm2Filter) return false;
+
+        // Filtro por Riesgo CV
+        const effectiveRisk = patient.riskLevel || 'Desconocido';
+        if (riskFilter !== 'all' && effectiveRisk !== riskFilter) return false;
+
+        return true;
     });
-  }, [initialPatients, searchTerm]);
+  }, [initialPatients, searchTerm, statusFilter, htaFilter, dm2Filter, riskFilter, checkIsExpired]);
+
+  const clearFilters = () => {
+    setSearchTerm("");
+    setStatusFilter("all");
+    setHtaFilter("all");
+    setDm2Filter("all");
+    setRiskFilter("all");
+  };
 
   const getRiskVariant = (
     risk?: "Bajo" | "Moderado" | "Alto" | "Desconocido"
@@ -121,9 +167,7 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
   };
   
   const handleDeleteAll = async () => {
-    if (!firestore) {
-        throw new Error("Firestore no está disponible.");
-    }
+    if (!firestore) return;
     
     const allDocsToDelete: DocumentReference<any>[] = [];
     const BATCH_SIZE = 499;
@@ -134,7 +178,7 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
         let patientCount = 0;
         for (const patientDoc of patientsSnapshot.docs) {
             patientCount++;
-            setDeletionStep(`Recolectando controles del paciente ${patientCount}/${patientsSnapshot.size}...`);
+            setDeletionStep(`Recolectando controles ${patientCount}/${patientsSnapshot.size}...`);
             const encountersSnapshot = await getDocs(collection(firestore, `patients/${patientDoc.id}/encounters`));
             encountersSnapshot.docs.forEach(doc => allDocsToDelete.push(doc.ref));
             allDocsToDelete.push(patientDoc.ref);
@@ -162,15 +206,10 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
         deletePromises.push(batch.commit());
     }
 
-    setDeletionStep(`Eliminando ${allDocsToDelete.length} documentos en ${deletePromises.length} lote(s)...`);
-    
+    setDeletionStep(`Eliminando ${allDocsToDelete.length} documentos...`);
     await Promise.all(deletePromises);
     
-    toast({
-        title: "Éxito",
-        description: `Se han eliminado todos los datos de la aplicación.`,
-    });
-    
+    toast({ title: "Éxito", description: `Se han eliminado todos los datos.` });
     refetchPatients();
   };
 
@@ -184,7 +223,7 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
         toast({
             variant: "destructive",
             title: "Error al Eliminar",
-            description: error.message || "No se pudieron eliminar los registros. Por favor, intente de nuevo.",
+            description: error.message || "No se pudieron eliminar los registros.",
         });
     } finally {
         setIsDeleting(false);
@@ -193,6 +232,7 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
     }
   };
 
+  const hasActiveFilters = searchTerm !== "" || statusFilter !== "all" || htaFilter !== "all" || dm2Filter !== "all" || riskFilter !== "all";
 
   return (
     <>
@@ -213,13 +253,81 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
           </div>
         )}
       </PageHeader>
-      <Card>
+
+      <Card className="mb-6">
         <CardContent className="p-4 space-y-4">
-          <Input 
-            placeholder="Buscar por nombre o RUT..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
+          <div className="flex flex-col md:flex-row gap-4">
+            <div className="relative flex-1">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Input 
+                placeholder="Buscar por nombre o RUT..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-9"
+              />
+            </div>
+            
+            <div className="flex flex-wrap gap-2">
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger className="w-[140px]">
+                  <SelectValue placeholder="Estado" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos (Estado)</SelectItem>
+                  <SelectItem value="Activo">Activos</SelectItem>
+                  <SelectItem value="Inactivo">Inactivos</SelectItem>
+                </SelectContent>
+              </Select>
+
+              <Select value={htaFilter} onValueChange={setHtaFilter}>
+                <SelectTrigger className="w-[160px]">
+                  <SelectValue placeholder="Comp. HTA" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos (HTA)</SelectItem>
+                  <SelectItem value="Compensado">Compensados</SelectItem>
+                  <SelectItem value="No Compensado">No Compensados</SelectItem>
+                  <SelectItem value="Sin Datos">Sin Datos</SelectItem>
+                </SelectContent>
+              </Select>
+
+              <Select value={dm2Filter} onValueChange={setDm2Filter}>
+                <SelectTrigger className="w-[160px]">
+                  <SelectValue placeholder="Comp. DM2" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos (DM2)</SelectItem>
+                  <SelectItem value="Compensado">Compensados</SelectItem>
+                  <SelectItem value="No Compensado">No Compensados</SelectItem>
+                  <SelectItem value="Sin Datos">Sin Datos</SelectItem>
+                </SelectContent>
+              </Select>
+
+              <Select value={riskFilter} onValueChange={setRiskFilter}>
+                <SelectTrigger className="w-[140px]">
+                  <SelectValue placeholder="Riesgo CV" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos (Riesgo)</SelectItem>
+                  <SelectItem value="Bajo">Bajo</SelectItem>
+                  <SelectItem value="Moderado">Moderado</SelectItem>
+                  <SelectItem value="Alto">Alto</SelectItem>
+                  <SelectItem value="Desconocido">Desconocido</SelectItem>
+                </SelectContent>
+              </Select>
+
+              {hasActiveFilters && (
+                <Button variant="ghost" onClick={clearFilters} size="icon" title="Limpiar filtros">
+                  <FilterX className="h-4 w-4" />
+                </Button>
+              )}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="p-0">
           <div className="border rounded-lg overflow-hidden">
             <Table>
               <TableHeader>
@@ -229,9 +337,7 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
                   <TableHead>Comp. HTA</TableHead>
                   <TableHead>Comp. DM2</TableHead>
                   <TableHead>Riesgo CV</TableHead>
-                  <TableHead>
-                    <span className="sr-only">Acciones</span>
-                  </TableHead>
+                  <TableHead className="text-right">Ficha</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -244,8 +350,8 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
                       <TableRow key={patient.id} className={effectiveInactive ? "opacity-60 bg-muted/20" : ""}>
                         <TableCell className="font-medium">
                           <div className="flex flex-col">
-                            <span className={effectiveInactive ? "line-through text-muted-foreground" : ""}>{patient.nombre}</span>
-                            <span className="text-xs text-muted-foreground">
+                            <span className={effectiveInactive ? "line-through text-muted-foreground font-bold" : "font-bold"}>{patient.nombre}</span>
+                            <span className="text-[10px] text-muted-foreground">
                               RUT: {patient.id}
                             </span>
                           </div>
@@ -254,14 +360,14 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
                           <StatusBadge status={patient.status} isExpired={isExpired} />
                         </TableCell>
                         <TableCell>
-                          <CompensationBadge status={isExpired ? 'Sin Datos' : patient.compensationHTA?.status} />
+                          <CompensationBadge status={isExpired ? 'Sin Datos' : (patient.compensationHTA?.status || 'Sin Datos')} />
                         </TableCell>
                         <TableCell>
-                          <CompensationBadge status={isExpired ? 'Sin Datos' : patient.compensationDM2?.status} />
+                          <CompensationBadge status={isExpired ? 'Sin Datos' : (patient.compensationDM2?.status || 'Sin Datos')} />
                         </TableCell>
                         <TableCell>
-                          <Badge variant={getRiskVariant(patient.riskLevel as any)}>
-                             {patient.riskLevel || 'N/A'}
+                          <Badge variant={getRiskVariant(patient.riskLevel as any)} className="font-bold">
+                             {patient.riskLevel || 'Desconocido'}
                           </Badge>
                         </TableCell>
                         <TableCell className="text-right">
@@ -277,8 +383,11 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
                   })
                 ) : (
                   <TableRow>
-                      <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
-                          No hay pacientes registrados. Sube un archivo para empezar.
+                      <TableCell colSpan={6} className="h-32 text-center text-muted-foreground">
+                          <div className="flex flex-col items-center gap-2">
+                            <AlertTriangle className="h-8 w-8 opacity-20" />
+                            <p>No se encontraron pacientes con los filtros seleccionados.</p>
+                          </div>
                       </TableCell>
                   </TableRow>
                 )}
@@ -287,6 +396,7 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
           </div>
         </CardContent>
       </Card>
+      
       <UploadDialog isOpen={isUploadDialogOpen} onOpenChange={setIsUploadDialogOpen} />
       
       <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
@@ -296,7 +406,7 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
               <AlertDialogHeader>
                   <AlertDialogTitle>Eliminando Datos</AlertDialogTitle>
                   <AlertDialogDescription>
-                      Por favor, espera. Esta operación puede tardar varios minutos y no se puede deshacer.
+                      Por favor, espera. Esta operación puede tardar varios minutos.
                   </AlertDialogDescription>
               </AlertDialogHeader>
               <div className="flex items-center justify-center gap-4 py-4">
@@ -309,8 +419,7 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
               <AlertDialogHeader>
                 <AlertDialogTitle>¿Estás absolutamente seguro?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Esta acción es irreversible y eliminará permanentemente los
-                  {' '}<strong>{initialPatients.length}</strong> pacientes y todos sus controles de la base de datos.
+                  Esta acción es irreversible y eliminará todos los pacientes y sus controles.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
