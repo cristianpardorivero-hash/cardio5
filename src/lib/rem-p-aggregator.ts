@@ -1,5 +1,5 @@
-
 import type { Patient } from "@/lib/types";
+import { isBefore, startOfDay, subMonths } from "date-fns";
 
 export const ageGroups = [
   "15-19",
@@ -116,8 +116,15 @@ const normalizeStr = (s: string): string =>
 
 export const aggregateRemPData = (patients: Patient[]): RemPData => {
   const data = createReportSections();
+  const simulationDate = startOfDay(new Date(2026, 1, 18));
+  const dateLimit = subMonths(simulationDate, 12);
 
-  const activePatients = patients.filter(p => p.status !== 'Inactivo');
+  // REGLA: Solo se consideran pacientes que tengan registro en los últimos 12 meses
+  const activePatients = patients.filter(p => {
+      if (p.status === 'Inactivo') return false;
+      if (!p.lastEncounterDate) return false;
+      return !isBefore(startOfDay(new Date(p.lastEncounterDate)), dateLimit);
+  });
 
   const increment = (concept: ConceptData, ageGroup: AgeGroup, gender: "hombres" | "mujeres") => {
     concept.total[gender]++;
@@ -159,7 +166,7 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     if (p.riskLevel === "Moderado") inc(secA, "Moderado", ageGroup, gender);
     if (p.riskLevel === "Alto") inc(secA, "Alto", ageGroup, gender);
 
-    // SECCIÓN B
+    // SECCIÓN B (Aquí las compensaciones ya vienen filtradas por vigencia desde el objeto Patient)
     const secB = data.sections.B;
     if (isHypertensive && p.compensationHTA?.status === 'Compensado') {
         inc(secB, "Personas con Hipertensión Compensada (PA según edad)", ageGroup, gender);

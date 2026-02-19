@@ -1,4 +1,3 @@
-
 'use client';
 
 import type { Patient, Encounter, ClinicalRules, StaffType } from './types';
@@ -184,8 +183,9 @@ export function computeClinicalStatus(
     else if (r.includes('BAJO')) newPatientData.riskLevel = 'Bajo';
   }
 
-  const isVigente = (dateStr: string) => {
-    // Si es el valor especial "Vigente", se asume vigente por defecto
+  // Función crítica: Define si un dato es válido (menos de 12 meses)
+  const isVigenteData = (dateStr?: string | null) => {
+    if (!dateStr) return false;
     if (dateStr.includes("Vigente")) return true;
 
     const [y, m, d] = dateStr.split('-').map(Number);
@@ -195,12 +195,12 @@ export function computeClinicalStatus(
     return !isAfter(simulationDate, expiryDate);
   };
 
-  // Metas Diabetes
+  // Metas Diabetes: Solo si el dato tiene menos de 12 meses
   const lastHba1c = getLatestEncounterWithValue(encounters, 'resultadoHemoglobinaGlicosilada');
   if (lastHba1c && lastHba1c.resultadoHemoglobinaGlicosilada != null) {
     const val = lastHba1c.resultadoHemoglobinaGlicosilada;
     const meta = edad >= 80 ? rules.metasDM2.mayorIgual80.hba1c : rules.metasDM2.menor80.hba1c;
-    const vigente = isVigente(lastHba1c.fechaAtencion);
+    const vigente = isVigenteData(lastHba1c.fechaAtencion);
     
     newPatientData.compensationDM2 = { 
         status: !vigente ? 'Sin Datos' : (val < meta ? 'Compensado' : 'No Compensado'), 
@@ -208,15 +208,17 @@ export function computeClinicalStatus(
         goal: `<${meta}%`, 
         date: lastHba1c.fechaAtencion 
     };
+  } else {
+    newPatientData.compensationDM2 = { status: 'Sin Datos' };
   }
 
-  // Metas Hipertensión
+  // Metas Hipertensión: Solo si el dato tiene menos de 12 meses
   const lastPA = getLatestEncounterWithValue(encounters, 'presionSistolica');
   if (lastPA && lastPA.presionSistolica != null && lastPA.presionDiastolica != null) {
     const pas = lastPA.presionSistolica;
     const pad = lastPA.presionDiastolica;
     const meta = edad >= 80 ? rules.metasHTA.mayorIgual80 : rules.metasHTA.menor80;
-    const vigente = isVigente(lastPA.fechaAtencion);
+    const vigente = isVigenteData(lastPA.fechaAtencion);
     
     newPatientData.compensationHTA = { 
         status: !vigente ? 'Sin Datos' : (pas < meta.pas && pad < meta.pad ? 'Compensado' : 'No Compensado'), 
@@ -225,6 +227,8 @@ export function computeClinicalStatus(
         goal: `<${meta.pas}/${meta.pad}`, 
         date: lastPA.fechaAtencion 
     };
+  } else {
+    newPatientData.compensationHTA = { status: 'Sin Datos' };
   }
 
   // Vigencias de Exámenes

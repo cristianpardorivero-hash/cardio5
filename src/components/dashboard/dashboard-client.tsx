@@ -1,4 +1,3 @@
-
 "use client";
 
 import * as React from "react";
@@ -203,9 +202,13 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
       let dmComp = 0;
 
       patientsInvolved.forEach(p => {
-        // Encontrar el último control de este paciente antes o durante este mes
+        // Encontrar el último control de este paciente antes o durante este mes (máximo 12 meses atrás)
+        const dateLimit = subMonths(monthEnd, 12);
+        
         const lastEncBeforeMonth = allEncounters
-          .filter(e => e.patientId === p.id && isBefore(startOfDay(new Date(e.fechaAtencion)), add(monthEnd, {days: 1})))
+          .filter(e => e.patientId === p.id && 
+                       isBefore(startOfDay(new Date(e.fechaAtencion)), add(monthEnd, {days: 1})) &&
+                       !isBefore(startOfDay(new Date(e.fechaAtencion)), dateLimit))
           .sort((a, b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
 
         if (!lastEncBeforeMonth) return;
@@ -255,7 +258,15 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
   } satisfies ChartConfig;
 
   const stats = React.useMemo(() => {
-    const activePatients = patients.filter(p => p.status !== 'Inactivo');
+    // REGLA: "Bajo Control" significa activo Y con registro en los últimos 12 meses
+    const dateLimit = subMonths(simulationDate, 12);
+    
+    const activePatients = patients.filter(p => {
+      if (p.status === 'Inactivo') return false;
+      if (!p.lastEncounterDate) return false;
+      return !isBefore(startOfDay(new Date(p.lastEncounterDate)), dateLimit);
+    });
+
     const total = activePatients.length;
     
     const hta = activePatients.filter(p => containsDiagnostic(p, 'hipertension'));
@@ -300,7 +311,7 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
       ecgVigentes,
       foVigentes
     };
-  }, [patients]);
+  }, [patients, simulationDate]);
 
   return (
     <div className="space-y-12 pb-20">
@@ -314,7 +325,7 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
         <IndicatorCard
             title="Población Bajo Control"
             value={stats.total.toString()}
-            description="Pacientes con ingreso activo"
+            description="Pacientes con registro vigente (<12 meses)"
             icon={Users}
         />
         <IndicatorCard
