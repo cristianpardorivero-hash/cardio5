@@ -145,11 +145,13 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     
     const total = activePatients.length;
     
-    // Búsqueda más robusta de comorbilidades (case-insensitive y parcial)
+    // Búsqueda robusta: Si tiene compensación calculada O el diagnóstico en comorbilidades
     const hta = activePatients.filter(p => 
+      (p.compensationHTA && p.compensationHTA.status !== 'Sin Datos') ||
       p.comorbidities?.some(c => c.toLowerCase().includes('hiperten'))
     );
     const dm = activePatients.filter(p => 
+      (p.compensationDM2 && p.compensationDM2.status !== 'Sin Datos') ||
       p.comorbidities?.some(c => c.toLowerCase().includes('diabet'))
     );
     
@@ -211,14 +213,14 @@ export function DashboardClient({ patients }: DashboardClientProps) {
         />
         <IndicatorCard
             title="Compensación P.A. (12m)"
-            value={`${stats.htaPercent.toFixed(0)}%`}
+            value={`${stats.htaPercent.toFixed(1)}%`}
             description={`${stats.htaComp} de ${stats.totalHTA} compensados`}
             icon={ShieldCheck}
             variant="success"
         />
         <IndicatorCard
             title="Compensación HbA1c (12m)"
-            value={`${stats.dmPercent.toFixed(0)}%`}
+            value={`${stats.dmPercent.toFixed(1)}%`}
             description={`${stats.dmComp} de ${stats.totalDM} compensados`}
             icon={TrendingUp}
             variant="success"
