@@ -59,6 +59,7 @@ export const patientSchema = z.object({
   lastEncounterDate: z.string().optional().nullable(),
   primaryDiagnoses: z.array(z.string()).optional(),
   comorbidities: z.array(z.string()).optional(),
+  medications: z.array(z.string()).optional(),
   createdAt: z.any().optional(),
   updatedAt: z.any().optional(),
   avatarId: z.string(),
@@ -99,6 +100,7 @@ export const encounterSchema = z.object({
   vigenciaFondoOjo: z.string().optional().nullable(),
 
   diagnosticos: z.array(z.string()).optional(),
+  medications: z.array(z.string()).optional(),
   riesgoCardiovascular: z.string().optional().nullable(),
   usandoProtocoloHearts: z.boolean().optional(),
 
@@ -153,11 +155,11 @@ export const clinicalRulesSchema = z.object({
     fondoOjoMeses: z.number(),
     ventanaProximoVencerDias: z.number(),
   }),
-  frecuenciaCitasMeses: z.object({
+  frecuenciaCitasMeses: {
     Bajo: z.number(),
     Moderado: z.number(),
     Alto: z.number(),
-  }),
+  },
   updatedAt: z.any(),
 });
 

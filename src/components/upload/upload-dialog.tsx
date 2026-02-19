@@ -40,7 +40,6 @@ const normalizeHeader = (s: string): string =>
 const getCell = (row: any, rowKeyMap: Map<string, string>, expectedHeader: string): any => {
     const normalizedExpected = normalizeHeader(expectedHeader);
     
-    // Mapeo directo para las columnas exactas proporcionadas por el usuario
     const directMappings: Record<string, string> = {
         "paciente": "Paciente",
         "f atencion": "F.Atención",
@@ -66,13 +65,13 @@ const getCell = (row: any, rowKeyMap: Map<string, string>, expectedHeader: strin
         "diabetes": "Diabetes",
         "hipertension": "Hipertensión",
         "dislipidemia": "Dislipidemia",
-        "obesidad": "Obesidad"
+        "obesidad": "Obesidad",
+        "medicamentos": "Medicamentos"
     };
 
     const targetKey = directMappings[normalizedExpected];
     if (targetKey && row[targetKey] !== undefined) return row[targetKey];
 
-    // Fallback a búsqueda por normalización si no hay mapeo directo
     for (const [normalizedKey, originalKey] of rowKeyMap.entries()) {
         if (normalizedKey === normalizedExpected) return row[originalKey];
     }
@@ -91,34 +90,25 @@ const parseDate = (val: any): string | undefined => {
   if (!val) return undefined;
   let date: Date | undefined;
   
-  // Caso 1: Número de serie de Excel
   if (typeof val === 'number') {
     date = new Date(Math.round((val - 25569) * 864e5));
-    // Ajuste para evitar desfase UTC en seriales de Excel locales
     const offset = date.getTimezoneOffset() * 60000;
     date = new Date(date.getTime() + offset);
   } 
-  // Caso 2: String
   else if (typeof val === 'string') {
     const s = val.trim();
     const parts = s.split(/[\/\-]/);
-    
-    // DD/MM/YYYY o YYYY-MM-DD
     if (parts.length === 3) {
-      if (parts[0].length === 4) { // YYYY-MM-DD
+      if (parts[0].length === 4) {
         date = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
-      } else { // DD/MM/YYYY
+      } else {
         date = new Date(parseInt(parts[2]), parseInt(parts[1]) - 1, parseInt(parts[0]));
       }
     } else {
       const tempDate = new Date(s);
       if (!isNaN(tempDate.getTime())) {
-          if (s.includes('-') && !s.includes('T')) {
-            const offset = tempDate.getTimezoneOffset() * 60000;
-            date = new Date(tempDate.getTime() + offset);
-          } else {
-            date = tempDate;
-          }
+          const offset = tempDate.getTimezoneOffset() * 60000;
+          date = new Date(tempDate.getTime() + offset);
       }
     }
   } 
@@ -210,6 +200,9 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                 continue;
             }
 
+            const medsRaw = getCell(row, rowKeyMap, "Medicamentos");
+            const medications = medsRaw ? String(medsRaw).split(',').map(m => m.trim()).filter(m => m !== '') : [];
+
             const encounterId = doc(collection(firestore, `patients/${rut}/encounters`)).id;
             
             const encounter: Encounter = {
@@ -232,6 +225,10 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                 hipertension: isValueTrue(getCell(row, rowKeyMap, "Hipertensión")) ? "Hipertensión" : null,
                 dislipidemia: isValueTrue(getCell(row, rowKeyMap, "Dislipidemia")) ? "Dislipidemia" : null,
                 obesidad: isValueTrue(getCell(row, rowKeyMap, "Obesidad")) ? "Obesidad" : null,
+                medications: medications,
+                fechaUltimoElectrocardiograma: parseDate(getCell(row, rowKeyMap, "Fecha Último Electrocardiograma")),
+                fechaUltimoRAC: parseDate(getCell(row, rowKeyMap, "Razón Albúmina Creatinina (RAC)")),
+                vigenciaFondoOjo: parseDate(getCell(row, rowKeyMap, "Vigencia Fondo de Ojo")),
                 createdAt: serverTimestamp(),
                 importBatchId: importId,
                 patientName: String(getCell(row, rowKeyMap, "Paciente") || ''),
@@ -298,7 +295,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     
     try {
         await Promise.all(writePromises);
-        addLog(`Importación completada para ${patientRuts.length} pacientes.`);
+        addLog(`Importación completada.`);
         await updateDoc(importRef, { status: 'Terminado', errorCount });
     } catch(e: any) {
         addLog(`Error en carga: ${e.message}`);
@@ -341,7 +338,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         <DialogHeader>
           <DialogTitle>Importar Controles de Pacientes</DialogTitle>
           <DialogDescription>
-            Sube el archivo Excel con las columnas estándar. El sistema calculará automáticamente la compensación y los próximos controles.
+            Sube el archivo Excel. El sistema detectará medicamentos, diagnósticos y vigencias automáticamente.
           </DialogDescription>
         </DialogHeader>
 

@@ -5,26 +5,78 @@ import { usePatient, usePatientEncounters } from "@/hooks/use-patients";
 import { notFound, useParams } from "next/navigation";
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Loader2, TrendingUp } from 'lucide-react';
+import { ArrowLeft, Loader2, TrendingUp, FileText, Download } from 'lucide-react';
 import { PageHeader } from "@/components/shared/page-header";
 import { PatientSummaryCard } from '@/components/patients/patient-summary-card';
 import { EncounterCard } from '@/components/patients/encounter-card';
 import { HistoricalDataChart } from '@/components/patients/historical-data-chart';
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
 
 export default function PatientPage() {
   const params = useParams();
   const rawId = params?.id;
-  // Normalizamos el ID de la URL
   const patientId = rawId ? decodeURIComponent(rawId as string) : null;
   
   const [isChartOpen, setIsChartOpen] = React.useState(false);
-
-  // Pasamos patientId o undefined para que usePatient maneje el estado de carga
   const { patient, loading: loadingPatient } = usePatient(patientId || undefined);
   const { encounters, loading: loadingEncounters } = usePatientEncounters(patientId || undefined);
 
-  // Mientras el patientId no se resuelva de useParams o el paciente esté cargando, mostramos el loader
   const isLoading = !patientId || loadingPatient || loadingEncounters;
+
+  const handleExportPDF = () => {
+    if (!patient) return;
+    const doc = new jsPDF();
+    
+    // Header
+    doc.setFontSize(18);
+    doc.text("RESUMEN CLÍNICO PSCV", 14, 20);
+    doc.setFontSize(10);
+    doc.text(`Institución: HCUREPTO`, 14, 26);
+    doc.text(`Fecha de Emisión: ${new Date().toLocaleDateString('es-CL')}`, 14, 30);
+    
+    // Patient Details
+    doc.setFontSize(12);
+    doc.text("DATOS DEL PACIENTE", 14, 40);
+    doc.setFontSize(10);
+    doc.text(`Nombre: ${patient.nombre}`, 14, 46);
+    doc.text(`RUT: ${patient.id}`, 14, 52);
+    doc.text(`Sexo: ${patient.sexo || 'N/A'}`, 14, 58);
+    doc.text(`Edad: ${patient.edadAnos || 'N/A'} años`, 14, 64);
+    doc.text(`Riesgo Cardiovascular: ${patient.riskLevel || 'Desconocido'}`, 14, 70);
+
+    // Clinical Status
+    autoTable(doc, {
+        startY: 76,
+        head: [['Parámetro', 'Valor', 'Estado', 'Meta', 'Fecha']],
+        body: [
+            ['Presión Arterial', `${patient.compensationHTA?.value || 'N/A'}/${patient.compensationHTA?.value2 || ''}`, patient.compensationHTA?.status || 'N/A', patient.compensationHTA?.goal || 'N/A', patient.compensationHTA?.date || 'N/A'],
+            ['Hemoglobina Glic.', `${patient.compensationDM2?.value || 'N/A'}%`, patient.compensationDM2?.status || 'N/A', patient.compensationDM2?.goal || 'N/A', patient.compensationDM2?.date || 'N/A']
+        ],
+        theme: 'striped',
+        headStyles: { fillColor: [0, 150, 200] }
+    });
+
+    // Medications
+    if (patient.medications && patient.medications.length > 0) {
+        doc.setFontSize(12);
+        const finalY = (doc as any).lastAutoTable.finalY + 10;
+        doc.text("TRATAMIENTO FARMACOLÓGICO", 14, finalY);
+        doc.setFontSize(10);
+        doc.text(patient.medications.join(", "), 14, finalY + 6, { maxWidth: 180 });
+    }
+
+    // Next Controls
+    const controlsY = (doc as any).lastAutoTable.finalY + 30;
+    doc.setFontSize(12);
+    doc.text("PRÓXIMOS CONTROLES PROGRAMADOS", 14, controlsY);
+    doc.setFontSize(10);
+    doc.text(`Médico: ${patient.nextControls?.medico || 'No programado'}`, 14, controlsY + 6);
+    doc.text(`Enfermera: ${patient.nextControls?.enfermera || 'No programada'}`, 14, controlsY + 12);
+    doc.text(`Nutricionista: ${patient.nextControls?.nutricionista || 'No programada'}`, 14, controlsY + 18);
+
+    doc.save(`Ficha_${patient.id}_PSCV.pdf`);
+  };
 
   if (isLoading) {
     return (
@@ -37,7 +89,6 @@ export default function PatientPage() {
     );
   }
 
-  // Solo disparamos notFound si la carga terminó (isLoading=false), tenemos un ID y el paciente es nulo
   if (patientId && !patient) {
     notFound();
   }
@@ -50,12 +101,18 @@ export default function PatientPage() {
         title={patient?.nombre || "Sin Nombre"}
         description={`RUT: ${patient?.id}`}
       >
-        <Button variant="outline" asChild>
-          <Link href="/patients">
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Volver a la lista
-          </Link>
-        </Button>
+        <div className="flex gap-2">
+            <Button variant="outline" onClick={handleExportPDF}>
+                <FileText className="mr-2 h-4 w-4" />
+                Exportar Resumen PDF
+            </Button>
+            <Button variant="outline" asChild>
+                <Link href="/patients">
+                    <ArrowLeft className="mr-2 h-4 w-4" />
+                    Volver a la lista
+                </Link>
+            </Button>
+        </div>
       </PageHeader>
       
       <div className="grid gap-6 lg:grid-cols-12">

@@ -1,11 +1,10 @@
 'use client';
 
 import type { Patient, Encounter, ClinicalRules, StaffType } from './types';
-import { add, isAfter, startOfDay } from 'date-fns';
+import { add, isAfter, startOfDay, differenceInDays } from 'date-fns';
 
 /**
  * Normaliza el tipo de funcionario basándose en el string raw.
- * Reconoce "MEDICO", "ENFERMERA (O)", "NUTRICIONISTA".
  */
 function normalizeStaffType(raw: string): StaffType {
   if (!raw) return null;
@@ -20,9 +19,6 @@ function normalizeStaffType(raw: string): StaffType {
   return null;
 }
 
-/**
- * Obtiene las últimas fechas de atención por cada tipo de profesional relevante para alternancia.
- */
 function getLatestDates(encounters: Encounter[]) {
   const latest = {
     ultimaMedico: null as string | null,
@@ -55,9 +51,6 @@ function getLatestDates(encounters: Encounter[]) {
   return latest;
 }
 
-/**
- * Algoritmo PSCV de Alternancia Médico/Enfermera + Nutricionista.
- */
 function computeNextControls(risk: string | null, dates: ReturnType<typeof getLatestDates>) {
   const { ultimaMedico, ultimaEnfermera, ultimaCualquiera } = dates;
 
@@ -138,6 +131,25 @@ function getLatestEncounterWithValue<K extends keyof Encounter>(
     .sort((a, b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
 }
 
+function computeVigencia(lastDateStr: string | null | undefined, monthsVigencia: number, simulationDate: Date) {
+    if (!lastDateStr) return { status: 'Sin Registro' as const, dueDate: null };
+    
+    const [y, m, d] = lastDateStr.split('-').map(Number);
+    const lastDate = startOfDay(new Date(y, m - 1, d));
+    const dueDate = add(lastDate, { months: monthsVigencia });
+    
+    const daysUntilDue = differenceInDays(dueDate, simulationDate);
+    
+    let status: 'Vigente' | 'Próximo a Vencer' | 'Atrasado' = 'Vigente';
+    if (isAfter(simulationDate, dueDate)) {
+        status = 'Atrasado';
+    } else if (daysUntilDue <= 30) {
+        status = 'Próximo a Vencer';
+    }
+    
+    return { status, lastDate: lastDateStr, dueDate: dueDate.toISOString().split('T')[0] };
+}
+
 export function computeClinicalStatus(
     patient: Patient, 
     encounters: Encounter[], 
@@ -149,8 +161,9 @@ export function computeClinicalStatus(
   const simulationDate = startOfDay(new Date(2026, 1, 18)); 
 
   const sortedByDate = [...encounters].sort((a, b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime());
-  const lastRiskEntry = sortedByDate.find(e => e.riesgoCardiovascular && e.riesgoCardiovascular !== 'Desconocido');
   
+  // Riesgo Cardiovascular
+  const lastRiskEntry = sortedByDate.find(e => e.riesgoCardiovascular && e.riesgoCardiovascular !== 'Desconocido');
   if (lastRiskEntry?.riesgoCardiovascular) {
     const r = lastRiskEntry.riesgoCardiovascular.toUpperCase();
     if (r.includes('ALTO')) newPatientData.riskLevel = 'Alto';
@@ -165,6 +178,7 @@ export function computeClinicalStatus(
     return !isAfter(simulationDate, expiryDate);
   };
 
+  // Metas Diabetes
   const lastHba1c = getLatestEncounterWithValue(encounters, 'resultadoHemoglobinaGlicosilada');
   if (lastHba1c && lastHba1c.resultadoHemoglobinaGlicosilada != null) {
     const val = lastHba1c.resultadoHemoglobinaGlicosilada;
@@ -179,6 +193,7 @@ export function computeClinicalStatus(
     };
   }
 
+  // Metas Hipertensión
   const lastPA = getLatestEncounterWithValue(encounters, 'presionSistolica');
   if (lastPA && lastPA.presionSistolica != null && lastPA.presionDiastolica != null) {
     const pas = lastPA.presionSistolica;
@@ -195,8 +210,21 @@ export function computeClinicalStatus(
     };
   }
 
-  // Agregación de Comorbilidades
+  // Vigencias de Exámenes
+  const lastECG = getLatestEncounterWithValue(encounters, 'fechaUltimoElectrocardiograma');
+  const lastRAC = getLatestEncounterWithValue(encounters, 'fechaUltimoRAC');
+  const lastFO = sortedByDate.find(e => e.vigenciaFondoOjo && e.vigenciaFondoOjo !== '');
+
+  newPatientData.vigencias = {
+    ecg: computeVigencia(lastECG?.fechaUltimoElectrocardiograma, rules.vigencias.ecgMeses, simulationDate),
+    rac: computeVigencia(lastRAC?.fechaUltimoRAC || lastRAC?.fechaAtencion, rules.vigencias.racMeses, simulationDate),
+    fondoOjo: computeVigencia(lastFO?.vigenciaFondoOjo || lastFO?.fechaAtencion, rules.vigencias.fondoOjoMeses, simulationDate),
+  };
+
+  // Agregación de Comorbilidades y Medicamentos
   const comorbiditiesSet = new Set<string>();
+  const medsSet = new Set<string>();
+  
   encounters.forEach(e => {
     if (e.diabetes) comorbiditiesSet.add('Diabetes');
     if (e.hipertension) comorbiditiesSet.add('Hipertensión');
@@ -206,19 +234,16 @@ export function computeClinicalStatus(
       const cleanD = String(d || "").trim();
       if (cleanD) comorbiditiesSet.add(cleanD);
     });
+    e.medications?.forEach(m => {
+        const cleanM = String(m || "").trim();
+        if (cleanM) medsSet.add(cleanM);
+    });
   });
   newPatientData.comorbidities = Array.from(comorbiditiesSet);
+  newPatientData.medications = Array.from(medsSet);
 
   if (newPatientData.status !== 'Inactivo') {
     const dates = getLatestDates(encounters);
-    
-    if (!dates.ultimaMedico && patient.nextControls?.basedOn?.lastType === 'MEDICO') {
-        dates.ultimaMedico = patient.nextControls.basedOn.lastDate;
-    }
-    if (!dates.ultimaEnfermera && patient.nextControls?.basedOn?.lastType === 'ENFERMERA') {
-        dates.ultimaEnfermera = patient.nextControls.basedOn.lastDate;
-    }
-
     const nextControls = computeNextControls(newPatientData.riskLevel || 'Desconocido', dates);
     newPatientData.nextControls = { ...nextControls, updatedAt: new Date().toISOString() } as any;
   }
