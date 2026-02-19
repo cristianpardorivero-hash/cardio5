@@ -92,8 +92,6 @@ const parseDate = (val: any): string | null => {
   
   const sStr = String(val).trim();
 
-  // HEURÍSTICA PARA FORMATO MMYYYY o MYYYY (ej: 112025 -> 2025-11-01)
-  // Maneja el caso donde el Excel exporta solo Mes y Año como un número continuo.
   if (/^\d{5,6}$/.test(sStr)) {
     const mStr = sStr.length === 6 ? sStr.substring(0, 2) : sStr.substring(0, 1);
     const yStr = sStr.length === 6 ? sStr.substring(2, 6) : sStr.substring(1, 5);
@@ -151,8 +149,9 @@ const normalizeRut = (rut: string): string | null => {
 
 const isValueTrue = (val: any): boolean => {
   if (!val) return false;
-  const s = String(val).trim().toUpperCase();
-  return s === 'SI' || s === 'SÍ' || s === 'TRUE' || s === '1' || s === 'DIABETES' || s === 'HIPERTENSION' || s === 'OBESIDAD' || s === 'DISLIPIDEMIA';
+  const s = normalizeHeader(String(val));
+  const keywords = ['si', 'true', '1', 'diabet', 'hipertension', 'obesidad', 'dislipid'];
+  return keywords.some(k => s.includes(k));
 };
 
 export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
@@ -300,7 +299,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             const { updatedPatient } = computeClinicalStatus(patient, encounters, rules!);
             const patientRef = doc(firestore, 'patients', rut);
             
-            // Sanitización profunda de undefined
             const sanitizedPatient = JSON.parse(JSON.stringify(updatedPatient, (key, value) => value === undefined ? null : value));
             
             batch.set(patientRef, { ...sanitizedPatient, updatedAt: serverTimestamp() }, { merge: true });

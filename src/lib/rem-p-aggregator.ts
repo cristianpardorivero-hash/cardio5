@@ -150,18 +150,12 @@ const createReportSections = (): RemPData => {
   };
 };
 
-const normalizeStr = (val: any): string => {
-  return String(val || "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim();
-};
+const normalizeStr = (s: string): string => 
+  String(s ?? "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
 export const aggregateRemPData = (patients: Patient[]): RemPData => {
   const data = createReportSections();
 
-  // FILTRAR SOLO PACIENTES ACTIVOS PARA EL REPORTE
   const activePatients = patients.filter(p => p.status !== 'Inactivo');
 
   const increment = (concept: ConceptData, ageGroup: AgeGroup, gender: "hombres" | "mujeres") => {
@@ -183,15 +177,12 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
 
     const gender = p.sexo === "Masculino" ? "hombres" : "mujeres";
 
-    // Búsqueda ESTRICTA por diagnóstico clínico histórico (comorbilidades)
-    // Se utiliza el término exacto "hipertension" normalizado
     const isDiabetic = p.comorbidities?.some(c => normalizeStr(c).includes('diabet'));
     const isHypertensive = p.comorbidities?.some(c => normalizeStr(c).includes('hipertension'));
     const isDislipidemic = p.comorbidities?.some(c => normalizeStr(c).includes('dislipid'));
     
     const rcv = p.riskLevel;
 
-    // --- SECCIÓN A ---
     const secA = data.sections.A;
     inc(secA, "NUMERO DE PERSONAS EN PSCV", ageGroup, gender);
     if (rcv === "Bajo") inc(secA, "Bajo", ageGroup, gender);
@@ -202,7 +193,6 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     if (isDiabetic) inc(secA, "Diabetes Mellitus tipo 2", ageGroup, gender);
     if (isDislipidemic) inc(secA, "Dislipidemia", ageGroup, gender);
 
-    // --- SECCIÓN B (Muestreo simplificado basado en campos calculados) ---
     const secB = data.sections.B;
     if (isHypertensive && p.compensationHTA?.status === 'Compensado') {
         if (age && age < 80) inc(secB, "PA < 140/90 mmHg", ageGroup, gender);
@@ -213,7 +203,6 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
         if (age && age >= 80) inc(secB, "HbA1C<8%", ageGroup, gender);
     }
     
-    // --- SECCIÓN C ---
     const secC = data.sections.C;
     if (p.lastImc && age) {
         if (age < 65) {

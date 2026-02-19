@@ -145,16 +145,16 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     
     const total = activePatients.length;
     
-    // Búsqueda por diagnóstico clínico específico "Hipertensión" o "Diabetes"
-    // Se utiliza normalización para asegurar que coincida independientemente de acentos
     const normalize = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-    const hta = activePatients.filter(p => 
-      p.comorbidities?.some(c => normalize(c).includes('hipertension'))
-    );
-    const dm = activePatients.filter(p => 
-      p.comorbidities?.some(c => normalize(c).includes('diabet'))
-    );
+    // Detección robusta de diagnósticos
+    const containsDiagnostic = (patient: Patient, keyword: string) => {
+        const normKey = normalize(keyword);
+        return patient.comorbidities?.some(c => normalize(c).includes(normKey)) || false;
+    };
+
+    const hta = activePatients.filter(p => containsDiagnostic(p, 'hipertension'));
+    const dm = activePatients.filter(p => containsDiagnostic(p, 'diabet'));
     
     const htaComp = hta.filter(p => p.compensationHTA?.status === 'Compensado').length;
     const dmComp = dm.filter(p => p.compensationDM2?.status === 'Compensado').length;
@@ -169,7 +169,6 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     const moderateRisk = activePatients.filter(p => p.riskLevel?.toLowerCase() === 'moderado').length;
     const lowRisk = activePatients.filter(p => p.riskLevel?.toLowerCase() === 'bajo').length;
 
-    // Vigencias
     const ecgVigentes = activePatients.filter(p => p.vigencias?.ecg?.status === 'Vigente').length;
     const foVigentes = activePatients.filter(p => p.vigencias?.fondoOjo?.status === 'Vigente').length;
 
