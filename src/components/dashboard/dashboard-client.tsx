@@ -217,6 +217,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
             description={`${stats.htaComp} de ${stats.totalHTA} compensados`}
             icon={ShieldCheck}
             variant="success"
+            onClick={() => setModalState({ isOpen: true, type: 'hta', patients: stats.htaNotComp })}
         />
         <IndicatorCard
             title="Compensación HbA1c (12m)"
@@ -224,6 +225,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
             description={`${stats.dmComp} de ${stats.totalDM} compensados`}
             icon={TrendingUp}
             variant="success"
+            onClick={() => setModalState({ isOpen: true, type: 'dm', patients: stats.dmNotComp })}
         />
       </div>
 

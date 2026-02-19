@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Badge } from "@/components/ui/badge";
 import Link from "next/link";
 import { Button } from "../ui/button";
 import { ExternalLink, FileDown } from "lucide-react";
@@ -54,6 +55,7 @@ const MODAL_CONFIGS = {
     goalHeader: "Meta",
     getValue: (p: Patient) => p.compensationDM2?.value?.toFixed(1) ?? 'N/A',
     getGoal: (p: Patient) => p.compensationDM2?.goal ?? 'N/A',
+    getDate: (p: Patient) => p.compensationDM2?.date ? formatDateLiteral(p.compensationDM2.date) : 'N/A',
   },
   hta: {
     title: "Pacientes Hipertensos No Compensados",
@@ -66,6 +68,7 @@ const MODAL_CONFIGS = {
       return hta.value2 ? `${hta.value}/${hta.value2}` : `${hta.value} (Sist.)`;
     },
     getGoal: (p: Patient) => p.compensationHTA?.goal ?? 'N/A',
+    getDate: (p: Patient) => p.compensationHTA?.date ? formatDateLiteral(p.compensationHTA.date) : 'N/A',
   },
   ecg: {
     title: "Pacientes con ECG Vencido",
@@ -74,6 +77,7 @@ const MODAL_CONFIGS = {
     goalHeader: "Vencimiento",
     getValue: (p: Patient) => formatDateLiteral(p.vigencias?.ecg?.lastDate),
     getGoal: (p: Patient) => formatDateLiteral(p.vigencias?.ecg?.dueDate),
+    getDate: (p: Patient) => formatDateLiteral(p.vigencias?.ecg?.lastDate),
   },
   fondoOjo: {
     title: "Pacientes con Fondo de Ojo Vencido",
@@ -82,6 +86,7 @@ const MODAL_CONFIGS = {
     goalHeader: "Vencimiento",
     getValue: (p: Patient) => formatDateLiteral(p.vigencias?.fondoOjo?.lastDate),
     getGoal: (p: Patient) => formatDateLiteral(p.vigencias?.fondoOjo?.dueDate),
+    getDate: (p: Patient) => formatDateLiteral(p.vigencias?.fondoOjo?.lastDate),
   },
   rac: {
     title: "Pacientes con RAC Vencido",
@@ -90,6 +95,7 @@ const MODAL_CONFIGS = {
     goalHeader: "Vencimiento",
     getValue: (p: Patient) => formatDateLiteral(p.vigencias?.rac?.lastDate),
     getGoal: (p: Patient) => formatDateLiteral(p.vigencias?.rac?.dueDate),
+    getDate: (p: Patient) => formatDateLiteral(p.vigencias?.rac?.lastDate),
   }
 };
 
@@ -129,12 +135,14 @@ export function UncompensatedPatientsModal({
 
     autoTable(doc, {
       startY: 28,
-      head: [['Nombre del Paciente', 'Edad', config.valueHeader, config.goalHeader]],
+      head: [['Nombre del Paciente', 'Edad', 'Fecha', config.valueHeader, config.goalHeader, 'Diagnósticos']],
       body: filteredPatients.map(p => [
         p.nombre,
         p.edadAnos,
+        config.getDate(p),
         config.getValue(p),
-        config.getGoal(p)
+        config.getGoal(p),
+        p.comorbidities?.join(", ") ?? ""
       ]),
       headStyles: { fillColor: [0, 191, 255] }
     });
@@ -146,7 +154,7 @@ export function UncompensatedPatientsModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl h-[80vh] flex flex-col">
+      <DialogContent className="max-w-6xl h-[85vh] flex flex-col">
         <DialogHeader>
           <DialogTitle>{config.title}</DialogTitle>
           <DialogDescription>{config.description}</DialogDescription>
@@ -160,35 +168,55 @@ export function UncompensatedPatientsModal({
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="flex-1"
             />
-            <Button onClick={handleDownloadPdf} variant="outline" size="icon" disabled={filteredPatients.length === 0}>
+            <Button onClick={handleDownloadPdf} variant="outline" size="sm" className="gap-2" disabled={filteredPatients.length === 0}>
                 <FileDown className="h-4 w-4" />
-                <span className="sr-only">Descargar PDF</span>
+                Exportar Nómina
             </Button>
         </div>
 
-        <div className="flex-1 min-h-0 border rounded-lg">
+        <div className="flex-1 min-h-0 border rounded-lg overflow-hidden">
           <ScrollArea className="h-full">
             <Table>
               <TableHeader className="sticky top-0 bg-secondary z-10">
                 <TableRow>
-                  <TableHead className="text-secondary-foreground">Nombre del Paciente</TableHead>
-                  <TableHead className="text-center w-24 text-secondary-foreground">Edad</TableHead>
-                  <TableHead className="text-center w-36 text-secondary-foreground">{config.valueHeader}</TableHead>
-                  <TableHead className="text-center w-36 text-secondary-foreground">{config.goalHeader}</TableHead>
-                  <TableHead className="text-right w-20 text-secondary-foreground">Historial</TableHead>
+                  <TableHead className="text-secondary-foreground font-bold">Paciente</TableHead>
+                  <TableHead className="text-center w-20 text-secondary-foreground font-bold">Edad</TableHead>
+                  <TableHead className="text-center w-28 text-secondary-foreground font-bold">Fecha</TableHead>
+                  <TableHead className="text-center w-32 text-secondary-foreground font-bold">{config.valueHeader}</TableHead>
+                  <TableHead className="text-center w-32 text-secondary-foreground font-bold">{config.goalHeader}</TableHead>
+                  <TableHead className="text-secondary-foreground font-bold">Diagnósticos</TableHead>
+                  <TableHead className="text-right w-16 text-secondary-foreground font-bold">Ficha</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filteredPatients.length > 0 ? (
                   filteredPatients.map((p) => (
                     <TableRow key={p.id}>
-                      <TableCell className="font-medium">{p.nombre}</TableCell>
+                      <TableCell className="font-bold">
+                        <div>{p.nombre}</div>
+                        <div className="text-[10px] text-muted-foreground">RUT: {p.id}</div>
+                      </TableCell>
                       <TableCell className="text-center">{p.edadAnos}</TableCell>
-                      <TableCell className="text-center font-bold">
+                      <TableCell className="text-center text-xs">
+                        {config.getDate(p)}
+                      </TableCell>
+                      <TableCell className="text-center font-black text-destructive">
                         {config.getValue(p)}
                       </TableCell>
-                       <TableCell className="text-center">
+                       <TableCell className="text-center font-medium">
                         {config.getGoal(p)}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-wrap gap-1">
+                          {p.comorbidities?.slice(0, 2).map((c, i) => (
+                            <Badge key={i} variant="outline" className="text-[9px] uppercase px-1.5 border-primary/20 bg-primary/5 text-primary">
+                              {c}
+                            </Badge>
+                          ))}
+                          {p.comorbidities && p.comorbidities.length > 2 && (
+                            <span className="text-[9px] text-muted-foreground">+{p.comorbidities.length - 2}</span>
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell className="text-right">
                          <Button variant="ghost" size="icon" asChild title="Ver Ficha Completa">
@@ -203,7 +231,7 @@ export function UncompensatedPatientsModal({
                 ) : (
                   <TableRow>
                     <TableCell
-                      colSpan={5}
+                      colSpan={7}
                       className="h-24 text-center text-muted-foreground"
                     >
                       No hay pacientes que coincidan con los filtros.
