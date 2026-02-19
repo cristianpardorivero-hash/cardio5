@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from "react";
@@ -25,13 +26,24 @@ import { ExternalLink, FileDown } from "lucide-react";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 
-type ModalType = 'dm' | 'hta' | null;
+type ModalType = 'dm' | 'hta' | 'ecg' | 'fondoOjo' | 'rac' | null;
 
 type UncompensatedPatientsModalProps = {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   patients: Patient[];
   type: ModalType;
+};
+
+const formatDateLiteral = (dateStr?: string | null) => {
+    if (!dateStr) return 'N/A';
+    try {
+        const [y, m, d] = dateStr.split('-').map(Number);
+        const date = new Date(y, m - 1, d);
+        return date.toLocaleDateString('es-CL');
+    } catch {
+        return dateStr;
+    }
 };
 
 const MODAL_CONFIGS = {
@@ -54,6 +66,30 @@ const MODAL_CONFIGS = {
       return hta.value2 ? `${hta.value}/${hta.value2}` : `${hta.value} (Sist.)`;
     },
     getGoal: (p: Patient) => p.compensationHTA?.goal ?? 'N/A',
+  },
+  ecg: {
+    title: "Pacientes con ECG Vencido",
+    description: "Electrocardiogramas con más de 12 meses de antigüedad o sin registro.",
+    valueHeader: "Último ECG",
+    goalHeader: "Vencimiento",
+    getValue: (p: Patient) => formatDateLiteral(p.vigencias?.ecg?.lastDate),
+    getGoal: (p: Patient) => formatDateLiteral(p.vigencias?.ecg?.dueDate),
+  },
+  fondoOjo: {
+    title: "Pacientes con Fondo de Ojo Vencido",
+    description: "Evaluación de fondo de ojo fuera de plazo para tamizaje de retinopatía.",
+    valueHeader: "Última Eval.",
+    goalHeader: "Vencimiento",
+    getValue: (p: Patient) => formatDateLiteral(p.vigencias?.fondoOjo?.lastDate),
+    getGoal: (p: Patient) => formatDateLiteral(p.vigencias?.fondoOjo?.dueDate),
+  },
+  rac: {
+    title: "Pacientes con RAC Vencido",
+    description: "Razón Albúmina/Creatinina (RAC) pendiente para evaluación de daño renal.",
+    valueHeader: "Último RAC",
+    goalHeader: "Vencimiento",
+    getValue: (p: Patient) => formatDateLiteral(p.vigencias?.rac?.lastDate),
+    getGoal: (p: Patient) => formatDateLiteral(p.vigencias?.rac?.dueDate),
   }
 };
 
@@ -103,7 +139,7 @@ export function UncompensatedPatientsModal({
       headStyles: { fillColor: [0, 191, 255] }
     });
 
-    doc.save(`pacientes_no_compensados_${type}.pdf`);
+    doc.save(`pacientes_${type}_atrasados.pdf`);
   };
 
   if (!config) return null;

@@ -21,6 +21,9 @@ import {
   ArrowUpRight,
   TrendingUp,
   AlertCircle,
+  Eye,
+  Zap,
+  FlaskConical,
 } from "lucide-react";
 import { UncompensatedPatientsModal } from "./uncompensated-patients-modal";
 import { cn } from "@/lib/utils";
@@ -100,7 +103,7 @@ type DashboardClientProps = {
 export function DashboardClient({ patients }: DashboardClientProps) {
   const [modalState, setModalState] = React.useState<{
     isOpen: boolean;
-    type: 'dm' | 'hta' | null;
+    type: 'dm' | 'hta' | 'ecg' | 'fondoOjo' | 'rac' | null;
     patients: Patient[];
   }>({ isOpen: false, type: null, patients: [] });
 
@@ -121,10 +124,14 @@ export function DashboardClient({ patients }: DashboardClientProps) {
     const htaPercent = hta.length > 0 ? ((htaComp / hta.length) * 100).toFixed(0) : "0";
     const dmPercent = dm.length > 0 ? ((dmComp / dm.length) * 100).toFixed(0) : "0";
 
-    // Contabilizar riesgos estandarizados (Insensible a mayúsculas para seguridad)
     const highRisk = activePatients.filter(p => p.riskLevel?.toLowerCase() === 'alto').length;
     const moderateRisk = activePatients.filter(p => p.riskLevel?.toLowerCase() === 'moderado').length;
     const lowRisk = activePatients.filter(p => p.riskLevel?.toLowerCase() === 'bajo').length;
+
+    // Vigencias Vencidas
+    const ecgVencidos = activePatients.filter(p => p.vigencias?.ecg?.status === 'Atrasado');
+    const fondoOjoVencidos = activePatients.filter(p => p.vigencias?.fondoOjo?.status === 'Atrasado');
+    const racVencidos = activePatients.filter(p => p.vigencias?.rac?.status === 'Atrasado');
 
     return {
       total,
@@ -139,6 +146,9 @@ export function DashboardClient({ patients }: DashboardClientProps) {
       highRisk,
       moderateRisk,
       lowRisk,
+      ecgVencidos,
+      fondoOjoVencidos,
+      racVencidos
     };
   }, [patients]);
 
@@ -174,30 +184,33 @@ export function DashboardClient({ patients }: DashboardClientProps) {
 
       <div className="space-y-4">
         <div className="flex items-center gap-2 border-b pb-2">
-            <Activity className="h-5 w-5 text-muted-foreground" />
-            <h2 className="text-lg font-black uppercase tracking-widest opacity-70">Distribución de Riesgo CV</h2>
+            <Zap className="h-5 w-5 text-muted-foreground" />
+            <h2 className="text-lg font-black uppercase tracking-widest opacity-70">Vigencia de Exámenes Críticos</h2>
         </div>
         <div className="grid gap-6 md:grid-cols-3">
             <IndicatorCard
-                title="Riesgo Alto"
-                value={stats.highRisk.toString()}
-                description="Control cada 3 meses"
-                icon={ShieldAlert}
-                variant={stats.highRisk > 0 ? "error" : "default"}
+                title="ECG Vencidos"
+                value={stats.ecgVencidos.length.toString()}
+                description="Electrocardiogramas fuera de plazo"
+                icon={Activity}
+                variant={stats.ecgVencidos.length > 0 ? "error" : "default"}
+                onClick={() => setModalState({ isOpen: true, type: 'ecg', patients: stats.ecgVencidos })}
             />
             <IndicatorCard
-                title="Riesgo Moderado"
-                value={stats.moderateRisk.toString()}
-                description="Control cada 6 meses"
-                icon={ShieldCheck}
-                variant="warning"
+                title="Fondo Ojo Vencido"
+                value={stats.fondoOjoVencidos.length.toString()}
+                description="Vigilancia de Retinopatía"
+                icon={Eye}
+                variant={stats.fondoOjoVencidos.length > 0 ? "error" : "default"}
+                onClick={() => setModalState({ isOpen: true, type: 'fondoOjo', patients: stats.fondoOjoVencidos })}
             />
             <IndicatorCard
-                title="Riesgo Bajo"
-                value={stats.lowRisk.toString()}
-                description="Control anual programado"
-                icon={ShieldCheck}
-                variant="info"
+                title="RAC Vencido"
+                value={stats.racVencidos.length.toString()}
+                description="Detección de Daño Renal"
+                icon={FlaskConical}
+                variant={stats.racVencidos.length > 0 ? "error" : "default"}
+                onClick={() => setModalState({ isOpen: true, type: 'rac', patients: stats.racVencidos })}
             />
         </div>
       </div>
@@ -232,45 +245,35 @@ export function DashboardClient({ patients }: DashboardClientProps) {
         </div>
       </div>
 
-      <Card className="shadow-lg border-2 border-muted/50 bg-muted/5 overflow-hidden rounded-2xl">
-          <CardHeader className="bg-muted/10 border-b pb-6">
-              <div className="flex justify-between items-center">
-                <div>
-                    <CardTitle className="text-lg font-black uppercase tracking-widest text-foreground">Distribución por Diagnóstico</CardTitle>
-                    <CardDescription className="font-medium">Resumen de condiciones prevalentes en activos</CardDescription>
-                </div>
-                <div className="bg-background px-4 py-2 rounded-full border text-xs font-bold shadow-sm">
-                    {stats.total} Pacientes Totales
-                </div>
-              </div>
-          </CardHeader>
-          <CardContent className="grid gap-8 md:grid-cols-2 p-8">
-              <div className="flex items-center justify-between p-6 bg-background rounded-2xl border-2 shadow-sm transition-transform hover:scale-[1.02]">
-                  <div className="flex items-center gap-4">
-                      <div className="p-3 rounded-xl bg-red-100/50">
-                          <HeartPulse className="h-6 w-6 text-red-600" />
-                      </div>
-                      <div>
-                        <span className="font-black text-sm uppercase tracking-wider block">Hipertensión</span>
-                        <span className="text-xs text-muted-foreground font-bold">Arterial Crónica</span>
-                      </div>
-                  </div>
-                  <div className="text-4xl font-black text-red-600">{stats.totalHTA}</div>
-              </div>
-              <div className="flex items-center justify-between p-6 bg-background rounded-2xl border-2 shadow-sm transition-transform hover:scale-[1.02]">
-                  <div className="flex items-center gap-4">
-                      <div className="p-3 rounded-xl bg-amber-100/50">
-                          <Biohazard className="h-6 w-6 text-amber-600" />
-                      </div>
-                      <div>
-                        <span className="font-black text-sm uppercase tracking-wider block">Diabetes</span>
-                        <span className="text-xs text-muted-foreground font-bold">Mellitus Tipo 2</span>
-                      </div>
-                  </div>
-                  <div className="text-4xl font-black text-amber-600">{stats.totalDM}</div>
-              </div>
-          </CardContent>
-      </Card>
+      <div className="space-y-4">
+        <div className="flex items-center gap-2 border-b pb-2">
+            <Activity className="h-5 w-5 text-muted-foreground" />
+            <h2 className="text-lg font-black uppercase tracking-widest opacity-70">Distribución de Riesgo CV</h2>
+        </div>
+        <div className="grid gap-6 md:grid-cols-3">
+            <IndicatorCard
+                title="Riesgo Alto"
+                value={stats.highRisk.toString()}
+                description="Control cada 3 meses"
+                icon={ShieldAlert}
+                variant={stats.highRisk > 0 ? "error" : "default"}
+            />
+            <IndicatorCard
+                title="Riesgo Moderado"
+                value={stats.moderateRisk.toString()}
+                description="Control cada 6 meses"
+                icon={ShieldCheck}
+                variant="warning"
+            />
+            <IndicatorCard
+                title="Riesgo Bajo"
+                value={stats.lowRisk.toString()}
+                description="Control anual programado"
+                icon={ShieldCheck}
+                variant="info"
+            />
+        </div>
+      </div>
 
       <UncompensatedPatientsModal
         isOpen={modalState.isOpen}
