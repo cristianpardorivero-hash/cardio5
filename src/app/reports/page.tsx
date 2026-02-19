@@ -1,6 +1,6 @@
 "use client";
 
-import { RemPClient } from "@/components/reports/rem-p-client";
+import { RemP4Client } from "@/components/reports/rem-p4-client";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePatientsContext } from "@/contexts/patients-context";
 
@@ -11,10 +11,11 @@ export default function ReportsPage() {
     return (
       <div className="space-y-4">
         <Skeleton className="h-8 w-1/4" />
+        <Skeleton className="h-24 w-full" />
         <Skeleton className="h-[600px] w-full" />
       </div>
     );
   }
 
-  return <RemPClient patients={patients} />;
+  return <RemP4Client patients={patients} />;
 }
