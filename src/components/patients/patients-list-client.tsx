@@ -22,7 +22,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { 
   ChevronRight, Upload, Trash2, Loader2, ShieldCheck, ShieldAlert, 
-  AlertTriangle, UserCheck, UserMinus, Clock, FilterX, Search, FileDown
+  AlertTriangle, UserCheck, UserMinus, Clock, FilterX, Search, FileDown,
+  Users
 } from "lucide-react";
 import { UploadDialog } from "@/components/upload/upload-dialog";
 import {
@@ -47,6 +48,7 @@ import { useUserProfile } from "@/hooks/use-user-profile";
 import { startOfDay, add, isAfter } from "date-fns";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
+import { cn } from "@/lib/utils";
 
 type PatientsListClientProps = {
   patients: Patient[];
@@ -385,6 +387,18 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
           </div>
         </CardContent>
       </Card>
+
+      <div className="flex items-center gap-2 mb-4 px-1">
+        <Users className="h-4 w-4 text-muted-foreground" />
+        <p className="text-sm font-medium text-muted-foreground">
+          Mostrando <span className={cn("font-bold text-foreground", hasActiveFilters && "text-primary")}>{patients.length.toLocaleString()}</span> de <span className="font-bold text-foreground">{initialPatients.length.toLocaleString()}</span> pacientes totales
+        </p>
+        {hasActiveFilters && (
+          <Badge variant="secondary" className="ml-2 h-5 text-[10px] font-black uppercase tracking-tighter">
+            Filtros Activos
+          </Badge>
+        )}
+      </div>
 
       <Card>
         <CardContent className="p-0">
