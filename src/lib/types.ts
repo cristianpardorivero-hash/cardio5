@@ -1,6 +1,14 @@
 
 import { type z } from 'zod';
-import { type patientSchema, type encounterSchema, type appointmentSchema, type clinicalRulesSchema, type importBatchSchema, type userProfileSchema } from '@/lib/schemas';
+import { 
+  type patientSchema, 
+  type encounterSchema, 
+  type appointmentSchema, 
+  type clinicalRulesSchema, 
+  type importBatchSchema, 
+  type userProfileSchema,
+  type aiConfigSchema 
+} from '@/lib/schemas';
 
 // Representa el documento de resumen de un paciente en la colección /patients
 export type Patient = z.infer<typeof patientSchema>;
@@ -19,6 +27,8 @@ export type ImportBatch = z.infer<typeof importBatchSchema>;
 
 // Representa un perfil de usuario
 export type UserProfile = z.infer<typeof userProfileSchema> & { id: string };
+
+export type AIConfig = z.infer<typeof aiConfigSchema>;
 
 export type StaffType = "MEDICO" | "ENFERMERA" | "NUTRICIONISTA" | null;
 

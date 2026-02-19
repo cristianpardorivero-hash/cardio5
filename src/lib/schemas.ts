@@ -184,3 +184,8 @@ export const userProfileSchema = z.object({
   role: z.enum(["admin", "clinico"]),
   createdAt: z.string().optional().nullable(),
 });
+
+export const aiConfigSchema = z.object({
+  reportPrompt: z.string(),
+  updatedAt: z.any().optional(),
+});
