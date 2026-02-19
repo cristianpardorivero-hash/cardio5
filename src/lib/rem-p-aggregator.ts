@@ -82,69 +82,30 @@ const createReportSections = (): RemPData => {
         "Antecedentes de Infarto Agudo al Miocardio (IAM)": createEmptyConcept(),
         "Antecedentes de Ataque Cerebro Vascular (ACV)": createEmptyConcept(),
         "Antecedentes de otras Enfermedades Cardiovasculares ECV (excepto IAM y ACV)": createEmptyConcept(),
-        "Enfermedad renal crónica (etapas 1 a 5)": createEmptyConcept(),
+        "Clasificación del Riesgo Cardiovascular": createEmptyConcept(), // Header
         "Bajo": createEmptyConcept(),
         "Moderado": createEmptyConcept(),
         "Alto": createEmptyConcept(),
       },
       B: {
-        "PA < 140/90 mmHg": createEmptyConcept(),
-        "PA < 150/90 mmHg": createEmptyConcept(),
-        "HbA1C<7%": createEmptyConcept(),
-        "HbA1C<8%": createEmptyConcept(),
-        "HbA1C<7% - PA < 140/90mmHg y Colesterol LDL < 100 mg/dl": createEmptyConcept(),
+        "Personas con Hipertensión Compensada (PA según edad)": createEmptyConcept(),
+        "Personas con Diabetes Compensada (HbA1c según edad)": createEmptyConcept(),
+        "HbA1C < 7% (Población < 80 años)": createEmptyConcept(),
+        "HbA1C < 8% (Población ≥ 80 años)": createEmptyConcept(),
+        "PA < 140/90 mmHg (Población < 80 años)": createEmptyConcept(),
+        "PA < 150/90 mmHg (Población ≥ 80 años)": createEmptyConcept(),
         "Colesterol LDL < 100 mg/dL": createEmptyConcept(),
-        "En tratamiento con Antiagregantes plaquetarios": createEmptyConcept(),
-        "En tratamiento con Estatina": createEmptyConcept(),
-        "Fumador actual": createEmptyConcept(),
-        "En tratamiento con Antiagregantes plaquetarios (IAM)": createEmptyConcept(),
-        "En tratamiento con Estatina (IAM)": createEmptyConcept(),
-        "Fumador actual (IAM)": createEmptyConcept(),
-        "En tratamiento con Antiagregantes plaquetarios (ACV)": createEmptyConcept(),
-        "En tratamiento con Estatina (ACV)": createEmptyConcept(),
-        "Fumador actual (ACV)": createEmptyConcept(),
+        "Triple Meta Lograda (HbA1c + PA + LDL)": createEmptyConcept(),
       },
       C: {
-        "Con razón albúmina creatinina (RAC), vigente": createEmptyConcept(),
-        "Con velocidad de filtración glomerular estimada (VFG), vigente": createEmptyConcept(),
-        "Con velocidad de filtración glomerular estimada (VFGE) y con razón albúmina creatinina (RAC) vigente": createEmptyConcept(),
-        "Con fondo de ojo, vigente": createEmptyConcept(),
-        "Con atención podológica vigente": createEmptyConcept(),
+        "Variables de Seguimiento al Corte": createEmptyConcept(), // Header
+        "Con Fondo de Ojo vigente": createEmptyConcept(),
         "Con ECG vigente": createEmptyConcept(),
-        "En tratamiento con insulina": createEmptyConcept(),
-        "En tratamiento con insulina que logra meta con HBA1C según edad": createEmptyConcept(),
-        "Con HBA1C >= 9 %": createEmptyConcept(),
-        "Fumador actual (DM2)": createEmptyConcept(),
-        "Con ERC (todas las etapas) y en tratamiento con IECA o ARA II": createEmptyConcept(),
-        "Con un examen de colesterol LDL vigente": createEmptyConcept(),
-        "Con hipoglicemias recurrentes": createEmptyConcept(),
-        "Con amputación por pie diabético": createEmptyConcept(),
-        "Con diagnóstico asociado de hipertensión arterial": createEmptyConcept(),
-        "Con diagnóstico de enfermedad renal crónica": createEmptyConcept(),
-        "Antecedente de ataque cerebro vascular": createEmptyConcept(),
-        "Antecedentes de infarto agudo al miocardio": createEmptyConcept(),
-        "Retinopatía diabética": createEmptyConcept(),
-        "Con razón albúmina creatinina (RAC), vigente (HTA)": createEmptyConcept(),
-        "Con velocidad de filtración glomerular estimada (VFGE) vigente (HTA)": createEmptyConcept(),
-        "Con velocidad de filtración glomerular estimada (VFGE) y con razón albúmina creatinina (RAC) vigente (HTA)": createEmptyConcept(),
-        "Con presión arterial igual o mayor 160/100 MMHG": createEmptyConcept(),
-        "Con diagnóstico de enfermedad renal crónica (HTA)": createEmptyConcept(),
-        "Protocolo Hearts": createEmptyConcept(),
-        "Sobrepeso: IMC entre 25 y 29.9 <65 años": createEmptyConcept(),
-        "Sobrepeso: IMC entre 28 y 31.9 >65 años": createEmptyConcept(),
-        "Obesidad: IMC igual o Mayor a 30KG/M2 <65 años": createEmptyConcept(),
-        "Obesidad: IMC igual o Mayor a 32KG/M2 >65 años": createEmptyConcept(),
-        "Personas en actividad física salud cardiovascular": createEmptyConcept(),
-        "Fumador actual (TOTAL)": createEmptyConcept(),
-        "Sin enfermedad renal (S/ERC)": createEmptyConcept(),
-        "Etapa G1": createEmptyConcept(),
-        "Etapa G2": createEmptyConcept(),
-        "Etapa G3a": createEmptyConcept(),
-        "Etapa G3b": createEmptyConcept(),
-        "Etapa G4": createEmptyConcept(),
-        "Etapa G5": createEmptyConcept(),
-        "Desconoce si tiene ERC": createEmptyConcept(),
-        "TOTAL ERC": createEmptyConcept(),
+        "Con RAC (Albúmina/Creatinina) vigente": createEmptyConcept(),
+        "Con evaluación de pie vigente (Diabéticos)": createEmptyConcept(),
+        "En tratamiento con Insulina": createEmptyConcept(),
+        "En tratamiento con Estatinas": createEmptyConcept(),
+        "Fumadores actuales en el programa": createEmptyConcept(),
       },
     },
   };
@@ -169,50 +130,57 @@ export const aggregateRemPData = (patients: Patient[]): RemPData => {
     increment(concept, ageGroup, gender);
   };
 
-
   for (const p of activePatients) {
     const age = p.edadAnos;
     const ageGroup = getAgeGroup(age);
     if (!ageGroup) continue;
 
     const gender = p.sexo === "Masculino" ? "hombres" : "mujeres";
+    const comorbidities = p.comorbidities?.map(c => normalizeStr(c)) || [];
 
-    const isDiabetic = p.comorbidities?.some(c => normalizeStr(c).includes('diabet'));
-    const isHypertensive = p.comorbidities?.some(c => normalizeStr(c).includes('hipertension'));
-    const isDislipidemic = p.comorbidities?.some(c => normalizeStr(c).includes('dislipid'));
-    
-    const rcv = p.riskLevel;
+    const isDiabetic = comorbidities.some(c => c.includes('diabet'));
+    const isHypertensive = comorbidities.some(c => c.includes('hipertension'));
+    const isDislipidemic = comorbidities.some(c => c.includes('dislipid'));
+    const isSmoker = comorbidities.some(c => c.includes('tabaquismo') || c.includes('fumador'));
+    const hasIAM = comorbidities.some(c => c.includes('iam') || c.includes('infarto'));
+    const hasACV = comorbidities.some(c => c.includes('acv') || c.includes('cerebrovascular'));
 
+    // SECCIÓN A
     const secA = data.sections.A;
     inc(secA, "NUMERO DE PERSONAS EN PSCV", ageGroup, gender);
-    if (rcv === "Bajo") inc(secA, "Bajo", ageGroup, gender);
-    if (rcv === "Moderado") inc(secA, "Moderado", ageGroup, gender);
-    if (rcv === "Alto") inc(secA, "Alto", ageGroup, gender);
-    
     if (isHypertensive) inc(secA, "Hipertensión Arterial", ageGroup, gender);
     if (isDiabetic) inc(secA, "Diabetes Mellitus tipo 2", ageGroup, gender);
     if (isDislipidemic) inc(secA, "Dislipidemia", ageGroup, gender);
+    if (isSmoker && age && age >= 55) inc(secA, "Tabaquismo ≥ 55 años", ageGroup, gender);
+    if (hasIAM) inc(secA, "Antecedentes de Infarto Agudo al Miocardio (IAM)", ageGroup, gender);
+    if (hasACV) inc(secA, "Antecedentes de Ataque Cerebro Vascular (ACV)", ageGroup, gender);
 
+    if (p.riskLevel === "Bajo") inc(secA, "Bajo", ageGroup, gender);
+    if (p.riskLevel === "Moderado") inc(secA, "Moderado", ageGroup, gender);
+    if (p.riskLevel === "Alto") inc(secA, "Alto", ageGroup, gender);
+
+    // SECCIÓN B
     const secB = data.sections.B;
     if (isHypertensive && p.compensationHTA?.status === 'Compensado') {
-        if (age && age < 80) inc(secB, "PA < 140/90 mmHg", ageGroup, gender);
-        if (age && age >= 80) inc(secB, "PA < 150/90 mmHg", ageGroup, gender);
+        inc(secB, "Personas con Hipertensión Compensada (PA según edad)", ageGroup, gender);
+        if (age && age < 80) inc(secB, "PA < 140/90 mmHg (Población < 80 años)", ageGroup, gender);
+        if (age && age >= 80) inc(secB, "PA < 150/90 mmHg (Población ≥ 80 años)", ageGroup, gender);
     }
     if (isDiabetic && p.compensationDM2?.status === 'Compensado') {
-        if (age && age < 80) inc(secB, "HbA1C<7%", ageGroup, gender);
-        if (age && age >= 80) inc(secB, "HbA1C<8%", ageGroup, gender);
+        inc(secB, "Personas con Diabetes Compensada (HbA1c según edad)", ageGroup, gender);
+        if (age && age < 80) inc(secB, "HbA1C < 7% (Población < 80 años)", ageGroup, gender);
+        if (age && age >= 80) inc(secB, "HbA1C < 8% (Población ≥ 80 años)", ageGroup, gender);
     }
     
+    // SECCIÓN C
     const secC = data.sections.C;
-    if (p.lastImc && age) {
-        if (age < 65) {
-            if (p.lastImc >= 25 && p.lastImc < 30) inc(secC, "Sobrepeso: IMC entre 25 y 29.9 <65 años", ageGroup, gender);
-            if (p.lastImc >= 30) inc(secC, "Obesidad: IMC igual o Mayor a 30KG/M2 <65 años", ageGroup, gender);
-        } else {
-            if (p.lastImc >= 28 && p.lastImc < 32) inc(secC, "Sobrepeso: IMC entre 28 y 31.9 >65 años", ageGroup, gender);
-            if (p.lastImc >= 32) inc(secC, "Obesidad: IMC igual o Mayor a 32KG/M2 >65 años", ageGroup, gender);
-        }
-    }
+    if (p.vigencias?.fondoOjo?.status === 'Vigente') inc(secC, "Con Fondo de Ojo vigente", ageGroup, gender);
+    if (p.vigencias?.ecg?.status === 'Vigente') inc(secC, "Con ECG vigente", ageGroup, gender);
+    if (p.vigencias?.rac?.status === 'Vigente') inc(secC, "Con RAC (Albúmina/Creatinina) vigente", ageGroup, gender);
+    if (isDiabetic && p.vigencias?.fondoOjo?.status === 'Vigente') inc(secC, "Con evaluación de pie vigente (Diabéticos)", ageGroup, gender);
+    if (p.medications?.some(m => normalizeStr(m).includes('insulina'))) inc(secC, "En tratamiento con Insulina", ageGroup, gender);
+    if (p.medications?.some(m => normalizeStr(m).includes('estatina') || normalizeStr(m).includes('atorvastatina'))) inc(secC, "En tratamiento con Estatinas", ageGroup, gender);
+    if (isSmoker) inc(secC, "Fumadores actuales en el programa", ageGroup, gender);
   }
 
   return data;
