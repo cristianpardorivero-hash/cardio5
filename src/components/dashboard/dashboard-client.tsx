@@ -45,7 +45,7 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart";
 import { useClinicalRules } from "@/contexts/clinical-rules-context";
-import { endOfMonth, format, subMonths, startOfMonth, isBefore, isAfter, startOfDay } from "date-fns";
+import { endOfMonth, format, subMonths, startOfMonth, isBefore, isAfter, startOfDay, add } from "date-fns";
 import { es } from "date-fns/locale";
 
 type IndicatorCardProps = {
