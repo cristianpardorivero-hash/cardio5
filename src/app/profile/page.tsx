@@ -7,16 +7,15 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useAuth, useUser, useFirestore } from "@/firebase";
 import { updatePassword, updateProfile } from "firebase/auth";
-import { doc, updateDoc } from "firebase/firestore";
+import { doc, setDoc } from "firebase/firestore";
 import { useToast } from "@/hooks/use-toast";
 import { PageHeader } from "@/components/shared/page-header";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/components/ui/form";
-import { Separator } from "@/components/ui/separator";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { useTheme } from "next-themes";
-import { Loader2, Moon, Sun, Monitor, Lock, UserCircle, Check } from "lucide-react";
+import { Loader2, Moon, Sun, Monitor, Lock, UserCircle } from "lucide-react";
 import { useUserProfile } from "@/hooks/use-user-profile";
 
 const passwordSchema = z.object({
@@ -69,7 +68,13 @@ export default function ProfilePage() {
     setIsUpdatingProfile(true);
     try {
       await updateProfile(auth.currentUser, { displayName: data.displayName });
-      await updateDoc(doc(firestore, "users", user.uid), { displayName: data.displayName });
+      // Usamos setDoc con merge: true para crear el documento si no existe o actualizarlo si ya existe
+      await setDoc(doc(firestore, "users", user.uid), { 
+        displayName: data.displayName,
+        uid: user.uid,
+        email: user.email
+      }, { merge: true });
+      
       toast({ title: "Perfil actualizado", description: "Tu nombre ha sido cambiado correctamente." });
     } catch (error: any) {
       toast({ variant: "destructive", title: "Error", description: error.message });
