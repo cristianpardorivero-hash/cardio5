@@ -24,6 +24,7 @@ import { doc } from "firebase/firestore";
 import { updateDocumentNonBlocking } from "@/firebase/non-blocking-updates";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import * as React from "react";
 import { startOfDay, add, isAfter } from "date-fns";
 
 type PatientSummaryCardProps = {
@@ -227,7 +228,7 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
                 </div>
                 {isExpired && (
                   <div className="flex items-center gap-1.5 text-[9px] text-red-600 font-bold uppercase animate-pulse">
-                    <Clock className="h-3 w-3" /> Pérdida de Seguimiento (>12 meses)
+                    <Clock className="h-3 w-3" /> Pérdida de Seguimiento (&gt;12 meses)
                   </div>
                 )}
             </div>
