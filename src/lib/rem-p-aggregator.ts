@@ -1,3 +1,4 @@
+
 import type { Patient } from "@/lib/types";
 import { isBefore, startOfDay, subMonths } from "date-fns";
 
@@ -114,16 +115,32 @@ const createReportSections = (): RemPData => {
 const normalizeStr = (s: string): string => 
   String(s ?? "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
+// Helper de parseo robusto para el agregador
+const parseDateRobust = (dateStr?: string | null) => {
+  if (!dateStr) return null;
+  const parts = dateStr.split('-');
+  let y, m, d;
+  if (parts[0].length === 4) {
+    [y, m, d] = parts.map(Number);
+  } else {
+    [d, m, y] = parts.map(Number);
+  }
+  if (isNaN(y) || isNaN(m) || isNaN(d)) return null;
+  return startOfDay(new Date(y, m - 1, d));
+};
+
 export const aggregateRemPData = (patients: Patient[]): RemPData => {
   const data = createReportSections();
   const simulationDate = startOfDay(new Date(2026, 1, 18));
   const dateLimit = subMonths(simulationDate, 12);
 
-  // REGLA: Solo se consideran pacientes que tengan registro en los últimos 12 meses
+  // REGLA: Solo se consideran pacientes ACTIVOS con registro en los últimos 12 meses
   const activePatients = patients.filter(p => {
       if (p.status === 'Inactivo') return false;
       if (!p.lastEncounterDate) return false;
-      return !isBefore(startOfDay(new Date(p.lastEncounterDate)), dateLimit);
+      const lastDate = parseDateRobust(p.lastEncounterDate);
+      if (!lastDate) return false;
+      return !isBefore(lastDate, dateLimit);
   });
 
   const increment = (concept: ConceptData, ageGroup: AgeGroup, gender: "hombres" | "mujeres") => {

@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from "react";
@@ -181,6 +182,20 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
 
   const simulationDate = startOfDay(new Date(2026, 1, 18));
 
+  // Función de parseo robusto compartida
+  const parseDateRobust = (dateStr?: string | null) => {
+    if (!dateStr) return null;
+    const parts = dateStr.split('-');
+    let y, m, d;
+    if (parts[0].length === 4) {
+      [y, m, d] = parts.map(Number);
+    } else {
+      [d, m, y] = parts.map(Number);
+    }
+    if (isNaN(y) || isNaN(m) || isNaN(d)) return null;
+    return startOfDay(new Date(y, m - 1, d));
+  };
+
   // --- Tendencias Históricas (Últimos 6 meses) ---
   const trendData = React.useMemo(() => {
     if (!rules || !allEncounters.length) return [];
@@ -202,14 +217,21 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
       let dmComp = 0;
 
       patientsInvolved.forEach(p => {
-        // Encontrar el último control de este paciente antes o durante este mes (máximo 12 meses atrás)
         const dateLimit = subMonths(monthEnd, 12);
         
         const lastEncBeforeMonth = allEncounters
-          .filter(e => e.patientId === p.id && 
-                       isBefore(startOfDay(new Date(e.fechaAtencion)), add(monthEnd, {days: 1})) &&
-                       !isBefore(startOfDay(new Date(e.fechaAtencion)), dateLimit))
-          .sort((a, b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
+          .filter(e => {
+            if (e.patientId !== p.id) return false;
+            const fecha = parseDateRobust(e.fechaAtencion);
+            if (!fecha) return false;
+            // Registro debe ser antes del fin de mes Y máximo 12 meses atrás
+            return isBefore(fecha, add(monthEnd, {days: 1})) && !isBefore(fecha, dateLimit);
+          })
+          .sort((a, b) => {
+            const da = parseDateRobust(a.fechaAtencion)?.getTime() || 0;
+            const db = parseDateRobust(b.fechaAtencion)?.getTime() || 0;
+            return db - da;
+          })[0];
 
         if (!lastEncBeforeMonth) return;
 
@@ -258,14 +280,14 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
   } satisfies ChartConfig;
 
   const stats = React.useMemo(() => {
-    // REGLA: "Bajo Control" significa activo Y con registro en los últimos 12 meses
     const dateLimit = subMonths(simulationDate, 12);
     
     const activePatients = patients.filter(p => {
-      // Un paciente inactivo (por decisión o por pérdida de seguimiento de 12 meses) no se cuenta
       if (p.status === 'Inactivo') return false;
       if (!p.lastEncounterDate) return false;
-      return !isBefore(startOfDay(new Date(p.lastEncounterDate)), dateLimit);
+      const lastDate = parseDateRobust(p.lastEncounterDate);
+      if (!lastDate) return false;
+      return !isBefore(lastDate, dateLimit);
     });
 
     const total = activePatients.length;
@@ -273,6 +295,9 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
     const hta = activePatients.filter(p => containsDiagnostic(p, 'hipertension'));
     const dm = activePatients.filter(p => containsDiagnostic(p, 'diabet'));
     
+    // Solo contar como compensados si tienen el status y el registro es vigente (<12m)
+    // (La lógica en patient-summary-card ya pone Sin Datos si no es vigente, 
+    // pero aquí reforzamos el filtro sobre activePatients)
     const htaComp = hta.filter(p => p.compensationHTA?.status === 'Compensado').length;
     const dmComp = dm.filter(p => p.compensationDM2?.status === 'Compensado').length;
 
