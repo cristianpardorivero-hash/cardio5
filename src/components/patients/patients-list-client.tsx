@@ -49,6 +49,7 @@ import { startOfDay, add, isAfter } from "date-fns";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { cn } from "@/lib/utils";
+import { hasDiagnostic } from "@/lib/clinical-computations";
 
 type PatientsListClientProps = {
   patients: Patient[];
@@ -92,6 +93,8 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
   const [htaFilter, setHtaFilter] = React.useState("all");
   const [dm2Filter, setDm2Filter] = React.useState("all");
   const [riskFilter, setRiskFilter] = React.useState("all");
+  const [diagHtaFilter, setDiagHtaFilter] = React.useState("all");
+  const [diagDmFilter, setDiagDmFilter] = React.useState("all");
 
   const { isAdmin, isLoading: isProfileLoading } = useUserProfile();
   const firestore = useFirestore();
@@ -143,9 +146,23 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
         const effectiveRisk = patient.riskLevel || 'Desconocido';
         if (riskFilter !== 'all' && effectiveRisk !== riskFilter) return false;
 
+        // Filtro Diagnóstico HTA
+        if (diagHtaFilter !== 'all') {
+            const hasHta = hasDiagnostic(patient, 'hta');
+            if (diagHtaFilter === 'yes' && !hasHta) return false;
+            if (diagHtaFilter === 'no' && hasHta) return false;
+        }
+
+        // Filtro Diagnóstico DM
+        if (diagDmFilter !== 'all') {
+            const hasDm = hasDiagnostic(patient, 'dm');
+            if (diagDmFilter === 'yes' && !hasDm) return false;
+            if (diagDmFilter === 'no' && hasDm) return false;
+        }
+
         return true;
     });
-  }, [initialPatients, searchTerm, statusFilter, htaFilter, dm2Filter, riskFilter, checkIsExpired]);
+  }, [initialPatients, searchTerm, statusFilter, htaFilter, dm2Filter, riskFilter, diagHtaFilter, diagDmFilter, checkIsExpired]);
 
   const clearFilters = () => {
     setSearchTerm("");
@@ -153,6 +170,8 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
     setHtaFilter("all");
     setDm2Filter("all");
     setRiskFilter("all");
+    setDiagHtaFilter("all");
+    setDiagDmFilter("all");
   };
 
   const handleExportPDF = () => {
@@ -174,6 +193,8 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
     if (htaFilter !== 'all') filters.push(`Comp. HTA: ${htaFilter}`);
     if (dm2Filter !== 'all') filters.push(`Comp. DM2: ${dm2Filter}`);
     if (riskFilter !== 'all') filters.push(`Riesgo: ${riskFilter}`);
+    if (diagHtaFilter !== 'all') filters.push(`Diag. HTA: ${diagHtaFilter === 'yes' ? 'Sí' : 'No'}`);
+    if (diagDmFilter !== 'all') filters.push(`Diag. DM: ${diagDmFilter === 'yes' ? 'Sí' : 'No'}`);
     
     if (filters.length > 0) {
         doc.setFontSize(9);
@@ -288,7 +309,7 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
     }
   };
 
-  const hasActiveFilters = searchTerm !== "" || statusFilter !== "all" || htaFilter !== "all" || dm2Filter !== "all" || riskFilter !== "all";
+  const hasActiveFilters = searchTerm !== "" || statusFilter !== "all" || htaFilter !== "all" || dm2Filter !== "all" || riskFilter !== "all" || diagHtaFilter !== "all" || diagDmFilter !== "all";
 
   return (
     <>
@@ -341,12 +362,34 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
                 </SelectContent>
               </Select>
 
+              <Select value={diagHtaFilter} onValueChange={setDiagHtaFilter}>
+                <SelectTrigger className="w-[150px]">
+                  <SelectValue placeholder="Diag. HTA" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">HTA (Todos)</SelectItem>
+                  <SelectItem value="yes">Con HTA</SelectItem>
+                  <SelectItem value="no">Sin HTA</SelectItem>
+                </SelectContent>
+              </Select>
+
+              <Select value={diagDmFilter} onValueChange={setDiagDmFilter}>
+                <SelectTrigger className="w-[150px]">
+                  <SelectValue placeholder="Diag. DM" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">DM (Todos)</SelectItem>
+                  <SelectItem value="yes">Con Diabetes</SelectItem>
+                  <SelectItem value="no">Sin Diabetes</SelectItem>
+                </SelectContent>
+              </Select>
+
               <Select value={htaFilter} onValueChange={setHtaFilter}>
                 <SelectTrigger className="w-[160px]">
                   <SelectValue placeholder="Comp. HTA" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">Todos (HTA)</SelectItem>
+                  <SelectItem value="all">Metas (HTA)</SelectItem>
                   <SelectItem value="Compensado">Compensados</SelectItem>
                   <SelectItem value="No Compensado">No Compensados</SelectItem>
                   <SelectItem value="Sin Datos">Sin Datos</SelectItem>
@@ -358,7 +401,7 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
                   <SelectValue placeholder="Comp. DM2" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">Todos (DM2)</SelectItem>
+                  <SelectItem value="all">Metas (DM2)</SelectItem>
                   <SelectItem value="Compensado">Compensados</SelectItem>
                   <SelectItem value="No Compensado">No Compensados</SelectItem>
                   <SelectItem value="Sin Datos">Sin Datos</SelectItem>
