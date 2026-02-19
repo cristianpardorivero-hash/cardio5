@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from "react";
@@ -19,7 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { ChevronRight, Upload, Trash2, Loader2, ShieldCheck, ShieldAlert, AlertTriangle, UserCheck, UserMinus } from "lucide-react";
+import { ChevronRight, Upload, Trash2, Loader2, ShieldCheck, ShieldAlert, AlertTriangle, UserCheck, UserMinus, Clock } from "lucide-react";
 import { UploadDialog } from "@/components/upload/upload-dialog";
 import {
   AlertDialog,
@@ -33,6 +34,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Input } from "../ui/input";
 import { useUserProfile } from "@/hooks/use-user-profile";
+import { startOfDay, add, isAfter } from "date-fns";
 
 type PatientsListClientProps = {
   patients: Patient[];
@@ -48,9 +50,18 @@ const CompensationBadge = ({ status }: { status?: 'Compensado' | 'No Compensado'
   return <Badge variant="secondary">Sin Datos</Badge>;
 };
 
-const StatusBadge = ({ status }: { status?: 'Activo' | 'Inactivo' }) => {
-  if (status === 'Inactivo') {
-    return <Badge variant="secondary" className="bg-muted text-muted-foreground"><UserMinus className="mr-1.5 h-3.5 w-3.5" />Inactivo</Badge>;
+const StatusBadge = ({ status, isExpired }: { status?: 'Activo' | 'Inactivo', isExpired?: boolean }) => {
+  if (status === 'Inactivo' || isExpired) {
+    return (
+      <div className="flex flex-col gap-1 items-start">
+        <Badge variant="secondary" className="bg-muted text-muted-foreground"><UserMinus className="mr-1.5 h-3.5 w-3.5" />Inactivo</Badge>
+        {isExpired && status !== 'Inactivo' && (
+          <span className="text-[8px] text-red-600 font-black uppercase tracking-tighter flex items-center gap-0.5">
+            <Clock className="h-2 w-2" /> Seguimiento Expirado
+          </span>
+        )}
+      </div>
+    );
   }
   return <Badge variant="outline" className="text-green-600 border-green-200 bg-green-50"><UserCheck className="mr-1.5 h-3.5 w-3.5" />Activo</Badge>;
 };
@@ -67,8 +78,24 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
   const { refetchPatients } = usePatientsContext();
   const { toast } = useToast();
 
+  const simulationDate = startOfDay(new Date(2026, 1, 18));
+
+  const checkIsExpired = React.useCallback((lastEncounterDate?: string | null) => {
+    if (!lastEncounterDate) return true;
+    const parts = lastEncounterDate.split('-');
+    let y, m, d;
+    if (parts[0].length === 4) {
+      [y, m, d] = parts.map(Number);
+    } else {
+      [d, m, y] = parts.map(Number);
+    }
+    if (isNaN(y)) return true;
+    const lastDate = startOfDay(new Date(y, m - 1, d));
+    const expiryDate = add(lastDate, { months: 12 });
+    return isAfter(simulationDate, expiryDate);
+  }, [simulationDate]);
+
   const patients = React.useMemo(() => {
-    if (!searchTerm) return initialPatients;
     const lowercasedFilter = searchTerm.toLowerCase();
     return initialPatients.filter(patient => {
         return (
@@ -98,7 +125,6 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
         throw new Error("Firestore no está disponible.");
     }
     
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const allDocsToDelete: DocumentReference<any>[] = [];
     const BATCH_SIZE = 499;
 
@@ -210,40 +236,45 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
               </TableHeader>
               <TableBody>
                 {patients.length > 0 ? (
-                  patients.map((patient) => (
-                    <TableRow key={patient.id} className={patient.status === 'Inactivo' ? "opacity-60" : ""}>
-                      <TableCell className="font-medium">
-                        <div className="flex flex-col">
-                          <span className={patient.status === 'Inactivo' ? "line-through text-muted-foreground" : ""}>{patient.nombre}</span>
-                          <span className="text-xs text-muted-foreground">
-                            RUT: {patient.id}
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <StatusBadge status={patient.status} />
-                      </TableCell>
-                      <TableCell>
-                        <CompensationBadge status={patient.compensationHTA?.status} />
-                      </TableCell>
-                      <TableCell>
-                        <CompensationBadge status={patient.compensationDM2?.status} />
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={getRiskVariant(patient.riskLevel as any)}>
-                           {patient.riskLevel || 'N/A'}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Button variant="ghost" size="icon" asChild>
-                          <Link href={`/patients/${patient.id}`}>
-                            <ChevronRight className="h-4 w-4" />
-                            <span className="sr-only">Ver Historial</span>
-                          </Link>
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))
+                  patients.map((patient) => {
+                    const isExpired = checkIsExpired(patient.lastEncounterDate);
+                    const effectiveInactive = patient.status === 'Inactivo' || isExpired;
+                    
+                    return (
+                      <TableRow key={patient.id} className={effectiveInactive ? "opacity-60 bg-muted/20" : ""}>
+                        <TableCell className="font-medium">
+                          <div className="flex flex-col">
+                            <span className={effectiveInactive ? "line-through text-muted-foreground" : ""}>{patient.nombre}</span>
+                            <span className="text-xs text-muted-foreground">
+                              RUT: {patient.id}
+                            </span>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <StatusBadge status={patient.status} isExpired={isExpired} />
+                        </TableCell>
+                        <TableCell>
+                          <CompensationBadge status={isExpired ? 'Sin Datos' : patient.compensationHTA?.status} />
+                        </TableCell>
+                        <TableCell>
+                          <CompensationBadge status={isExpired ? 'Sin Datos' : patient.compensationDM2?.status} />
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={getRiskVariant(patient.riskLevel as any)}>
+                             {patient.riskLevel || 'N/A'}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button variant="ghost" size="icon" asChild>
+                            <Link href={`/patients/${patient.id}`}>
+                              <ChevronRight className="h-4 w-4" />
+                              <span className="sr-only">Ver Historial</span>
+                            </Link>
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
                 ) : (
                   <TableRow>
                       <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
