@@ -154,92 +154,96 @@ export function UncompensatedPatientsModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-6xl h-[85vh] flex flex-col">
-        <DialogHeader>
-          <DialogTitle>{config.title}</DialogTitle>
-          <DialogDescription>{config.description}</DialogDescription>
-        </DialogHeader>
+      <DialogContent className="max-w-6xl h-[85vh] flex flex-col p-0 overflow-hidden">
+        <div className="p-6 pb-2">
+            <DialogHeader>
+              <DialogTitle>{config.title}</DialogTitle>
+              <DialogDescription>{config.description}</DialogDescription>
+            </DialogHeader>
 
-        <div className="flex items-center gap-4">
-            <Input
-                id="searchTerm"
-                placeholder="Buscar por Nombre o RUT..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="flex-1"
-            />
-            <Button onClick={handleDownloadPdf} variant="outline" size="sm" className="gap-2" disabled={filteredPatients.length === 0}>
-                <FileDown className="h-4 w-4" />
-                Exportar Nómina
-            </Button>
+            <div className="flex items-center gap-4 mt-4">
+                <Input
+                    id="searchTerm"
+                    placeholder="Buscar por Nombre o RUT..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="flex-1"
+                />
+                <Button onClick={handleDownloadPdf} variant="outline" size="sm" className="gap-2" disabled={filteredPatients.length === 0}>
+                    <FileDown className="h-4 w-4" />
+                    Exportar Nómina
+                </Button>
+            </div>
         </div>
 
-        <div className="flex-1 min-h-0 border rounded-lg overflow-hidden">
-          <ScrollArea className="h-full">
-            <Table>
-              <TableHeader className="sticky top-0 bg-secondary z-10">
-                <TableRow>
-                  <TableHead className="text-secondary-foreground font-bold">Paciente</TableHead>
-                  <TableHead className="text-center w-20 text-secondary-foreground font-bold">Edad</TableHead>
-                  <TableHead className="text-center w-28 text-secondary-foreground font-bold">Fecha</TableHead>
-                  <TableHead className="text-center w-32 text-secondary-foreground font-bold">{config.valueHeader}</TableHead>
-                  <TableHead className="text-center w-32 text-secondary-foreground font-bold">{config.goalHeader}</TableHead>
-                  <TableHead className="text-secondary-foreground font-bold">Diagnósticos</TableHead>
-                  <TableHead className="text-right w-16 text-secondary-foreground font-bold">Ficha</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredPatients.length > 0 ? (
-                  filteredPatients.map((p) => (
-                    <TableRow key={p.id}>
-                      <TableCell className="font-bold">
-                        <div>{p.nombre}</div>
-                        <div className="text-[10px] text-muted-foreground">RUT: {p.id}</div>
-                      </TableCell>
-                      <TableCell className="text-center">{p.edadAnos}</TableCell>
-                      <TableCell className="text-center text-xs">
-                        {config.getDate(p)}
-                      </TableCell>
-                      <TableCell className="text-center font-black text-destructive">
-                        {config.getValue(p)}
-                      </TableCell>
-                       <TableCell className="text-center font-medium">
-                        {config.getGoal(p)}
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex flex-wrap gap-1">
-                          {p.comorbidities?.slice(0, 2).map((c, i) => (
-                            <Badge key={i} variant="outline" className="text-[9px] uppercase px-1.5 border-primary/20 bg-primary/5 text-primary">
-                              {c}
-                            </Badge>
-                          ))}
-                          {p.comorbidities && p.comorbidities.length > 2 && (
-                            <span className="text-[9px] text-muted-foreground">+{p.comorbidities.length - 2}</span>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-right">
-                         <Button variant="ghost" size="icon" asChild title="Ver Ficha Completa">
-                           <Link href={`/patients/${p.id}`} target="_blank">
-                             <ExternalLink className="h-4 w-4" />
-                             <span className="sr-only">Ver Perfil</span>
-                           </Link>
-                         </Button>
-                      </TableCell>
+        <div className="flex-1 min-h-0 border-t">
+          <ScrollArea className="h-full w-full">
+            <div className="p-6 pt-0">
+                <Table>
+                  <TableHeader className="sticky top-0 bg-background z-20 shadow-sm">
+                    <TableRow>
+                      <TableHead className="font-bold">Paciente</TableHead>
+                      <TableHead className="text-center w-20 font-bold">Edad</TableHead>
+                      <TableHead className="text-center w-28 font-bold">Fecha</TableHead>
+                      <TableHead className="text-center w-32 font-bold">{config.valueHeader}</TableHead>
+                      <TableHead className="text-center w-32 font-bold">{config.goalHeader}</TableHead>
+                      <TableHead className="font-bold">Diagnósticos</TableHead>
+                      <TableHead className="text-right w-16 font-bold">Ficha</TableHead>
                     </TableRow>
-                  ))
-                ) : (
-                  <TableRow>
-                    <TableCell
-                      colSpan={7}
-                      className="h-24 text-center text-muted-foreground"
-                    >
-                      No hay pacientes que coincidan con los filtros.
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredPatients.length > 0 ? (
+                      filteredPatients.map((p) => (
+                        <TableRow key={p.id}>
+                          <TableCell className="font-bold">
+                            <div>{p.nombre}</div>
+                            <div className="text-[10px] text-muted-foreground">RUT: {p.id}</div>
+                          </TableCell>
+                          <TableCell className="text-center">{p.edadAnos}</TableCell>
+                          <TableCell className="text-center text-xs">
+                            {config.getDate(p)}
+                          </TableCell>
+                          <TableCell className="text-center font-black text-destructive">
+                            {config.getValue(p)}
+                          </TableCell>
+                           <TableCell className="text-center font-medium">
+                            {config.getGoal(p)}
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex flex-wrap gap-1">
+                              {p.comorbidities?.slice(0, 2).map((c, i) => (
+                                <Badge key={i} variant="outline" className="text-[9px] uppercase px-1.5 border-primary/20 bg-primary/5 text-primary">
+                                  {c}
+                                </Badge>
+                              ))}
+                              {p.comorbidities && p.comorbidities.length > 2 && (
+                                <span className="text-[9px] text-muted-foreground">+{p.comorbidities.length - 2}</span>
+                              )}
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-right">
+                             <Button variant="ghost" size="icon" asChild title="Ver Ficha Completa">
+                               <Link href={`/patients/${p.id}`} target="_blank">
+                                 <ExternalLink className="h-4 w-4" />
+                                 <span className="sr-only">Ver Perfil</span>
+                               </Link>
+                             </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    ) : (
+                      <TableRow>
+                        <TableCell
+                          colSpan={7}
+                          className="h-24 text-center text-muted-foreground"
+                        >
+                          No hay pacientes que coincidan con los filtros.
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+            </div>
           </ScrollArea>
         </div>
       </DialogContent>
