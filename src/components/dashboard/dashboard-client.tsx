@@ -23,6 +23,8 @@ import {
   FlaskConical,
   Target,
   ArrowUpRight,
+  ClipboardList,
+  HeartPulse,
 } from "lucide-react";
 import { UncompensatedPatientsModal } from "./uncompensated-patients-modal";
 import { cn } from "@/lib/utils";
@@ -51,10 +53,10 @@ function IndicatorCard({
 
   const variants = {
       default: "border-border shadow-sm",
-      warning: "border-amber-200 bg-amber-50/30",
-      error: "border-red-200 bg-red-50/30",
-      success: "border-emerald-200 bg-emerald-50/30",
-      info: "border-sky-200 bg-sky-50/30",
+      warning: "border-amber-200 bg-amber-50/40",
+      error: "border-red-200 bg-red-50/40",
+      success: "border-emerald-200 bg-emerald-50/40",
+      info: "border-sky-200 bg-sky-50/40",
   };
 
   const iconColors = {
@@ -70,28 +72,32 @@ function IndicatorCard({
       as={CardComponent} 
       onClick={onClick} 
       className={cn(
-        "relative overflow-hidden transition-all duration-300", 
-        onClick && "hover:shadow-lg hover:-translate-y-1 cursor-pointer text-left w-full border-2",
+        "relative overflow-hidden transition-all duration-300 group", 
+        onClick && "hover:shadow-xl hover:-translate-y-1 cursor-pointer text-left w-full border-2",
         variants[variant],
         className
       )}
     >
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground/80">{title}</CardTitle>
-        <div className={cn("p-2 rounded-xl bg-background shadow-sm border", iconColors[variant])}>
+        <CardTitle className="text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground/80">{title}</CardTitle>
+        <div className={cn("p-2 rounded-xl bg-background shadow-sm border transition-transform group-hover:scale-110", iconColors[variant])}>
             <Icon className="h-4 w-4" />
         </div>
       </CardHeader>
       <CardContent>
         <div className="flex items-baseline gap-2">
-            <div className="text-3xl font-black tracking-tight">{value}</div>
-            {onClick && <ArrowUpRight className="h-4 w-4 text-muted-foreground opacity-30" />}
+            <div className="text-3xl font-black tracking-tighter">{value}</div>
+            {onClick && <ArrowUpRight className="h-4 w-4 text-muted-foreground opacity-20 group-hover:opacity-100 transition-opacity" />}
         </div>
-        <p className="text-xs text-muted-foreground mt-2 font-semibold flex items-center gap-1.5">
-          <span className="h-1.5 w-1.5 rounded-full bg-current opacity-40" />
+        <p className="text-[11px] text-muted-foreground mt-2 font-medium flex items-center gap-1.5">
+          <span className={cn("h-1.5 w-1.5 rounded-full", iconColors[variant], "bg-current opacity-40")} />
           {description}
         </p>
       </CardContent>
+      {/* Subtle background pattern/decoration */}
+      <div className="absolute -right-4 -bottom-4 opacity-[0.03] pointer-events-none group-hover:scale-110 transition-transform">
+          <Icon className="h-24 w-24" />
+      </div>
     </Card>
   );
 }
@@ -109,22 +115,28 @@ function GoalProgress({ label, current, total, targetPercent, unit = "%" }: Goal
   const isMeetingGoal = currentPercent >= targetPercent;
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       <div className="flex justify-between items-end">
         <div className="space-y-0.5">
-          <p className="text-sm font-bold">{label}</p>
-          <p className="text-[10px] text-muted-foreground uppercase font-black tracking-tighter">
-            Actual: {currentPercent.toFixed(1)}{unit} | Meta: {targetPercent}{unit}
-          </p>
+          <p className="text-sm font-bold text-foreground">{label}</p>
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] text-muted-foreground uppercase font-black tracking-tighter">
+                Actual: {currentPercent.toFixed(1)}{unit}
+            </span>
+            <span className="text-[10px] text-muted-foreground opacity-30">|</span>
+            <span className="text-[10px] text-primary font-black uppercase tracking-tighter">
+                Meta: {targetPercent}{unit}
+            </span>
+          </div>
         </div>
         <div className={cn(
-          "text-xs font-black px-2 py-0.5 rounded-full border",
+          "text-[10px] font-black px-2.5 py-1 rounded-lg border shadow-sm",
           isMeetingGoal ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-amber-50 text-amber-700 border-amber-200"
         )}>
-          {current}/{total}
+          {current} / {total}
         </div>
       </div>
-      <Progress value={currentPercent} className="h-2" />
+      <Progress value={currentPercent} className="h-2.5 bg-muted border" />
     </div>
   );
 }
@@ -142,12 +154,10 @@ export function DashboardClient({ patients }: DashboardClientProps) {
 
   const stats = React.useMemo(() => {
     const activePatients = patients.filter(p => p.status !== 'Inactivo');
-    
     const total = activePatients.length;
     
     const normalize = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-    // Detección robusta de diagnósticos
     const containsDiagnostic = (patient: Patient, keyword: string) => {
         const normKey = normalize(keyword);
         return patient.comorbidities?.some(c => normalize(c).includes(normKey)) || false;
@@ -198,49 +208,53 @@ export function DashboardClient({ patients }: DashboardClientProps) {
   }, [patients]);
 
   return (
-    <div className="space-y-10 pb-10">
+    <div className="space-y-12 pb-20">
       <PageHeader
-        title="Panel de Control Clínico"
-        description="Indicadores de salud vigentes (últimos 12 meses) de la población activa."
+        title="Panel de Gestión Clínica PSCV"
+        description="Monitorización de indicadores, compensación y metas institucionales vigentes."
       />
 
+      {/* Top Indicators - The "Big Numbers" */}
       <div className="grid gap-6 md:grid-cols-3">
         <IndicatorCard
-            title="Población Activa"
+            title="Población Bajo Control"
             value={stats.total.toString()}
-            description="Pacientes bajo control vigente"
+            description="Pacientes con ingreso activo"
             icon={Users}
         />
         <IndicatorCard
-            title="Compensación P.A. (12m)"
+            title="Meta P.A. Lograda"
             value={`${stats.htaPercent.toFixed(1)}%`}
-            description={`${stats.htaComp} de ${stats.totalHTA} compensados`}
-            icon={ShieldCheck}
+            description={`${stats.htaComp} de ${stats.totalHTA} pacientes meta`}
+            icon={HeartPulse}
             variant="success"
             onClick={() => setModalState({ isOpen: true, type: 'hta', patients: stats.htaNotComp })}
         />
         <IndicatorCard
-            title="Compensación HbA1c (12m)"
+            title="Meta HbA1c Lograda"
             value={`${stats.dmPercent.toFixed(1)}%`}
-            description={`${stats.dmComp} de ${stats.totalDM} compensados`}
+            description={`${stats.dmComp} de ${stats.totalDM} pacientes meta`}
             icon={TrendingUp}
             variant="success"
             onClick={() => setModalState({ isOpen: true, type: 'dm', patients: stats.dmNotComp })}
         />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-8 space-y-8">
-          <div className="space-y-4">
-            <div className="flex items-center gap-2 border-b pb-2">
-                <Zap className="h-5 w-5 text-muted-foreground" />
-                <h2 className="text-lg font-black uppercase tracking-widest opacity-70">Vigencia de Exámenes Críticos</h2>
+      <div className="grid gap-8 lg:grid-cols-12">
+        {/* Main Content Area */}
+        <div className="lg:col-span-8 space-y-10">
+          
+          {/* Section: Preventive Vigency */}
+          <div className="space-y-6">
+            <div className="flex items-center gap-3 px-1">
+                <div className="h-8 w-1.5 bg-primary rounded-full" />
+                <h2 className="text-sm font-black uppercase tracking-[0.3em] text-foreground/70">Seguimiento de Vigencias</h2>
             </div>
             <div className="grid gap-6 md:grid-cols-3">
                 <IndicatorCard
-                    title="ECG Vencidos"
+                    title="ECG Pendientes"
                     value={stats.ecgVencidos.length.toString()}
-                    description="Electrocardiogramas fuera de plazo"
+                    description="Tamizaje CV Anual"
                     icon={Activity}
                     variant={stats.ecgVencidos.length > 0 ? "error" : "default"}
                     onClick={() => setModalState({ isOpen: true, type: 'ecg', patients: stats.ecgVencidos })}
@@ -248,15 +262,15 @@ export function DashboardClient({ patients }: DashboardClientProps) {
                 <IndicatorCard
                     title="Fondo Ojo Vencido"
                     value={stats.fondoOjoVencidos.length.toString()}
-                    description="Vigilancia de Retinopatía"
+                    description="Tamizaje Retinopatía"
                     icon={Eye}
                     variant={stats.fondoOjoVencidos.length > 0 ? "error" : "default"}
                     onClick={() => setModalState({ isOpen: true, type: 'fondoOjo', patients: stats.fondoOjoVencidos })}
                 />
                 <IndicatorCard
-                    title="RAC Vencido"
+                    title="RAC Fuera de Plazo"
                     value={stats.racVencidos.length.toString()}
-                    description="Detección de Daño Renal"
+                    description="Tamizaje Nefropatía"
                     icon={FlaskConical}
                     variant={stats.racVencidos.length > 0 ? "error" : "default"}
                     onClick={() => setModalState({ isOpen: true, type: 'rac', patients: stats.racVencidos })}
@@ -264,49 +278,52 @@ export function DashboardClient({ patients }: DashboardClientProps) {
             </div>
           </div>
 
+          {/* Section: Priority Interventions */}
           <div className="space-y-6">
-            <div className="flex items-center justify-between border-b pb-2">
-                <div className="flex items-center gap-2">
+            <div className="flex items-center justify-between px-1">
+                <div className="flex items-center gap-3">
                     <AlertCircle className="h-6 w-6 text-destructive animate-pulse" />
-                    <h2 className="text-xl font-black tracking-tight">Atención Prioritaria</h2>
+                    <h2 className="text-xl font-black tracking-tight">Foco en Descompensación</h2>
                 </div>
-                <span className="text-xs font-bold text-muted-foreground uppercase tracking-widest">Requieren Intervención</span>
+                <Badge variant="outline" className="border-destructive/20 text-destructive bg-destructive/5 font-black uppercase tracking-tighter text-[10px]">Intervención Requerida</Badge>
             </div>
             <div className="grid gap-6 md:grid-cols-2">
                 <IndicatorCard
-                  title="Diabetes No Compensada"
+                  title="Diabetes en Riesgo"
                   value={stats.dmNotComp.length.toString()}
-                  description="Fuera de meta HbA1c (12m)"
+                  description="Pacientes sobre meta HbA1c"
                   icon={ShieldAlert}
                   variant="error"
                   onClick={() => setModalState({ isOpen: true, type: 'dm', patients: stats.dmNotComp })}
-                  className="py-8"
+                  className="py-10 border-l-4 border-l-destructive"
                 />
                 <IndicatorCard
-                  title="P.A. No Compensada"
+                  title="Hipertensión en Riesgo"
                   value={stats.htaNotComp.length.toString()}
-                  description="Fuera de meta P.A. (12m)"
+                  description="Pacientes sobre meta de P.A."
                   icon={ShieldAlert}
                   variant="warning"
                   onClick={() => setModalState({ isOpen: true, type: 'hta', patients: stats.htaNotComp })}
-                  className="py-8"
+                  className="py-10 border-l-4 border-l-amber-500"
                 />
             </div>
           </div>
         </div>
 
-        <div className="lg:col-span-4 space-y-4">
-          <Card className="h-full border-2 shadow-lg">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Target className="h-5 w-5 text-primary" />
-                Metas Institucionales
+        {/* Sidebar Style Area: Goals and Targets */}
+        <div className="lg:col-span-4">
+          <Card className="h-full border-2 border-primary/10 shadow-xl bg-card/50 backdrop-blur-sm overflow-hidden sticky top-24">
+            <div className="absolute top-0 left-0 w-full h-1 bg-primary" />
+            <CardHeader className="pb-8">
+              <CardTitle className="flex items-center gap-3 text-lg font-black uppercase tracking-tighter">
+                <Target className="h-6 w-6 text-primary" />
+                Metas Mensuales
               </CardTitle>
-              <CardDescription>
-                Avance frente a compromisos de gestión (Metas Mensuales).
+              <CardDescription className="text-xs font-medium">
+                Estado actual frente a los compromisos de gestión MINSAL.
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-8">
+            <CardContent className="space-y-10">
               <GoalProgress 
                 label="Compensación HTA" 
                 current={stats.htaComp} 
@@ -320,7 +337,7 @@ export function DashboardClient({ patients }: DashboardClientProps) {
                 targetPercent={50} 
               />
               <GoalProgress 
-                label="Cobertura Fondo de Ojo" 
+                label="Cobertura Fondo Ojo" 
                 current={stats.foVigentes} 
                 total={stats.totalDM} 
                 targetPercent={80} 
@@ -332,39 +349,45 @@ export function DashboardClient({ patients }: DashboardClientProps) {
                 targetPercent={90} 
               />
               
-              <div className="bg-muted/30 p-4 rounded-lg border border-dashed text-xs text-muted-foreground space-y-2">
-                <p className="font-bold text-foreground">Nota de Gestión:</p>
-                <p>Las metas están basadas en los estándares MINSAL para el Programa de Salud Cardiovascular. El cumplimiento se calcula sobre la población activa con controles vigentes.</p>
+              <div className="mt-8 p-5 bg-primary/5 rounded-2xl border border-primary/10 space-y-3">
+                <div className="flex items-center gap-2">
+                    <ClipboardList className="h-4 w-4 text-primary" />
+                    <span className="text-[10px] font-black uppercase tracking-widest text-primary">Nota de Gestión</span>
+                </div>
+                <p className="text-[11px] leading-relaxed text-muted-foreground italic font-medium">
+                    "El cumplimiento de estas metas impacta directamente en la calidad de vida de los pacientes y en el presupuesto institucional asignado al programa."
+                </p>
               </div>
             </CardContent>
           </Card>
         </div>
       </div>
 
-      <div className="space-y-4">
-        <div className="flex items-center gap-2 border-b pb-2">
-            <Activity className="h-5 w-5 text-muted-foreground" />
-            <h2 className="text-lg font-black uppercase tracking-widest opacity-70">Distribución de Riesgo CV</h2>
+      {/* Risk Distribution Bottom Bar */}
+      <div className="space-y-6 pt-6 border-t">
+        <div className="flex items-center gap-3 px-1">
+            <div className="h-8 w-1.5 bg-muted-foreground/30 rounded-full" />
+            <h2 className="text-sm font-black uppercase tracking-[0.3em] text-foreground/50">Distribución de Riesgo Cardiovascular</h2>
         </div>
         <div className="grid gap-6 md:grid-cols-3">
             <IndicatorCard
                 title="Riesgo Alto"
                 value={stats.highRisk.toString()}
-                description="Control cada 3 meses"
+                description="Pacientes con control trimestral"
                 icon={ShieldAlert}
                 variant={stats.highRisk > 0 ? "error" : "default"}
             />
             <IndicatorCard
                 title="Riesgo Moderado"
                 value={stats.moderateRisk.toString()}
-                description="Control cada 6 meses"
+                description="Pacientes con control semestral"
                 icon={ShieldCheck}
                 variant="warning"
             />
             <IndicatorCard
                 title="Riesgo Bajo"
                 value={stats.lowRisk.toString()}
-                description="Control anual programado"
+                description="Pacientes con control anual"
                 icon={ShieldCheck}
                 variant="info"
             />
