@@ -10,7 +10,7 @@ import { usePatientsContext } from "@/contexts/patients-context";
 import { useToast } from "@/hooks/use-toast";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent } from "@/Card";
 import {
   Table,
   TableBody,
@@ -314,68 +314,92 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
   return (
     <>
       <PageHeader
-        title="Pacientes"
-        description="Explore y gestione los registros de todos los pacientes del programa."
+        title="Gestión de Pacientes"
+        description="Explore y gestione los registros de todos los pacientes del programa con filtros avanzados de compensación."
       >
         <div className="flex items-center gap-2">
             <Button variant="outline" onClick={handleExportPDF} disabled={patients.length === 0}>
                 <FileDown className="mr-2 h-4 w-4" />
-                Exportar PDF
+                Exportar Nómina (PDF)
             </Button>
             {!isProfileLoading && isAdmin && (
               <>
                   <Button onClick={() => setIsUploadDialogOpen(true)}>
                       <Upload className="mr-2 h-4 w-4" />
-                      Importar Datos
+                      Importar Excel
                   </Button>
                   <Button variant="destructive" onClick={() => setIsAlertOpen(true)} disabled={initialPatients.length === 0}>
                       <Trash2 className="mr-2 h-4 w-4" />
-                      Eliminar Todo
+                      Limpiar Base de Datos
                   </Button>
               </>
             )}
         </div>
       </PageHeader>
 
-      <Card className="mb-6">
-        <CardContent className="p-4 space-y-4">
-          <div className="flex flex-col md:flex-row gap-4">
+      <Card className="mb-8 border-none shadow-none bg-muted/20">
+        <CardContent className="p-6 space-y-6">
+          {/* Fila de Búsqueda y Limpieza */}
+          <div className="flex flex-col sm:flex-row gap-4">
             <div className="relative flex-1">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input 
-                placeholder="Buscar por nombre o RUT..."
+                placeholder="Buscar por Nombre del Paciente o RUT..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-9"
+                className="pl-10 h-11 bg-background border-border/50 focus:ring-primary/20"
               />
             </div>
-            
-            <div className="flex flex-wrap gap-2">
+            {hasActiveFilters && (
+              <Button 
+                variant="outline" 
+                onClick={clearFilters} 
+                className="h-11 px-6 text-xs font-black uppercase tracking-widest gap-2 border-primary/20 hover:bg-primary/5"
+              >
+                <FilterX className="h-4 w-4" />
+                Limpiar Filtros
+              </Button>
+            )}
+          </div>
+          
+          {/* Fila de Selectores en Grilla */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+            {/* Estado */}
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-black uppercase tracking-tighter text-muted-foreground ml-1">Estado Programa</label>
               <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-[140px]">
+                <SelectTrigger className="h-10 bg-background border-border/50">
                   <SelectValue placeholder="Estado" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">Todos (Estado)</SelectItem>
-                  <SelectItem value="Activo">Activos</SelectItem>
-                  <SelectItem value="Inactivo">Inactivos</SelectItem>
+                  <SelectItem value="all">Todos los Estados</SelectItem>
+                  <SelectItem value="Activo">Solo Activos</SelectItem>
+                  <SelectItem value="Inactivo">Solo Inactivos</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
 
+            {/* Diagnóstico HTA */}
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-black uppercase tracking-tighter text-muted-foreground ml-1">Diagnóstico HTA</label>
               <Select value={diagHtaFilter} onValueChange={setDiagHtaFilter}>
-                <SelectTrigger className="w-[150px]">
-                  <SelectValue placeholder="Diag. HTA" />
+                <SelectTrigger className="h-10 bg-background border-border/50">
+                  <SelectValue placeholder="HTA" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">HTA (Todos)</SelectItem>
-                  <SelectItem value="yes">Con HTA</SelectItem>
-                  <SelectItem value="no">Sin HTA</SelectItem>
+                  <SelectItem value="yes">Con Hipertensión</SelectItem>
+                  <SelectItem value="no">Sin Hipertensión</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
 
+            {/* Diagnóstico DM */}
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-black uppercase tracking-tighter text-muted-foreground ml-1">Diagnóstico DM</label>
               <Select value={diagDmFilter} onValueChange={setDiagDmFilter}>
-                <SelectTrigger className="w-[150px]">
-                  <SelectValue placeholder="Diag. DM" />
+                <SelectTrigger className="h-10 bg-background border-border/50">
+                  <SelectValue placeholder="DM" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">DM (Todos)</SelectItem>
@@ -383,78 +407,88 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
                   <SelectItem value="no">Sin Diabetes</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
 
+            {/* Meta HTA */}
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-black uppercase tracking-tighter text-muted-foreground ml-1">Meta P. Arterial</label>
               <Select value={htaFilter} onValueChange={setHtaFilter}>
-                <SelectTrigger className="w-[160px]">
-                  <SelectValue placeholder="Comp. HTA" />
+                <SelectTrigger className="h-10 bg-background border-border/50">
+                  <SelectValue placeholder="Metas HTA" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">Metas (HTA)</SelectItem>
+                  <SelectItem value="all">Cualquier Meta</SelectItem>
                   <SelectItem value="Compensado">Compensados</SelectItem>
                   <SelectItem value="No Compensado">No Compensados</SelectItem>
-                  <SelectItem value="Sin Datos">Sin Datos</SelectItem>
+                  <SelectItem value="Sin Datos">Sin Datos (Expirados)</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
 
+            {/* Meta DM2 */}
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-black uppercase tracking-tighter text-muted-foreground ml-1">Meta HbA1c</label>
               <Select value={dm2Filter} onValueChange={setDm2Filter}>
-                <SelectTrigger className="w-[160px]">
-                  <SelectValue placeholder="Comp. DM2" />
+                <SelectTrigger className="h-10 bg-background border-border/50">
+                  <SelectValue placeholder="Metas DM2" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">Metas (DM2)</SelectItem>
+                  <SelectItem value="all">Cualquier Meta</SelectItem>
                   <SelectItem value="Compensado">Compensados</SelectItem>
                   <SelectItem value="No Compensado">No Compensados</SelectItem>
-                  <SelectItem value="Sin Datos">Sin Datos</SelectItem>
+                  <SelectItem value="Sin Datos">Sin Datos (Expirados)</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
 
+            {/* Riesgo CV */}
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-black uppercase tracking-tighter text-muted-foreground ml-1">Riesgo Cardiovascular</label>
               <Select value={riskFilter} onValueChange={setRiskFilter}>
-                <SelectTrigger className="w-[140px]">
+                <SelectTrigger className="h-10 bg-background border-border/50">
                   <SelectValue placeholder="Riesgo CV" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">Todos (Riesgo)</SelectItem>
-                  <SelectItem value="Bajo">Bajo</SelectItem>
-                  <SelectItem value="Moderado">Moderado</SelectItem>
-                  <SelectItem value="Alto">Alto</SelectItem>
+                  <SelectItem value="all">Todos los Riesgos</SelectItem>
+                  <SelectItem value="Bajo">Riesgo Bajo</SelectItem>
+                  <SelectItem value="Moderado">Riesgo Moderado</SelectItem>
+                  <SelectItem value="Alto">Riesgo Alto</SelectItem>
                   <SelectItem value="Desconocido">Desconocido</SelectItem>
                 </SelectContent>
               </Select>
-
-              {hasActiveFilters && (
-                <Button variant="ghost" onClick={clearFilters} size="icon" title="Limpiar filtros">
-                  <FilterX className="h-4 w-4" />
-                </Button>
-              )}
             </div>
           </div>
         </CardContent>
       </Card>
 
-      <div className="flex items-center gap-2 mb-4 px-1">
-        <Users className="h-4 w-4 text-muted-foreground" />
-        <p className="text-sm font-medium text-muted-foreground">
-          Mostrando <span className={cn("font-bold text-foreground", hasActiveFilters && "text-primary")}>{patients.length.toLocaleString()}</span> de <span className="font-bold text-foreground">{initialPatients.length.toLocaleString()}</span> pacientes totales
-        </p>
+      <div className="flex items-center justify-between mb-4 px-1">
+        <div className="flex items-center gap-3">
+            <div className="p-2 bg-primary/10 rounded-lg">
+                <Users className="h-4 w-4 text-primary" />
+            </div>
+            <p className="text-sm font-medium text-muted-foreground">
+              Mostrando <span className={cn("font-bold text-foreground", hasActiveFilters && "text-primary")}>{patients.length.toLocaleString()}</span> pacientes de <span className="font-bold text-foreground">{initialPatients.length.toLocaleString()}</span> registrados
+            </p>
+        </div>
         {hasActiveFilters && (
-          <Badge variant="secondary" className="ml-2 h-5 text-[10px] font-black uppercase tracking-tighter">
+          <Badge variant="secondary" className="h-6 text-[10px] font-black uppercase tracking-widest border border-primary/10">
             Filtros Activos
           </Badge>
         )}
       </div>
 
-      <Card>
+      <Card className="border-none shadow-xl overflow-hidden">
         <CardContent className="p-0">
-          <div className="border rounded-lg overflow-hidden">
+          <div className="border-t">
             <Table>
-              <TableHeader>
+              <TableHeader className="bg-muted/50">
                 <TableRow>
-                  <TableHead>Nombre</TableHead>
-                  <TableHead>Estado</TableHead>
-                  <TableHead>Comp. HTA</TableHead>
-                  <TableHead>Comp. DM2</TableHead>
-                  <TableHead>Riesgo CV</TableHead>
-                  <TableHead className="text-right">Ficha</TableHead>
+                  <TableHead className="font-black uppercase text-[10px] tracking-widest">Paciente</TableHead>
+                  <TableHead className="font-black uppercase text-[10px] tracking-widest">Estado en Programa</TableHead>
+                  <TableHead className="font-black uppercase text-[10px] tracking-widest text-center">Comp. P.A.</TableHead>
+                  <TableHead className="font-black uppercase text-[10px] tracking-widest text-center">Comp. HbA1c</TableHead>
+                  <TableHead className="font-black uppercase text-[10px] tracking-widest text-center">Riesgo CV</TableHead>
+                  <TableHead className="text-right font-black uppercase text-[10px] tracking-widest">Acciones</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -464,11 +498,11 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
                     const effectiveInactive = patient.status === 'Inactivo' || isExpired;
                     
                     return (
-                      <TableRow key={patient.id} className={effectiveInactive ? "opacity-60 bg-muted/20" : ""}>
+                      <TableRow key={patient.id} className={cn("transition-colors", effectiveInactive ? "opacity-60 bg-muted/20" : "hover:bg-muted/30")}>
                         <TableCell className="font-medium">
                           <div className="flex flex-col">
-                            <span className={effectiveInactive ? "line-through text-muted-foreground font-bold" : "font-bold"}>{patient.nombre}</span>
-                            <span className="text-[10px] text-muted-foreground">
+                            <span className={cn("text-sm", effectiveInactive ? "line-through text-muted-foreground font-bold" : "font-bold")}>{patient.nombre}</span>
+                            <span className="text-[10px] text-muted-foreground font-mono">
                               RUT: {patient.id}
                             </span>
                           </div>
@@ -476,22 +510,22 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
                         <TableCell>
                           <StatusBadge status={patient.status} isExpired={isExpired} />
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="text-center">
                           <CompensationBadge status={isExpired ? 'Sin Datos' : (patient.compensationHTA?.status || 'Sin Datos')} />
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="text-center">
                           <CompensationBadge status={isExpired ? 'Sin Datos' : (patient.compensationDM2?.status || 'Sin Datos')} />
                         </TableCell>
-                        <TableCell>
-                          <Badge variant={getRiskVariant(patient.riskLevel as any)} className="font-bold">
+                        <TableCell className="text-center">
+                          <Badge variant={getRiskVariant(patient.riskLevel as any)} className="font-black text-[10px] uppercase tracking-tighter">
                              {patient.riskLevel || 'Desconocido'}
                           </Badge>
                         </TableCell>
                         <TableCell className="text-right">
-                          <Button variant="ghost" size="icon" asChild>
-                            <Link href={`/patients/${patient.id}`}>
-                              <ChevronRight className="h-4 w-4" />
-                              <span className="sr-only">Ver Historial</span>
+                          <Button variant="ghost" size="sm" asChild className="hover:bg-primary/10 hover:text-primary group">
+                            <Link href={`/patients/${patient.id}`} className="flex items-center gap-2">
+                              <span className="text-xs font-bold">Ver Ficha</span>
+                              <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
                             </Link>
                           </Button>
                         </TableCell>
@@ -500,10 +534,16 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
                   })
                 ) : (
                   <TableRow>
-                      <TableCell colSpan={6} className="h-32 text-center text-muted-foreground">
-                          <div className="flex flex-col items-center gap-2">
-                            <AlertTriangle className="h-8 w-8 opacity-20" />
-                            <p>No se encontraron pacientes con los filtros seleccionados.</p>
+                      <TableCell colSpan={6} className="h-64 text-center text-muted-foreground">
+                          <div className="flex flex-col items-center gap-4">
+                            <div className="p-4 bg-muted rounded-full">
+                                <AlertTriangle className="h-10 w-10 opacity-40" />
+                            </div>
+                            <div className="space-y-1">
+                                <p className="font-bold text-foreground">No se encontraron resultados</p>
+                                <p className="text-xs">Pruebe ajustando los filtros o el término de búsqueda.</p>
+                            </div>
+                            <Button variant="link" onClick={clearFilters} className="text-primary font-bold">Restablecer todos los filtros</Button>
                           </div>
                       </TableCell>
                   </TableRow>
@@ -517,35 +557,40 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
       <UploadDialog isOpen={isUploadDialogOpen} onOpenChange={setIsUploadDialogOpen} />
       
       <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
-        <AlertDialogContent>
+        <AlertDialogContent className="max-w-md">
           {isDeleting ? (
             <>
               <AlertDialogHeader>
-                  <AlertDialogTitle>Eliminando Datos</AlertDialogTitle>
+                  <AlertDialogTitle className="flex items-center gap-3">
+                    <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                    Borrando Registros
+                  </AlertDialogTitle>
                   <AlertDialogDescription>
-                      Por favor, espera. Esta operación puede tardar varios minutos.
+                      Por favor, no cierre la ventana. El sistema está eliminando la base de datos de forma segura.
                   </AlertDialogDescription>
               </AlertDialogHeader>
-              <div className="flex items-center justify-center gap-4 py-4">
-                  <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                  <p className="text-sm text-muted-foreground font-medium">{deletionStep || 'Iniciando...'}</p>
+              <div className="flex flex-col items-center justify-center gap-4 py-8 bg-muted/30 rounded-xl border-2 border-dashed">
+                  <p className="text-sm text-muted-foreground font-black uppercase tracking-widest animate-pulse">{deletionStep || 'Iniciando limpieza...'}</p>
               </div>
             </>
           ) : (
             <>
               <AlertDialogHeader>
-                <AlertDialogTitle>¿Estás absolutamente seguro?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  Esta acción es irreversible y eliminará todos los pacientes y sus controles.
+                <div className="p-3 bg-destructive/10 rounded-full w-fit mb-4">
+                    <Trash2 className="h-6 w-6 text-destructive" />
+                </div>
+                <AlertDialogTitle className="text-xl">¿Confirmar eliminación masiva?</AlertDialogTitle>
+                <AlertDialogDescription className="text-sm leading-relaxed">
+                  Esta acción es **irreversible**. Se eliminarán todos los pacientes, sus atenciones clínicas, el historial de importaciones y la agenda de citas programada.
                 </AlertDialogDescription>
               </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancelar</AlertDialogCancel>
+              <AlertDialogFooter className="mt-6 gap-3">
+                <AlertDialogCancel className="font-bold border-none hover:bg-muted">Mantener Datos</AlertDialogCancel>
                 <AlertDialogAction
                   onClick={handleConfirmDelete}
-                  className="bg-destructive hover:bg-destructive/90"
+                  className="bg-destructive hover:bg-destructive/90 font-bold px-6"
                 >
-                  Sí, eliminar todo
+                  Eliminar Todo el Sistema
                 </AlertDialogAction>
               </AlertDialogFooter>
             </>
