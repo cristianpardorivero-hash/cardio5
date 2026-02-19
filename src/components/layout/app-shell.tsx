@@ -13,7 +13,7 @@ import {
   SidebarTrigger,
   SidebarFooter,
 } from "@/components/ui/sidebar";
-import { Stethoscope, UserCircle2, LogOut } from "lucide-react";
+import { Stethoscope, UserCircle2, LogOut, Shield, ShieldCheck } from "lucide-react";
 import { Button } from "../ui/button";
 import { useAuth, useUser } from "@/firebase";
 import { signOut } from "firebase/auth";
@@ -25,9 +25,11 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useUserProfile } from "@/hooks/use-user-profile";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user } = useUser();
+  const { profile } = useUserProfile();
   const auth = useAuth();
   const router = useRouter();
 
@@ -69,11 +71,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <UserCircle2 className="h-8 w-8" />
                 <div className="flex flex-col items-start overflow-hidden">
                   <span className="text-sm font-medium leading-tight">
-                    {user?.displayName || user?.email || 'Mi Perfil'}
+                    {profile?.displayName || user?.displayName || user?.email || 'Mi Perfil'}
                   </span>
-                  <span className="text-xs text-muted-foreground truncate w-full">
-                    {user ? (user.email ? 'Verificado' : 'Anónimo') : 'Invitado'}
-                  </span>
+                  <div className="flex items-center gap-1 mt-0.5">
+                    {profile?.role === 'admin' ? (
+                        <ShieldCheck className="h-2.5 w-2.5 text-primary" />
+                    ) : (
+                        <Shield className="h-2.5 w-2.5 text-muted-foreground" />
+                    )}
+                    <span className="text-[10px] text-muted-foreground uppercase font-black tracking-tighter">
+                        {profile?.role === 'admin' ? 'Administrador' : 'Clínico'}
+                    </span>
+                  </div>
                 </div>
               </Button>
             </DropdownMenuTrigger>

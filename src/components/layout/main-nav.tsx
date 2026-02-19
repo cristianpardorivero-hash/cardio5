@@ -11,22 +11,24 @@ import {
   SidebarMenuItem,
   SidebarMenuButton,
 } from "@/components/ui/sidebar";
+import { useUserProfile } from "@/hooks/use-user-profile";
 
 export function MainNav() {
   const pathname = usePathname();
+  const { isAdmin, isLoading } = useUserProfile();
 
   const menuItems = [
-    { href: "/", label: "Dashboard", icon: Home },
-    { href: "/patients", label: "Pacientes", icon: Users },
-    { href: "/appointments", label: "Citas", icon: CalendarDays },
-    { href: "/imports", label: "Importaciones", icon: Upload },
-    { href: "/reports", label: "Reporte REM", icon: ClipboardList },
-    { href: "/admin/users", label: "Usuarios", icon: ShieldCheck },
+    { href: "/", label: "Dashboard", icon: Home, visible: true },
+    { href: "/patients", label: "Pacientes", icon: Users, visible: true },
+    { href: "/appointments", label: "Citas", icon: CalendarDays, visible: true },
+    { href: "/imports", label: "Importaciones", icon: Upload, visible: true },
+    { href: "/reports", label: "Reporte REM", icon: ClipboardList, visible: true },
+    { href: "/admin/users", label: "Usuarios", icon: ShieldCheck, visible: !isLoading && isAdmin },
   ];
 
   return (
     <SidebarMenu>
-      {menuItems.map((item) => (
+      {menuItems.filter(item => item.visible).map((item) => (
         <SidebarMenuItem key={item.href}>
           <SidebarMenuButton
             asChild

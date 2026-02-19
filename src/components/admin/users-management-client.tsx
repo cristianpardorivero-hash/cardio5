@@ -17,22 +17,47 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { UserPlus, Trash2, Mail, Shield, ShieldCheck, Loader2 } from "lucide-react";
+import { UserPlus, Trash2, Mail, Shield, ShieldCheck, Loader2, Lock } from "lucide-react";
 import { AddUserDialog } from "./add-user-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
+import { useUserProfile } from "@/hooks/use-user-profile";
 
 export function UsersManagementClient() {
   const [isAddUserOpen, setIsAddUserOpen] = React.useState(false);
   const firestore = useFirestore();
   const { toast } = useToast();
+  const { isAdmin, isLoading: isProfileLoading } = useUserProfile();
 
   const usersQuery = React.useMemo(() => {
     if (!firestore) return null;
     return query(collection(firestore, "users"), orderBy("createdAt", "desc"));
   }, [firestore]);
 
-  const { data: users, isLoading } = useCollection<UserProfile>(usersQuery);
+  const { data: users, isLoading: isCollectionLoading } = useCollection<UserProfile>(usersQuery);
+
+  if (isProfileLoading) {
+    return (
+      <div className="flex items-center justify-center h-[60vh]">
+        <Loader2 className="h-10 w-10 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (!isAdmin) {
+    return (
+      <div className="flex flex-col items-center justify-center h-[60vh] space-y-4">
+        <div className="p-4 bg-destructive/10 rounded-full">
+            <Lock className="h-12 w-12 text-destructive" />
+        </div>
+        <h2 className="text-2xl font-bold">Acceso Restringido</h2>
+        <p className="text-muted-foreground text-center max-w-md">
+          No tienes permisos de administrador para gestionar los usuarios del sistema. 
+          Contacta al encargado del programa si necesitas acceso.
+        </p>
+      </div>
+    );
+  }
 
   const handleDeleteUser = async (userId: string) => {
     if (!firestore) return;
@@ -69,7 +94,7 @@ export function UsersManagementClient() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {isLoading ? (
+              {isCollectionLoading ? (
                 Array.from({ length: 3 }).map((_, i) => (
                   <TableRow key={i}>
                     <TableCell><Loader2 className="h-4 w-4 animate-spin" /></TableCell>
