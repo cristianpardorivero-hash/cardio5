@@ -60,7 +60,7 @@ const getCell = (row: any, rowKeyMap: Map<string, string>, expectedHeader: strin
         "trigliceridos": "Triglicéridos mg/dL ",
         "glicemia": "Glicemia mg/dL",
         "vfg": "Velocidad de Filtración Glomerular (VFG) ",
-        "rac": "Razón Albúmina Creatinina (RAC) ",
+        "rac": "Fecha Último RAC",
         "ecg": "Fecha Último Electrocardiograma",
         "fondo ojo": "Vigencia Fondo de Ojo",
         "diabetes": "Diabetes",
@@ -89,6 +89,21 @@ const parseNumber = (val: any): number | null => {
 
 const parseDate = (val: any): string | null => {
   if (val === null || val === undefined) return null;
+  
+  const sStr = String(val).trim();
+
+  // HEURÍSTICA PARA FORMATO MMYYYY o MYYYY (ej: 112025 -> 2025-11-01)
+  // Maneja el caso donde el Excel exporta solo Mes y Año como un número continuo.
+  if (/^\d{5,6}$/.test(sStr)) {
+    const mStr = sStr.length === 6 ? sStr.substring(0, 2) : sStr.substring(0, 1);
+    const yStr = sStr.length === 6 ? sStr.substring(2, 6) : sStr.substring(1, 5);
+    const m = parseInt(mStr);
+    const y = parseInt(yStr);
+    if (m >= 1 && m <= 12 && y >= 2000 && y <= 2100) {
+      return `${y}-${String(m).padStart(2, '0')}-01`;
+    }
+  }
+
   let date: Date | undefined;
   
   if (typeof val === 'number') {
@@ -228,8 +243,8 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                 dislipidemia: isValueTrue(getCell(row, rowKeyMap, "Dislipidemia")) ? "Dislipidemia" : null,
                 obesidad: isValueTrue(getCell(row, rowKeyMap, "Obesidad")) ? "Obesidad" : null,
                 medications: medications,
-                fechaUltimoElectrocardiograma: parseDate(getCell(row, rowKeyMap, "Fecha Último Electrocardiograma")),
-                fechaUltimoRAC: parseDate(getCell(row, rowKeyMap, "Razón Albúmina Creatinina (RAC)")),
+                fechaUltimoElectrocardiograma: parseDate(getCell(row, rowKeyMap, "ecg")),
+                fechaUltimoRAC: parseDate(getCell(row, rowKeyMap, "rac")),
                 vigenciaFondoOjo: parseDate(getCell(row, rowKeyMap, "Vigencia Fondo de Ojo")),
                 createdAt: serverTimestamp(),
                 importBatchId: importId,
