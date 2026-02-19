@@ -68,22 +68,22 @@ const formatDateLiteral = (dateStr: string) => {
 export function EncounterCard({ encounter }: EncounterCardProps) {
   
   return (
-    <Card>
+    <Card className="hover:shadow-md transition-shadow">
       <CardHeader>
         <CardTitle className="text-base flex justify-between items-center">
             <span>Atención del {formatDateLiteral(encounter.fechaAtencion)}</span>
             {encounter.riesgoCardiovascular && encounter.riesgoCardiovascular !== 'Desconocido' && (
-                <Badge variant="outline">{encounter.riesgoCardiovascular}</Badge>
+                <Badge variant="outline" className="font-bold border-primary/20">{encounter.riesgoCardiovascular}</Badge>
             )}
         </CardTitle>
         <CardDescription className="flex items-center gap-2 !mt-2 text-xs">
-            <Stethoscope className="h-3 w-3"/> 
+            <Stethoscope className="h-3 w-3 text-primary"/> 
             <span>{encounter.professional?.name || 'Profesional no registrado'} ({encounter.professional?.type || 'N/A'})</span>
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         <div>
-            <h4 className="font-semibold text-sm mb-4">Métricas Vitales</h4>
+            <h4 className="font-black text-[10px] uppercase tracking-widest text-muted-foreground mb-4 border-b pb-1">Métricas Vitales</h4>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <InfoItem icon={Weight} label="Peso" value={encounter.pesoKg} unit="kg" />
                 <InfoItem icon={Ruler} label="Talla" value={encounter.tallaCm} unit="cm" />
@@ -91,8 +91,8 @@ export function EncounterCard({ encounter }: EncounterCardProps) {
                 <InfoItem icon={Ruler} label="Circ. Cintura" value={encounter.circunferenciaCintura} unit="cm" />
                 <InfoItem
                   icon={Heart}
-                  label="P. Arterial"
-                  value={encounter.presionSistolica && encounter.presionDiastolica ? `${encounter.presionSistolica} / ${encounter.presionDiastolica}` : undefined}
+                  label="Presión Arterial"
+                  value={encounter.presionSistolica && encounter.presionDiastolica ? `${encounter.presionSistolica}/${encounter.presionDiastolica}` : undefined}
                   unit="mmHg"
                 />
                 <InfoItem icon={Thermometer} label="Glicemia" value={encounter.glicemia} unit="mg/dL" />
@@ -100,7 +100,7 @@ export function EncounterCard({ encounter }: EncounterCardProps) {
         </div>
 
          <div>
-            <h4 className="font-semibold text-sm mb-4">Resultados de Laboratorio</h4>
+            <h4 className="font-black text-[10px] uppercase tracking-widest text-muted-foreground mb-4 border-b pb-1">Resultados de Laboratorio</h4>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <InfoItem icon={TestTube} label="Colesterol Total" value={encounter.colesterolTotal} unit="mg/dL" />
                 <InfoItem icon={TestTube2} label="Colesterol HDL" value={encounter.colesterolHDL} unit="mg/dL" />
@@ -114,12 +114,12 @@ export function EncounterCard({ encounter }: EncounterCardProps) {
         
         {encounter.diagnosticos && encounter.diagnosticos.length > 0 && (
             <div>
-                 <h4 className="font-semibold text-sm mb-4">Diagnósticos (CIE-10)</h4>
+                 <h4 className="font-black text-[10px] uppercase tracking-widest text-muted-foreground mb-4 border-b pb-1">Diagnósticos (CIE-10)</h4>
                  <div className="flex flex-wrap gap-2">
                     {encounter.diagnosticos.map((dx, index) => {
                         const cleanDx = String(dx || "").trim();
                         if (!cleanDx) return null;
-                        return <Badge key={`${cleanDx}-${index}`} variant="secondary">{cleanDx}</Badge>;
+                        return <Badge key={`${cleanDx}-${index}`} variant="secondary" className="font-medium">{cleanDx}</Badge>;
                     })}
                  </div>
             </div>

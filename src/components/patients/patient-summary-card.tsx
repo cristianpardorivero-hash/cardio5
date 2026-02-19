@@ -128,11 +128,11 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
   };
 
   // Identificar diagnósticos crónicos principales para mostrarlos de forma destacada
-  const mainComorbidities = [
-    { name: 'Hipertensión', icon: HeartPulse, color: 'text-red-500', bg: 'bg-red-50' },
-    { name: 'Diabetes', icon: Droplet, color: 'text-amber-500', bg: 'bg-amber-50' },
-    { name: 'Dislipidemia', icon: Waves, color: 'text-blue-500', bg: 'bg-blue-50' },
-    { name: 'Obesidad', icon: Scale, color: 'text-orange-500', bg: 'bg-orange-50' }
+  const chronicDiagnoses = [
+    { name: 'Hipertensión', icon: HeartPulse, color: 'text-red-600', bg: 'bg-red-50', border: 'border-red-100' },
+    { name: 'Diabetes', icon: Droplet, color: 'text-amber-600', bg: 'bg-amber-50', border: 'border-amber-100' },
+    { name: 'Dislipidemia', icon: Waves, color: 'text-blue-600', bg: 'bg-blue-50', border: 'border-blue-100' },
+    { name: 'Obesidad', icon: Scale, color: 'text-orange-600', bg: 'bg-orange-50', border: 'border-orange-100' }
   ].filter(c => patient.comorbidities?.includes(c.name));
 
   const otherComorbidities = patient.comorbidities?.filter(c => 
@@ -140,8 +140,8 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
   );
   
   return (
-    <Card className="sticky top-20">
-      <CardHeader className="items-center text-center">
+    <Card className="sticky top-20 shadow-lg border-2">
+      <CardHeader className="items-center text-center pb-2">
         {avatar && (
           <div className="relative">
             <Image
@@ -149,7 +149,7 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
               alt={`Avatar de ${patient.nombre}`}
               width={96}
               height={96}
-              className={cn("rounded-full border-4", patient.status === 'Inactivo' ? "grayscale opacity-50" : "border-primary/10")}
+              className={cn("rounded-full border-4 shadow-sm", patient.status === 'Inactivo' ? "grayscale opacity-50" : "border-primary/10")}
               data-ai-hint={avatar.imageHint}
             />
             {patient.status === 'Inactivo' && (
@@ -157,13 +157,15 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
             )}
           </div>
         )}
-        <CardTitle className="text-2xl mt-4">{patient.nombre}</CardTitle>
-        <CardDescription className="flex flex-col items-center gap-2 mt-2">
+        <CardTitle className="text-2xl mt-4 font-black">{patient.nombre}</CardTitle>
+        <CardDescription className="flex flex-col items-center gap-3 mt-2">
             {patient.riskLevel && (
-                <Badge variant={getRiskVariant(patient.riskLevel)}>Riesgo {patient.riskLevel}</Badge>
+                <Badge variant={getRiskVariant(patient.riskLevel)} className="px-4 py-1 font-bold text-sm uppercase tracking-wider">
+                    Riesgo {patient.riskLevel}
+                </Badge>
             )}
-            <div className="flex items-center gap-2 mt-2 bg-muted/50 px-3 py-1.5 rounded-full border">
-                <Label htmlFor="status-toggle" className="text-xs font-bold cursor-pointer">PACIENTE ACTIVO</Label>
+            <div className="flex items-center gap-3 bg-muted/40 px-4 py-2 rounded-full border shadow-inner">
+                <Label htmlFor="status-toggle" className="text-[10px] font-black uppercase tracking-widest cursor-pointer">Estado Activo</Label>
                 <Switch 
                   id="status-toggle" 
                   checked={patient.status !== 'Inactivo'} 
@@ -172,11 +174,11 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
             </div>
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-6 pt-4">
         {patient.status === 'Inactivo' && (
-          <div className="p-3 bg-muted border rounded-lg text-xs text-muted-foreground flex items-start gap-2">
+          <div className="p-3 bg-muted border rounded-lg text-xs text-muted-foreground flex items-start gap-2 animate-pulse">
             <Power className="h-4 w-4 shrink-0 mt-0.5" />
-            <p>Este paciente está <strong>Inactivo</strong>. Sus indicadores no se contabilizan y no se programarán nuevas citas.</p>
+            <p><strong>Paciente Inactivo:</strong> Indicadores pausados y fuera de agenda.</p>
           </div>
         )}
 
@@ -184,84 +186,92 @@ export function PatientSummaryCard({ patient }: PatientSummaryCardProps) {
             <InfoItem icon={User} label="Sexo" value={patient.sexo} />
             <InfoItem icon={Cake} label="Edad" value={patient.edadAnos} unit="años" />
         </div>
-        <Separator />
         
-        {/* Diagnósticos Crónicos Principales (Diabetes, HTA, etc) */}
-        {mainComorbidities.length > 0 && (
+        {/* SECCIÓN DE DIAGNÓSTICOS CRÓNICOS (SOLICITADOS POR EL USUARIO) */}
+        {chronicDiagnoses.length > 0 && (
             <div className="space-y-3">
-                <h4 className="font-semibold text-sm flex items-center gap-2">
-                    <Activity className="h-4 w-4 text-primary" />
-                    Diagnósticos Crónicos
+                <h4 className="font-black text-[10px] uppercase tracking-widest text-muted-foreground flex items-center gap-2">
+                    <Activity className="h-3.5 w-3.5" />
+                    Condiciones de Base (PSCV)
                 </h4>
                 <div className="grid grid-cols-1 gap-2">
-                    {mainComorbidities.map(c => (
-                        <div key={c.name} className={cn("flex items-center gap-3 p-2 rounded-lg border", c.bg)}>
-                            <c.icon className={cn("h-4 w-4", c.color)} />
-                            <span className="text-xs font-bold uppercase">{c.name}</span>
+                    {chronicDiagnoses.map(c => (
+                        <div key={c.name} className={cn("flex items-center justify-between p-2.5 rounded-xl border-2 shadow-sm", c.bg, c.border)}>
+                            <div className="flex items-center gap-3">
+                                <c.icon className={cn("h-5 w-5", c.color)} />
+                                <span className={cn("text-xs font-black uppercase tracking-tight", c.color)}>{c.name}</span>
+                            </div>
+                            <ShieldCheck className={cn("h-4 w-4 opacity-40", c.color)} />
                         </div>
                     ))}
                 </div>
             </div>
         )}
+
         <Separator />
         
-        <div className="space-y-3">
-            <h4 className="font-semibold text-sm">Estado de Compensación</h4>
-            <CompensationStatus label="P. Arterial" data={patient.compensationHTA} />
-            <CompensationStatus label="Diabetes" data={patient.compensationDM2} />
+        <div className="space-y-4">
+            <h4 className="font-black text-[10px] uppercase tracking-widest text-muted-foreground">Estado de Compensación</h4>
+            <div className="space-y-3">
+                <CompensationStatus label="Presión Arterial" data={patient.compensationHTA} />
+                <CompensationStatus label="HbA1c (Diabetes)" data={patient.compensationDM2} />
+            </div>
         </div>
+
         <Separator />
 
         <div className="space-y-4">
              <div className="flex items-center justify-between">
-                <h4 className="font-semibold text-sm">Próximos Controles</h4>
-                <Badge variant="outline" className="text-[10px] uppercase">Riesgo {patient.riskLevel}</Badge>
+                <h4 className="font-black text-[10px] uppercase tracking-widest text-muted-foreground">Calendario de Controles</h4>
+                <Badge variant="outline" className="text-[9px] font-black tracking-tighter uppercase">Riesgo {patient.riskLevel}</Badge>
              </div>
              
-             <div className="grid gap-3">
+             <div className="grid gap-4">
                 <InfoItem 
                     icon={Stethoscope} 
-                    label="Médico" 
-                    value={formatDateLiteral(patient.nextControls?.medico) || "No asignado"} 
-                    className={!patient.nextControls?.medico ? "opacity-40" : ""}
+                    label="Próximo Médico" 
+                    value={formatDateLiteral(patient.nextControls?.medico) || "No programado"} 
+                    className={!patient.nextControls?.medico ? "opacity-40" : "bg-primary/5 p-2 rounded-lg border border-primary/10"}
                 />
                 <InfoItem 
                     icon={Calendar} 
-                    label="Enfermera" 
-                    value={formatDateLiteral(patient.nextControls?.enfermera) || "No asignada"} 
-                    className={!patient.nextControls?.enfermera ? "opacity-40" : ""}
+                    label="Próxima Enfermera" 
+                    value={formatDateLiteral(patient.nextControls?.enfermera) || "No programada"} 
+                    className={!patient.nextControls?.enfermera ? "opacity-40" : "bg-accent/5 p-2 rounded-lg border border-accent/10"}
                 />
                 <InfoItem 
                     icon={Apple} 
-                    label="Nutricionista" 
-                    value={formatDateLiteral(patient.nextControls?.nutricionista) || "No asignada"} 
-                    className={!patient.nextControls?.nutricionista ? "opacity-40" : ""}
+                    label="Próxima Nutricionista" 
+                    value={formatDateLiteral(patient.nextControls?.nutricionista) || "No programada"} 
+                    className={!patient.nextControls?.nutricionista ? "opacity-40" : "bg-muted p-2 rounded-lg border border-dashed"}
                 />
              </div>
              
              {patient.nextControls?.basedOn?.lastDate && (
                  <div className="flex items-start gap-2 p-2 bg-muted/30 rounded-md border border-dashed">
                     <Info className="h-3 w-3 text-muted-foreground mt-0.5 shrink-0" />
-                    <p className="text-[10px] text-muted-foreground italic">
-                        Calculado en base a último control de {patient.nextControls.basedOn.lastType === 'MEDICO' ? 'Médico' : 'Enfermera'} el {formatDateLiteral(patient.nextControls.basedOn.lastDate)}
+                    <p className="text-[9px] text-muted-foreground leading-tight italic">
+                        Cálculo basado en último control de {patient.nextControls.basedOn.lastType === 'MEDICO' ? 'Médico' : 'Enfermera'} el {formatDateLiteral(patient.nextControls.basedOn.lastDate)}
                     </p>
                  </div>
              )}
         </div>
-        <Separator />
-        
+
         {otherComorbidities && otherComorbidities.length > 0 && (
-            <div className="space-y-2">
-                <h4 className="text-sm font-medium text-muted-foreground">Otras Condiciones</h4>
-                <div className="flex flex-wrap gap-2">
-                    {otherComorbidities.map(c => (
-                        <Badge key={c} variant="outline" className="gap-1.5 pl-1.5 font-normal">
-                            <Activity className="h-3 w-3" />
-                            {c}
-                        </Badge>
-                    ))}
+            <>
+                <Separator />
+                <div className="space-y-2">
+                    <h4 className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Otros Antecedentes</h4>
+                    <div className="flex flex-wrap gap-2">
+                        {otherComorbidities.map(c => (
+                            <Badge key={c} variant="outline" className="gap-1.5 pl-1.5 font-bold text-[10px] py-1">
+                                <Activity className="h-3 w-3 text-primary" />
+                                {c}
+                            </Badge>
+                        ))}
+                    </div>
                 </div>
-            </div>
+            </>
         )}
       </CardContent>
     </Card>
