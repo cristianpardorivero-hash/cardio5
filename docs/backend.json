@@ -1,65 +1,58 @@
-
 {
   "entities": {
-    "Patient": {
-      "title": "Patient Summary",
+    "PatientMetadata": {
+      "title": "Patient Metadata",
+      "description": "Datos básicos no sensibles para gestión general y estadísticas.",
       "type": "object",
-      "description": "Documento de resumen que consolida el estado clínico actual de un paciente.",
       "properties": {
-        "id": { "type": "string", "description": "RUT normalizado del paciente." },
-        "nombre": { "type": "string" },
+        "id": { "type": "string" },
         "sexo": { "type": "string", "enum": ["Masculino", "Femenino", "No especificado"] },
-        "fechaNacimiento": { "type": "string", "format": "date" },
         "edadAnos": { "type": "number" },
         "status": { "type": "string", "enum": ["Activo", "Inactivo"] },
+        "lastEncounterDate": { "type": "string", "format": "date" },
+        "avatarId": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "PatientPII": {
+      "title": "Patient PII",
+      "description": "Información de identificación personal protegida por Ley 19.628.",
+      "type": "object",
+      "properties": {
+        "rut": { "type": "string" },
+        "nombre": { "type": "string" },
+        "telefono": { "type": "string" },
+        "direccion": { "type": "string" }
+      },
+      "required": ["rut", "nombre"]
+    },
+    "PatientClinicalSummary": {
+      "title": "Patient Clinical Summary",
+      "description": "Resumen clínico sensible consolidado.",
+      "type": "object",
+      "properties": {
         "riskLevel": { "type": "string", "enum": ["Bajo", "Moderado", "Alto", "Desconocido"] },
         "compensationHTA": { "$ref": "#/entities/ClinicalStatus" },
         "compensationDM2": { "$ref": "#/entities/ClinicalStatus" },
-        "compensationLDL": { "$ref": "#/entities/ClinicalStatus" },
         "medications": { "type": "array", "items": { "type": "string" } },
-        "vigencias": { 
-          "type": "object",
-          "properties": {
-            "ecg": { "$ref": "#/entities/VigenciaStatus" },
-            "rac": { "$ref": "#/entities/VigenciaStatus" },
-            "fondoOjo": { "$ref": "#/entities/VigenciaStatus" }
-          }
-        },
-        "nextAppointment": {
-          "type": "object",
-          "properties": {
-            "professional": { "type": "string" },
-            "date": { "type": "string", "format": "date" },
-            "status": { "type": "string" }
-          }
-        },
-        "lastEncounterDate": { "type": "string", "format": "date" },
-        "primaryDiagnoses": { "type": "array", "items": { "type": "string" } },
-        "comorbidities": { "type": "array", "items": { "type": "string" } }
-      },
-      "required": ["id", "nombre"]
+        "comorbidities": { "type": "array", "items": { "type": "string" } },
+        "vigencias": { "type": "object" },
+        "nextControls": { "type": "object" }
+      }
     },
     "Encounter": {
       "title": "Encounter",
       "type": "object",
-      "description": "Representa un único control o atención médica para un paciente.",
+      "description": "Atención médica individual con detalles clínicos crudos.",
       "properties": {
         "id": { "type": "string" },
         "patientId": { "type": "string" },
         "fechaAtencion": { "type": "string", "format": "date" },
-        "professional": { "type": "object", "properties": {"name": {"type": "string"}, "type": {"type": "string"}} },
+        "professional": { "type": "object" },
         "presionSistolica": { "type": "number" },
         "presionDiastolica": { "type": "number" },
-        "pesoKg": { "type": "number" },
-        "tallaCm": { "type": "number" },
-        "imc": { "type": "number" },
-        "resultadoHemoglobinaGlicosilada": { "type": "number" },
-        "colesterolLDL": { "type": "number" },
-        "diagnosticos": { "type": "array", "items": { "type": "string" } },
-        "medications": { "type": "array", "items": { "type": "string" } },
-        "riesgoCardiovascular": { "type": "string" }
-      },
-      "required": ["id", "patientId", "fechaAtencion"]
+        "resultadoHemoglobinaGlicosilada": { "type": "number" }
+      }
     },
     "ClinicalStatus": {
       "title": "Clinical Status",
@@ -67,44 +60,46 @@
       "properties": {
         "status": { "type": "string", "enum": ["Compensado", "No Compensado", "Sin Datos"] },
         "value": { "type": "number" },
-        "goal": { "type": "string" },
         "date": { "type": "string", "format": "date" }
-      }
-    },
-    "VigenciaStatus": {
-      "title": "Vigencia Status",
-      "type": "object",
-      "properties": {
-        "status": { "type": "string", "enum": ["Vigente", "Próximo a Vencer", "Atrasado", "Sin Registro"] },
-        "lastDate": { "type": "string", "format": "date" },
-        "dueDate": { "type": "string", "format": "date" }
       }
     },
     "UserProfile": {
       "title": "User Profile",
       "type": "object",
-      "description": "Metadatos del usuario del sistema.",
       "properties": {
         "uid": { "type": "string" },
         "email": { "type": "string" },
-        "displayName": { "type": "string" },
-        "role": { "type": "string", "enum": ["admin", "clinico"] },
-        "createdAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["uid", "email"]
+        "role": { "type": "string", "enum": ["admin", "clinico", "some"] }
+      }
     }
   },
   "auth": {
-    "providers": ["password", "anonymous"]
+    "providers": ["password"]
   },
   "firestore": {
-     "structure": [
+    "structure": [
       {
         "path": "/patients/{patientId}",
         "definition": {
-          "entityName": "Patient",
-          "schema": { "$ref": "#/backend/entities/Patient" },
-          "description": "Contiene el resumen clínico calculado de cada paciente."
+          "entityName": "PatientMetadata",
+          "schema": { "$ref": "#/backend/entities/PatientMetadata" },
+          "description": "Metadatos básicos del paciente."
+        }
+      },
+      {
+        "path": "/patients/{patientId}/pii/identity",
+        "definition": {
+          "entityName": "PatientPII",
+          "schema": { "$ref": "#/backend/entities/PatientPII" },
+          "description": "Identidad protegida."
+        }
+      },
+      {
+        "path": "/patients/{patientId}/clinical/summary",
+        "definition": {
+          "entityName": "PatientClinicalSummary",
+          "schema": { "$ref": "#/backend/entities/PatientClinicalSummary" },
+          "description": "Resumen clínico sensible."
         }
       },
       {
@@ -112,7 +107,7 @@
         "definition": {
           "entityName": "Encounter",
           "schema": { "$ref": "#/backend/entities/Encounter" },
-          "description": "Subcolección con el historial de todos los controles de un paciente."
+          "description": "Atenciones históricas."
         }
       },
       {
@@ -120,7 +115,7 @@
         "definition": {
           "entityName": "UserProfile",
           "schema": { "$ref": "#/backend/entities/UserProfile" },
-          "description": "Perfiles de usuario para gestión administrativa."
+          "description": "Perfiles de usuario."
         }
       }
     ]

@@ -1,4 +1,3 @@
-
 import { z } from 'zod';
 
 const clinicalStatusSchema = z.object({
@@ -17,105 +16,84 @@ const vigenciaStatusSchema = z.object({
   dueDate: z.string().optional().nullable(),
 });
 
-export const patientSchema = z.object({
-  id: z.string(),
-  docId: z.string(),
+export const patientPIISchema = z.object({
+  rut: z.string(),
   nombre: z.string(),
-  sexo: z.enum(['Masculino', 'Femenino', 'No especificado']).optional().nullable(),
-  fechaNacimiento: z.string().optional().nullable(),
-  edadAnos: z.number().optional().nullable(),
-  status: z.enum(['Activo', 'Inactivo']).default('Activo'),
-  
+  telefono: z.string().optional().nullable(),
+  direccion: z.string().optional().nullable(),
+});
+
+export const patientClinicalSummarySchema = z.object({
   riskLevel: z.enum(['Bajo', 'Moderado', 'Alto', 'Desconocido']).optional().nullable(),
   compensationHTA: clinicalStatusSchema.optional(),
   compensationDM2: clinicalStatusSchema.optional(),
   compensationLDL: clinicalStatusSchema.optional(),
-  
-  lastImc: z.number().optional().nullable(),
-  lastImcStatus: z.string().optional().nullable(),
-
+  medications: z.array(z.string()).optional(),
+  comorbidities: z.array(z.string()).optional(),
   vigencias: z.object({
     ecg: vigenciaStatusSchema.optional(),
     rac: vigenciaStatusSchema.optional(),
     fondoOjo: vigenciaStatusSchema.optional(),
   }).optional(),
+  nextControls: z.any().optional(),
+});
 
-  nextAppointment: z.object({
-    professional: z.string().optional().nullable(),
-    date: z.string().optional().nullable(),
-    status: z.string().optional().nullable(),
-  }).optional(),
-
-  nextControls: z.object({
-    medico: z.string().optional().nullable(),
-    enfermera: z.string().optional().nullable(),
-    nutricionista: z.string().optional().nullable(),
-    basedOn: z.object({
-        lastDate: z.string().optional().nullable(),
-        lastType: z.enum(['MEDICO', 'ENFERMERA', 'NUTRICIONISTA']).optional().nullable(),
-    }).optional(),
-    updatedAt: z.string().optional(),
-  }).optional(),
-  
+export const patientMetadataSchema = z.object({
+  id: z.string(),
+  sexo: z.enum(['Masculino', 'Femenino', 'No especificado']).optional().nullable(),
+  edadAnos: z.number().optional().nullable(),
+  status: z.enum(['Activo', 'Inactivo']).default('Activo'),
   lastEncounterDate: z.string().optional().nullable(),
-  primaryDiagnoses: z.array(z.string()).optional(),
-  comorbidities: z.array(z.string()).optional(),
-  medications: z.array(z.string()).optional(),
-  createdAt: z.any().optional(),
-  updatedAt: z.any().optional(),
   avatarId: z.string(),
+  updatedAt: z.any().optional(),
+});
+
+// Tipo compuesto para la UI
+export const patientSchema = patientMetadataSchema.extend({
+  rut: z.string().optional(),
+  nombre: z.string(),
+  riskLevel: z.enum(['Bajo', 'Moderado', 'Alto', 'Desconocido']).optional().nullable(),
+  compensationHTA: clinicalStatusSchema.optional(),
+  compensationDM2: clinicalStatusSchema.optional(),
+  medications: z.array(z.string()).optional(),
+  comorbidities: z.array(z.string()).optional(),
+  vigencias: z.any().optional(),
+  nextControls: z.any().optional(),
 });
 
 export const encounterSchema = z.object({
   id: z.string(),
   patientId: z.string(),
   fechaAtencion: z.string(),
-  
   professional: z.object({
     name: z.string().optional().nullable(),
     type: z.string().optional().nullable(),
   }).optional(),
-  
-  prestacion: z.string().optional().nullable(),
-  establecimiento: z.string().optional().nullable(),
-
   presionSistolica: z.number().optional().nullable(),
   presionDiastolica: z.number().optional().nullable(),
   pesoKg: z.number().optional().nullable(),
   tallaCm: z.number().optional().nullable(),
   imc: z.number().optional().nullable(),
-  circunferenciaCintura: z.number().optional().nullable(),
-
   resultadoHemoglobinaGlicosilada: z.number().optional().nullable(),
   colesterolTotal: z.number().optional().nullable(),
   colesterolHDL: z.number().optional().nullable(),
   colesterolLDL: z.number().optional().nullable(),
   trigliceridos: z.number().optional().nullable(),
   glicemia: z.number().optional().nullable(),
-  creatinina: z.number().optional().nullable(),
   velocidadFiltracionGlomerular: z.number().optional().nullable(),
   razonAlbuminaCreatinina: z.number().optional().nullable(),
-
   fechaUltimoElectrocardiograma: z.string().optional().nullable(),
   fechaUltimoRAC: z.string().optional().nullable(),
   vigenciaFondoOjo: z.string().optional().nullable(),
-
   diagnosticos: z.array(z.string()).optional(),
   medications: z.array(z.string()).optional(),
   riesgoCardiovascular: z.string().optional().nullable(),
-  usandoProtocoloHearts: z.boolean().optional(),
-
-  factoresRiesgo: z.record(z.boolean()).optional(),
-  complicaciones: z.record(z.boolean()).optional(),
-  
   diabetes: z.string().optional().nullable(),
   hipertension: z.string().optional().nullable(),
   dislipidemia: z.string().optional().nullable(),
   obesidad: z.string().optional().nullable(),
-
   importBatchId: z.string().optional().nullable(),
   createdAt: z.any(),
-
   patientName: z.string().optional().nullable(),
   sexo: z.string().optional().nullable(),
   edadAnos: z.number().optional().nullable(),
@@ -129,9 +107,6 @@ export const appointmentSchema = z.object({
     professional: z.string(),
     scheduledDate: z.any(),
     status: z.enum(['Programada', 'Confirmada', 'Realizada', 'Reprogramada', 'Cancelada', 'Atrasada']),
-    reason: z.string().optional().nullable(),
-    riskLevel: z.string().optional().nullable(),
-    createdAt: z.any(),
     updatedAt: z.any(),
 });
 
@@ -146,21 +121,12 @@ export const clinicalRulesSchema = z.object({
     mayorIgual80: z.object({ hba1c: z.number() }),
     vigenciaMeses: z.number(),
   }),
-  metasLDL: z.object({
-    bajoModerado: z.number(),
-    altoMuyAlto: z.number(),
-  }),
   vigencias: z.object({
     ecgMeses: z.number(),
     racMeses: z.number(),
     fondoOjoMeses: z.number(),
-    ventanaProximoVencerDias: z.number(),
   }),
-  frecuenciaCitasMeses: {
-    Bajo: z.number(),
-    Moderado: z.number(),
-    Alto: z.number(),
-  },
+  frecuenciaCitasMeses: z.any(),
   updatedAt: z.any(),
 });
 
@@ -173,7 +139,6 @@ export const importBatchSchema = z.object({
   totalRows: z.number().optional().nullable(),
   processedRows: z.number().optional().nullable(),
   errorCount: z.number().optional().nullable(),
-  logs: z.array(z.string()).optional(),
   notes: z.string().optional().nullable(),
 });
 
@@ -181,7 +146,7 @@ export const userProfileSchema = z.object({
   uid: z.string(),
   email: z.string(),
   displayName: z.string().optional().nullable(),
-  role: z.enum(["admin", "clinico"]),
+  role: z.enum(["admin", "clinico", "some"]),
   createdAt: z.string().optional().nullable(),
 });
 
