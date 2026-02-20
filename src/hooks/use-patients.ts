@@ -9,14 +9,15 @@ import {
   query, 
   getDoc, 
   collectionGroup, 
+  DocumentData
 } from 'firebase/firestore';
 import { useFirestore, useUser } from '@/firebase';
 import type { Patient, Encounter, PatientPII, PatientClinicalSummary, PatientMetadata } from '@/lib/types';
 import { useUserProfile } from '@/hooks/use-user-profile';
 
 /**
- * Hook para obtener la lista de pacientes de forma eficiente.
- * Se eliminaron los ordenamientos en la consulta de grupo para evitar la necesidad de índices complejos.
+ * Hook para obtener la lista de pacientes de forma eficiente y estable.
+ * Utiliza collectionGroup para sincronizar identidad y clínica en masa.
  */
 export function useFetchPatients() {
   const firestore = useFirestore();
@@ -57,7 +58,10 @@ export function useFetchPatients() {
     const unsubMetadata = onSnapshot(qMetadata, (snapshot) => {
       if (!isMounted) return;
       const newMap = new Map<string, PatientMetadata>();
-      snapshot.docs.forEach(d => newMap.set(d.id, d.data() as PatientMetadata));
+      snapshot.docs.forEach(d => {
+        const item = d.data() as PatientMetadata;
+        newMap.set(d.id, { ...item, id: d.id });
+      });
       setData(prev => ({ 
         ...prev, 
         metadata: newMap, 
@@ -71,6 +75,7 @@ export function useFetchPatients() {
       if (!isMounted) return;
       const newMap = new Map<string, PatientPII>();
       snapshot.docs.forEach(d => {
+        // En una subcolección, d.ref.parent.parent es el documento del paciente
         const patientId = d.ref.parent.parent?.id;
         if (patientId) newMap.set(patientId, d.data() as PatientPII);
       });
@@ -108,17 +113,18 @@ export function useFetchPatients() {
   }, [firestore, user, isUserLoading, qMetadata, qPII, qClinical]);
 
   const patients = useMemo(() => {
-    const merged: Patient[] = Array.from(data.metadata.values()).map(meta => {
+    return Array.from(data.metadata.values()).map(meta => {
       const pii = data.pii.get(meta.id);
       const clinical = data.clinical.get(meta.id);
+      
       return {
         ...meta,
         nombre: pii?.nombre || 'Acceso Restringido',
         rut: pii?.rut || 'N/A',
-        ...clinical
+        // Fusionar datos clínicos si existen
+        ...(clinical || {})
       } as Patient;
-    });
-    return merged.sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''));
+    }).sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''));
   }, [data.metadata, data.pii, data.clinical]);
 
   const loading = data.loading.meta || data.loading.pii || data.loading.clinical;
@@ -168,7 +174,7 @@ export function usePatient(patientId?: string) {
           id: snap.id,
           nombre: pii?.nombre || 'Acceso Restringido',
           rut: pii?.rut || 'Acceso Restringido',
-          ...clinical
+          ...(clinical || {})
         } as Patient);
       } catch (err) {
         if (isMounted) setPatient({ ...metadata, id: snap.id, nombre: 'Acceso Restringido' } as Patient);
@@ -217,7 +223,6 @@ export function usePatientEncounters(patientId?: string) {
         const unsubscribe = onSnapshot(qEncounters, (snapshot) => {
             if (!isMounted) return;
             const results = snapshot.docs.map(d => ({ ...d.data(), id: d.id } as Encounter));
-            // Ordenar en el cliente para evitar necesidad de índices complejos en subcolecciones
             results.sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime());
             setEncounters(results);
             setLoading(false);

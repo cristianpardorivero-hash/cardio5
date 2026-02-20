@@ -137,7 +137,8 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
 
     for (const row of jsonData) {
         const rowKeyMap = new Map(Object.keys(row).map(k => [normalizeHeader(k), k]));
-        const rut = normalizeRut(String(getCell(row, rowKeyMap, "Paciente")));
+        const rutFull = String(getCell(row, rowKeyMap, "Paciente") || "");
+        const rut = normalizeRut(rutFull);
         if (!rut) continue;
 
         const encounterData = {
@@ -152,12 +153,12 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             riesgoCardiovascular: String(getCell(row, rowKeyMap, "Riesgo Cardiovascular") || "Desconocido"),
             medications: String(getCell(row, rowKeyMap, "Medicamentos") || "").split(',').map(m => m.trim()).filter(m => m !== ''),
             diabetes: String(getCell(row, rowKeyMap, "Diabetes") || "").toUpperCase() === "SI",
-            hipertension: String(getCell(row, rowKeyMap, "Hipertension") || "").toUpperCase() === "SI",
+            hipertension: String(getCell(row, rowKeyMap, "Hipertensión") || getCell(row, rowKeyMap, "Hipertension") || "").toUpperCase() === "SI",
             dislipidemia: String(getCell(row, rowKeyMap, "Dislipidemia") || "").toUpperCase() === "SI",
             obesidad: String(getCell(row, rowKeyMap, "Obesidad") || "").toUpperCase() === "SI",
             diagnosticos: String(getCell(row, rowKeyMap, "Diagnosticos") || "").split(',').map(d => d.trim()).filter(d => d !== ''),
-            patientName: String(getCell(row, rowKeyMap, "Paciente") || '').replace(/[0-9-K]/g, '').trim(),
-            sexo: String(getCell(row, rowKeyMap, "Sexo") || ''),
+            patientName: rutFull.replace(/[0-9-Kk]/g, '').trim() || 'Paciente sin nombre',
+            sexo: String(getCell(row, rowKeyMap, "Sexo") || 'No especificado'),
             edadAnos: parseNumber(getCell(row, rowKeyMap, "Edad")),
         };
 
@@ -166,7 +167,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     }
 
     const patientRuts = Array.from(patientEncountersMap.keys());
-    const BATCH_SIZE = 50;
+    const BATCH_SIZE = 25; // Reducido para mayor estabilidad en writes complejos
 
     for (let i = 0; i < patientRuts.length; i += BATCH_SIZE) {
         const batch = writeBatch(firestore);
@@ -179,10 +180,10 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             const rawEncounters = patientEncountersMap.get(rut)!;
             const mostRecent = [...rawEncounters].sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
             
-            // 1. Root Metadata (ID opaco)
+            // 1. Root Metadata
             const metadata: PatientMetadata = {
                 id: patientId,
-                sexo: (mostRecent.sexo as any) || "No especificado",
+                sexo: mostRecent.sexo as any || "No especificado",
                 edadAnos: mostRecent.edadAnos || null,
                 status: 'Activo',
                 lastEncounterDate: mostRecent.fechaAtencion || null,
@@ -191,14 +192,14 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             };
             batch.set(patientRef, metadata);
 
-            // 2. PII (Identidad protegida)
+            // 2. PII (Identidad)
             const pii: PatientPII = {
                 rut: rut,
-                nombre: mostRecent.patientName || 'Paciente sin nombre',
+                nombre: mostRecent.patientName,
             };
             batch.set(doc(firestore, `patients/${patientId}/pii`, 'identity'), pii);
 
-            // 3. Clinical Summary (ID opaco)
+            // 3. Clinical Summary
             const encounters: Encounter[] = rawEncounters.map(re => ({
                 ...re,
                 id: doc(collection(firestore, `patients/${patientId}/encounters`)).id,
@@ -219,18 +220,18 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             };
             batch.set(doc(firestore, `patients/${patientId}/clinical`, 'summary'), clinical);
 
-            // 4. Atenciones (Subcolección)
+            // 4. Atenciones individuales
             encounters.forEach(e => {
                 batch.set(doc(firestore, `patients/${patientId}/encounters`, e.id), e);
             });
         }
         await batch.commit();
         setProgress({ processed: Math.min(i + chunk.length, patientRuts.length), total: patientRuts.length });
-        setStatusText(`Guardando pacientes ${Math.min(i + chunk.length, patientRuts.length)} de ${patientRuts.length}...`);
+        setStatusText(`Procesando bloque ${Math.ceil((i + chunk.length)/BATCH_SIZE)} de ${Math.ceil(patientRuts.length/BATCH_SIZE)}...`);
     }
 
     await updateDoc(doc(firestore, 'imports', importId), { status: 'Terminado', processedRows: totalRows });
-    toast({ title: "Importación completada", description: "Los datos se han procesado correctamente." });
+    toast({ title: "Importación exitosa", description: `${patientRuts.length} pacientes procesados correctamente.` });
     refetchPatients();
     setIsProcessing(false);
     onOpenChange(false);
@@ -258,33 +259,38 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-6 py-4">
-            <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed rounded-lg cursor-pointer hover:bg-slate-50">
+            <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed rounded-lg cursor-pointer hover:bg-slate-50 transition-colors">
                 <Upload className="w-8 h-8 text-slate-400 mb-2" />
-                <p className="text-sm text-slate-500 font-medium">Click para subir Excel</p>
+                <p className="text-sm text-slate-500 font-medium">Click para seleccionar archivo (.xlsx)</p>
                 <Input type="file" className="hidden" onChange={(e) => setFile(e.target.files?.[0] || null)} accept=".xlsx" />
             </label>
             {file && (
                 <div className="flex items-center gap-2 p-3 bg-primary/5 rounded-lg border border-primary/20">
                     <FileIcon className="h-4 w-4 text-primary" />
-                    <span className="text-sm font-bold">{file.name}</span>
+                    <span className="text-sm font-bold truncate">{file.name}</span>
+                    <Button variant="ghost" size="icon" className="h-6 w-6 ml-auto" onClick={() => setFile(null)}><X className="h-3 w-3"/></Button>
                 </div>
             )}
             <div className="space-y-2">
                 <Label className="flex items-center gap-2"><MessageSquare className="h-3 w-3" /> Notas de la carga</Label>
-                <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Ej: Carga correspondiente a Febrero 2026..." className="h-20" />
+                <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Ej: Reporte de metas Febrero 2026..." className="h-20" />
             </div>
             {isProcessing && (
-                <div className="space-y-2">
-                    <Progress value={(progress.processed / (progress.total || 1)) * 100} />
-                    <p className="text-xs text-center text-muted-foreground animate-pulse">{statusText}</p>
+                <div className="space-y-3 p-4 bg-muted/50 rounded-xl border border-dashed">
+                    <div className="flex justify-between text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+                        <span>Progreso de Carga</span>
+                        <span>{Math.round((progress.processed / (progress.total || 1)) * 100)}%</span>
+                    </div>
+                    <Progress value={(progress.processed / (progress.total || 1)) * 100} className="h-2" />
+                    <p className="text-[10px] text-center text-primary font-bold animate-pulse uppercase tracking-tighter">{statusText}</p>
                 </div>
             )}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
-          <Button onClick={handleProcessFile} disabled={!file || isProcessing}>
-              {isProcessing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {isProcessing ? "Procesando..." : "Iniciar Carga Segura"}
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isProcessing}>Cancelar</Button>
+          <Button onClick={handleProcessFile} disabled={!file || isProcessing} className="font-bold">
+              {isProcessing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
+              {isProcessing ? "Procesando..." : "Iniciar Importación"}
           </Button>
         </DialogFooter>
       </DialogContent>
