@@ -1,3 +1,4 @@
+
 'use client';
 
 import * as React from "react";
@@ -128,17 +129,14 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         notes: notes.trim(),
     });
 
-    const patientEncountersMap: Map<string, Encounter[]> = new Map();
+    const patientEncountersMap: Map<string, any[]> = new Map();
 
     for (const row of jsonData) {
         const rowKeyMap = new Map(Object.keys(row).map(k => [normalizeHeader(k), k]));
         const rut = normalizeRut(String(getCell(row, rowKeyMap, "Paciente")));
         if (!rut) continue;
 
-        const encounterId = doc(collection(firestore, `patients/${rut}/encounters`)).id;
-        const encounter: Encounter = {
-            id: encounterId,
-            patientId: rut,
+        const encounterData = {
             fechaAtencion: parseDate(getCell(row, rowKeyMap, "F.Atención")) || "2026-01-01",
             professional: {
                 name: String(getCell(row, rowKeyMap, "Funcionario") || "N/A"),
@@ -149,48 +147,60 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             resultadoHemoglobinaGlicosilada: parseNumber(getCell(row, rowKeyMap, "Resultado-Hemoglobina-Glicosilada")),
             riesgoCardiovascular: String(getCell(row, rowKeyMap, "Riesgo Cardiovascular") || "Desconocido"),
             medications: String(getCell(row, rowKeyMap, "Medicamentos") || "").split(',').map(m => m.trim()).filter(m => m !== ''),
-            createdAt: serverTimestamp(),
             patientName: String(getCell(row, rowKeyMap, "Paciente") || '').replace(/[0-9-K]/g, '').trim(),
             sexo: String(getCell(row, rowKeyMap, "Sexo") || ''),
             edadAnos: parseNumber(getCell(row, rowKeyMap, "Edad")),
         };
 
         if (!patientEncountersMap.has(rut)) patientEncountersMap.set(rut, []);
-        patientEncountersMap.get(rut)!.push(encounter);
+        patientEncountersMap.get(rut)!.push(encounterData);
     }
 
     const patientRuts = Array.from(patientEncountersMap.keys());
-    const BATCH_SIZE = 100;
+    const BATCH_SIZE = 50;
 
     for (let i = 0; i < patientRuts.length; i += BATCH_SIZE) {
         const batch = writeBatch(firestore);
         const chunk = patientRuts.slice(i, i + BATCH_SIZE);
 
         for (const rut of chunk) {
-            const encounters = patientEncountersMap.get(rut)!;
-            const mostRecent = encounters.sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
+            // GENERAR ID ALEATORIO PARA EL PACIENTE (SEGURIDAD DE URL)
+            const patientRef = doc(collection(firestore, 'patients'));
+            const patientId = patientRef.id;
             
-            // 1. Root Metadata (Evitar undefined)
+            const rawEncounters = patientEncountersMap.get(rut)!;
+            const mostRecent = rawEncounters.sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
+            
+            // 1. Root Metadata (ID opaco)
             const metadata: PatientMetadata = {
-                id: rut,
+                id: patientId,
                 sexo: (mostRecent.sexo as any) || "No especificado",
                 edadAnos: mostRecent.edadAnos || null,
                 status: 'Activo',
                 lastEncounterDate: mostRecent.fechaAtencion || null,
-                avatarId: `patient-${(parseInt(rut.substring(0, 6)) || 0 % 6) + 1}`,
+                avatarId: `patient-${(Math.floor(Math.random() * 6) + 1)}`,
                 updatedAt: serverTimestamp(),
             };
-            batch.set(doc(firestore, 'patients', rut), metadata, { merge: true });
+            batch.set(patientRef, metadata);
 
-            // 2. PII (Identidad)
+            // 2. PII (Identidad protegida)
             const pii: PatientPII = {
                 rut: rut,
                 nombre: mostRecent.patientName || 'Paciente sin nombre',
             };
-            batch.set(doc(firestore, `patients/${rut}/pii`, 'identity'), pii, { merge: true });
+            batch.set(doc(firestore, `patients/${patientId}/pii`, 'identity'), pii);
 
-            // 3. Clinical Summary (Evitar undefined en el objeto que va a Firestore)
+            // 3. Clinical Summary (ID opaco)
+            // Necesitamos los encuentros en formato Encounter para el motor clínico
+            const encounters: Encounter[] = rawEncounters.map(re => ({
+                ...re,
+                id: doc(collection(firestore, `patients/${patientId}/encounters`)).id,
+                patientId: patientId,
+                createdAt: serverTimestamp(),
+            }));
+
             const { updatedPatient } = computeClinicalStatus({ ...metadata, nombre: pii.nombre } as Patient, encounters, rules!);
+            
             const clinical: PatientClinicalSummary = {
                 riskLevel: updatedPatient.riskLevel || 'Desconocido',
                 compensationHTA: updatedPatient.compensationHTA || { status: 'Sin Datos' },
@@ -200,11 +210,11 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                 vigencias: updatedPatient.vigencias || {},
                 nextControls: updatedPatient.nextControls || null,
             };
-            batch.set(doc(firestore, `patients/${rut}/clinical`, 'summary'), clinical, { merge: true });
+            batch.set(doc(firestore, `patients/${patientId}/clinical`, 'summary'), clinical);
 
-            // 4. Encounters
+            // 4. Atenciones (Subcolección)
             encounters.forEach(e => {
-                batch.set(doc(firestore, `patients/${rut}/encounters`, e.id), e);
+                batch.set(doc(firestore, `patients/${patientId}/encounters`, e.id), e);
             });
         }
         await batch.commit();
@@ -213,7 +223,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     }
 
     await updateDoc(doc(firestore, 'imports', importId), { status: 'Terminado', processedRows: totalRows });
-    toast({ title: "Importación segura completada", description: "Datos distribuidos según arquitectura de privacidad." });
+    toast({ title: "Importación segura completada", description: "Datos anonimizados correctamente. Las URLs ahora son seguras." });
     refetchPatients();
     setIsProcessing(false);
     onOpenChange(false);
@@ -237,7 +247,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         <DialogHeader>
           <DialogTitle>Importación de Datos Sensibles</DialogTitle>
           <DialogDescription>
-            Los datos serán cifrados y separados automáticamente para cumplir con la normativa de privacidad.
+            Los datos serán anonimizados automáticamente. El RUT se almacenará de forma segura y se generarán identificadores aleatorios para las URLs.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-6 py-4">
@@ -254,7 +264,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             )}
             <div className="space-y-2">
                 <Label className="flex items-center gap-2"><MessageSquare className="h-3 w-3" /> Notas de la carga</Label>
-                <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Ej: Datos correspondientes al Hospital de Curepto..." className="h-20" />
+                <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Ej: Carga correspondiente a Febrero 2026..." className="h-20" />
             </div>
             {isProcessing && (
                 <div className="space-y-2">
