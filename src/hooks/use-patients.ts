@@ -1,16 +1,14 @@
+
 'use client';
 
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { 
   collection, 
   onSnapshot, 
   doc, 
   query, 
-  orderBy, 
   getDoc, 
   collectionGroup, 
-  type DocumentData, 
-  FirestoreError 
 } from 'firebase/firestore';
 import { useFirestore, useUser } from '@/firebase';
 import type { Patient, Encounter, PatientPII, PatientClinicalSummary, PatientMetadata } from '@/lib/types';
@@ -18,7 +16,7 @@ import { useUserProfile } from '@/hooks/use-user-profile';
 
 /**
  * Hook para obtener la lista de pacientes de forma eficiente.
- * Utiliza una estructura consolidada para evitar errores de aserción interna en Firestore.
+ * Se eliminaron los ordenamientos en la consulta de grupo para evitar la necesidad de índices complejos.
  */
 export function useFetchPatients() {
   const firestore = useFirestore();
@@ -36,20 +34,19 @@ export function useFetchPatients() {
     loading: { meta: true, pii: true, clinical: true }
   });
 
-  // Estabilizar consultas mediante useMemo para evitar recreación de targets en el SDK
   const qMetadata = useMemo(() => {
     if (!firestore) return null;
-    return query(collection(firestore, 'patients'), orderBy('status', 'asc'));
+    return collection(firestore, 'patients');
   }, [firestore]);
 
   const qPII = useMemo(() => {
     if (!firestore) return null;
-    return query(collectionGroup(firestore, 'pii'));
+    return collectionGroup(firestore, 'pii');
   }, [firestore]);
 
   const qClinical = useMemo(() => {
     if (!firestore) return null;
-    return query(collectionGroup(firestore, 'clinical'));
+    return collectionGroup(firestore, 'clinical');
   }, [firestore]);
 
   useEffect(() => {
@@ -57,7 +54,6 @@ export function useFetchPatients() {
 
     let isMounted = true;
 
-    // 1. Listener para Metadatos Raíz
     const unsubMetadata = onSnapshot(qMetadata, (snapshot) => {
       if (!isMounted) return;
       const newMap = new Map<string, PatientMetadata>();
@@ -68,12 +64,9 @@ export function useFetchPatients() {
         loading: { ...prev.loading, meta: false } 
       }));
     }, (err) => {
-      if (!isMounted) return;
-      console.warn("Error fetching metadata:", err);
-      setData(prev => ({ ...prev, loading: { ...prev.loading, meta: false } }));
+      if (isMounted) setData(prev => ({ ...prev, loading: { ...prev.loading, meta: false } }));
     });
 
-    // 2. Listener para PII (Identidad)
     const unsubPII = onSnapshot(qPII, (snapshot) => {
       if (!isMounted) return;
       const newMap = new Map<string, PatientPII>();
@@ -87,12 +80,9 @@ export function useFetchPatients() {
         loading: { ...prev.loading, pii: false } 
       }));
     }, (err) => {
-      if (!isMounted) return;
-      console.info("Acceso a identidad limitado por reglas de seguridad.");
-      setData(prev => ({ ...prev, loading: { ...prev.loading, pii: false } }));
+      if (isMounted) setData(prev => ({ ...prev, loading: { ...prev.loading, pii: false } }));
     });
 
-    // 3. Listener para Resúmenes Clínicos
     const unsubClinical = onSnapshot(qClinical, (snapshot) => {
       if (!isMounted) return;
       const newMap = new Map<string, PatientClinicalSummary>();
@@ -106,9 +96,7 @@ export function useFetchPatients() {
         loading: { ...prev.loading, clinical: false } 
       }));
     }, (err) => {
-      if (!isMounted) return;
-      console.info("Acceso clínico restringido.");
-      setData(prev => ({ ...prev, loading: { ...prev.loading, clinical: false } }));
+      if (isMounted) setData(prev => ({ ...prev, loading: { ...prev.loading, clinical: false } }));
     });
 
     return () => {
@@ -138,9 +126,6 @@ export function useFetchPatients() {
   return { patients, loading, refetch: () => {} };
 }
 
-/**
- * Hook para obtener un paciente completo combinando sus segmentos.
- */
 export function usePatient(patientId?: string) {
   const firestore = useFirestore();
   const { user, isUserLoading } = useUser();
@@ -203,23 +188,16 @@ export function usePatient(patientId?: string) {
   return { patient, loading, error };
 }
 
-/**
- * Hook para obtener atenciones de un paciente de forma segura.
- */
 export function usePatientEncounters(patientId?: string) {
     const firestore = useFirestore();
     const { user, isUserLoading } = useUser();
     const { isAdmin, isClinico, isLoading: profileLoading } = useUserProfile();
-    
     const [encounters, setEncounters] = useState<Encounter[] | null>(null);
     const [loading, setLoading] = useState(true);
 
     const qEncounters = useMemo(() => {
       if (!firestore || !patientId) return null;
-      return query(
-        collection(firestore, `patients/${patientId}/encounters`),
-        orderBy('fechaAtencion', 'desc')
-      );
+      return query(collection(firestore, `patients/${patientId}/encounters`));
     }, [firestore, patientId]);
 
     useEffect(() => {
@@ -239,13 +217,15 @@ export function usePatientEncounters(patientId?: string) {
         const unsubscribe = onSnapshot(qEncounters, (snapshot) => {
             if (!isMounted) return;
             const results = snapshot.docs.map(d => ({ ...d.data(), id: d.id } as Encounter));
+            // Ordenar en el cliente para evitar necesidad de índices complejos en subcolecciones
+            results.sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime());
             setEncounters(results);
             setLoading(false);
         }, (err) => {
-            if (!isMounted) return;
-            console.info("Acceso a atenciones restringido.");
-            setEncounters([]);
-            setLoading(false);
+            if (isMounted) {
+                setEncounters([]);
+                setLoading(false);
+            }
         });
 
         return () => { isMounted = false; unsubscribe(); };
@@ -254,9 +234,6 @@ export function usePatientEncounters(patientId?: string) {
     return { encounters, loading, error: null };
 }
 
-/**
- * Trae todas las atenciones globales mediante Collection Group.
- */
 export function useAllEncounters() {
   const firestore = useFirestore();
   const { user, isUserLoading } = useUser();
@@ -265,7 +242,7 @@ export function useAllEncounters() {
 
   const qAllEncounters = useMemo(() => {
     if (!firestore) return null;
-    return query(collectionGroup(firestore, 'encounters'), orderBy('fechaAtencion', 'desc'));
+    return collectionGroup(firestore, 'encounters');
   }, [firestore]);
 
   useEffect(() => {
@@ -280,10 +257,10 @@ export function useAllEncounters() {
         setEncounters(all);
         setIsLoading(false);
     }, (err) => {
-        if (!isMounted) return;
-        console.info("Acceso a historial de atenciones restringido.");
-        setEncounters([]);
-        setIsLoading(false);
+        if (isMounted) {
+            setEncounters([]);
+            setIsLoading(false);
+        }
     });
 
     return () => { isMounted = false; unsub(); };

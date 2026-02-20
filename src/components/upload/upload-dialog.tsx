@@ -22,7 +22,6 @@ import {
   File as FileIcon,
   X,
   MessageSquare,
-  Terminal,
 } from "lucide-react";
 import { useFirestore, useUser } from "@/firebase";
 import { collection, doc, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
@@ -42,6 +41,8 @@ const normalizeHeader = (s: string): string =>
 
 const getCell = (row: any, rowKeyMap: Map<string, string>, expectedHeader: string): any => {
     const normalizedExpected = normalizeHeader(expectedHeader);
+    
+    // Mapeos específicos basados en nombres comunes del reporte PSCV
     const directMappings: Record<string, string> = {
         "paciente": "Paciente",
         "f atencion": "F.Atención",
@@ -53,10 +54,18 @@ const getCell = (row: any, rowKeyMap: Map<string, string>, expectedHeader: strin
         "resultado hemoglobina glicosilada": "Resultado-Hemoglobina-Glicosilada",
         "presion arterial sistolica": "Presión Arterial Sistólica",
         "presion arterial diastolica": "Presión Arterial Diastólica",
-        "medicamentos": "Medicamentos"
+        "medicamentos": "Medicamentos",
+        "diabetes": "Diabetes",
+        "hipertension": "Hipertensión",
+        "dislipidemia": "Dislipidemia",
+        "obesidad": "Obesidad",
+        "tabaquismo": "Tabaquismo",
+        "diagnosticos": "Diagnosticos"
     };
+
     const targetKey = directMappings[normalizedExpected];
     if (targetKey && row[targetKey] !== undefined) return row[targetKey];
+
     for (const [normalizedKey, originalKey] of rowKeyMap.entries()) {
         if (normalizedKey === normalizedExpected) return row[originalKey];
     }
@@ -96,7 +105,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
   const [file, setFile] = React.useState<File | null>(null);
   const [notes, setNotes] = React.useState("");
   const [isProcessing, setIsProcessing] = React.useState(false);
-  const [logs, setLogs] = React.useState<string[]>([]);
   const [progress, setProgress] = React.useState({ processed: 0, total: 0 });
   const [statusText, setStatusText] = React.useState("");
   const { rules } = useClinicalRules();
@@ -105,15 +113,10 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
   const firestore = useFirestore();
   const { refetchPatients } = usePatientsContext();
 
-  const addLog = (message: string) => {
-    setLogs((prev) => [`[${new Date().toLocaleTimeString()}] ${message}`, ...prev]);
-  };
-
   const processAndUpload = async (jsonData: any[]) => {
     if (!user || !firestore || !rules || !file) return;
 
     setIsProcessing(true);
-    setLogs([]);
     const totalRows = jsonData.length;
     setProgress({ processed: 0, total: totalRows });
     
@@ -129,6 +132,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         notes: notes.trim(),
     });
 
+    // Agrupar encuentros por RUT para procesar pacientes únicos
     const patientEncountersMap: Map<string, any[]> = new Map();
 
     for (const row of jsonData) {
@@ -147,6 +151,11 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             resultadoHemoglobinaGlicosilada: parseNumber(getCell(row, rowKeyMap, "Resultado-Hemoglobina-Glicosilada")),
             riesgoCardiovascular: String(getCell(row, rowKeyMap, "Riesgo Cardiovascular") || "Desconocido"),
             medications: String(getCell(row, rowKeyMap, "Medicamentos") || "").split(',').map(m => m.trim()).filter(m => m !== ''),
+            diabetes: String(getCell(row, rowKeyMap, "Diabetes") || "").toUpperCase() === "SI",
+            hipertension: String(getCell(row, rowKeyMap, "Hipertension") || "").toUpperCase() === "SI",
+            dislipidemia: String(getCell(row, rowKeyMap, "Dislipidemia") || "").toUpperCase() === "SI",
+            obesidad: String(getCell(row, rowKeyMap, "Obesidad") || "").toUpperCase() === "SI",
+            diagnosticos: String(getCell(row, rowKeyMap, "Diagnosticos") || "").split(',').map(d => d.trim()).filter(d => d !== ''),
             patientName: String(getCell(row, rowKeyMap, "Paciente") || '').replace(/[0-9-K]/g, '').trim(),
             sexo: String(getCell(row, rowKeyMap, "Sexo") || ''),
             edadAnos: parseNumber(getCell(row, rowKeyMap, "Edad")),
@@ -164,12 +173,11 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         const chunk = patientRuts.slice(i, i + BATCH_SIZE);
 
         for (const rut of chunk) {
-            // GENERAR ID ALEATORIO PARA EL PACIENTE (SEGURIDAD DE URL)
             const patientRef = doc(collection(firestore, 'patients'));
             const patientId = patientRef.id;
             
             const rawEncounters = patientEncountersMap.get(rut)!;
-            const mostRecent = rawEncounters.sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
+            const mostRecent = [...rawEncounters].sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
             
             // 1. Root Metadata (ID opaco)
             const metadata: PatientMetadata = {
@@ -191,7 +199,6 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             batch.set(doc(firestore, `patients/${patientId}/pii`, 'identity'), pii);
 
             // 3. Clinical Summary (ID opaco)
-            // Necesitamos los encuentros en formato Encounter para el motor clínico
             const encounters: Encounter[] = rawEncounters.map(re => ({
                 ...re,
                 id: doc(collection(firestore, `patients/${patientId}/encounters`)).id,
@@ -223,7 +230,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     }
 
     await updateDoc(doc(firestore, 'imports', importId), { status: 'Terminado', processedRows: totalRows });
-    toast({ title: "Importación segura completada", description: "Datos anonimizados correctamente. Las URLs ahora son seguras." });
+    toast({ title: "Importación completada", description: "Los datos se han procesado correctamente." });
     refetchPatients();
     setIsProcessing(false);
     onOpenChange(false);
@@ -245,9 +252,9 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Importación de Datos Sensibles</DialogTitle>
+          <DialogTitle>Importación de Datos PSCV</DialogTitle>
           <DialogDescription>
-            Los datos serán anonimizados automáticamente. El RUT se almacenará de forma segura y se generarán identificadores aleatorios para las URLs.
+            Suba su archivo Excel para procesar los indicadores de cumplimiento ministerial.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-6 py-4">
