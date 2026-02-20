@@ -15,10 +15,12 @@ import {
     CheckCircle2, 
     Loader2,
     Lightbulb,
-    Target
+    Target,
+    Download
 } from "lucide-react";
 import { isPatientBajoControl, hasDiagnostic } from "@/lib/clinical-computations";
-import { cn } from "@/lib/utils";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
 
 export function ProgramAnalysisClient() {
   const { patients, loading: loadingPatients } = usePatientsContext();
@@ -60,24 +62,127 @@ export function ProgramAnalysisClient() {
     }
   };
 
+  const handleExportPDF = () => {
+    if (!report) return;
+    
+    const doc = new jsPDF();
+    const now = new Date().toLocaleDateString('es-CL');
+    
+    // Header
+    doc.setFontSize(18);
+    doc.setTextColor(0, 150, 200); // Primary color
+    doc.text("INFORME ESTRATÉGICO PSCV", 14, 20);
+    
+    doc.setFontSize(10);
+    doc.setTextColor(100, 100, 100);
+    doc.text(`Institución: HCUREPTO`, 14, 26);
+    doc.text(`Fecha de Emisión: ${now}`, 14, 30);
+    doc.text("Generado por Inteligencia Artificial Clínica", 14, 34);
+    
+    doc.setLineWidth(0.5);
+    doc.setDrawColor(0, 150, 200);
+    doc.line(14, 38, 196, 38);
+
+    let currentY = 48;
+
+    // Resumen Ejecutivo
+    doc.setFontSize(12);
+    doc.setTextColor(0, 0, 0);
+    doc.setFont("helvetica", "bold");
+    doc.text("1. RESUMEN EJECUTIVO", 14, currentY);
+    currentY += 6;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    const execLines = doc.splitTextToSize(report.executiveSummary, 180);
+    doc.text(execLines, 14, currentY);
+    currentY += (execLines.length * 5) + 10;
+
+    // Análisis Clínico
+    doc.setFontSize(12);
+    doc.setFont("helvetica", "bold");
+    doc.text("2. DESEMPEÑO CLÍNICO Y METAS", 14, currentY);
+    currentY += 6;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    const clinicalLines = doc.splitTextToSize(report.clinicalAnalysis, 180);
+    doc.text(clinicalLines, 14, currentY);
+    currentY += (clinicalLines.length * 5) + 10;
+
+    // Comportamiento
+    if (currentY > 240) { doc.addPage(); currentY = 20; }
+    doc.setFontSize(12);
+    doc.setFont("helvetica", "bold");
+    doc.text("3. COMPORTAMIENTO DE LA POBLACIÓN", 14, currentY);
+    currentY += 6;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    const behaviorLines = doc.splitTextToSize(report.patientBehavior, 180);
+    doc.text(behaviorLines, 14, currentY);
+    currentY += (behaviorLines.length * 5) + 15;
+
+    // Alertas Críticas (Tabla)
+    if (report.criticalAlerts.length > 0) {
+        if (currentY > 220) { doc.addPage(); currentY = 20; }
+        doc.setFontSize(12);
+        doc.setFont("helvetica", "bold");
+        doc.setTextColor(200, 0, 0);
+        doc.text("ALERTAS CRÍTICAS", 14, currentY);
+        
+        autoTable(doc, {
+            startY: currentY + 4,
+            body: report.criticalAlerts.map(alert => [alert]),
+            theme: 'plain',
+            styles: { fontSize: 9, textColor: [200, 0, 0] },
+            columnStyles: { 0: { cellWidth: 180 } }
+        });
+        currentY = (doc as any).lastAutoTable.finalY + 15;
+    }
+
+    // Recomendaciones (Tabla)
+    if (currentY > 220) { doc.addPage(); currentY = 20; }
+    doc.setFontSize(12);
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(0, 100, 0);
+    doc.text("RECOMENDACIONES ESTRATÉGICAS", 14, currentY);
+    
+    autoTable(doc, {
+        startY: currentY + 4,
+        head: [['Acción Recomendada']],
+        body: report.recommendations.map(rec => [rec]),
+        theme: 'striped',
+        headStyles: { fillColor: [0, 150, 200] },
+        styles: { fontSize: 9 }
+    });
+
+    doc.save(`Informe_PSCV_IA_${now.replace(/\//g, '-')}.pdf`);
+  };
+
   return (
     <div className="space-y-8 pb-20">
       <PageHeader
         title="Análisis Clínico Inteligente"
         description="Generación de informes estratégicos PSCV mediante Inteligencia Artificial."
       >
-        <Button 
-            onClick={handleGenerateReport} 
-            disabled={isGenerating || loadingPatients}
-            className="font-black uppercase tracking-widest shadow-xl group"
-        >
-            {isGenerating ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-                <Sparkles className="mr-2 h-4 w-4 group-hover:animate-pulse" />
+        <div className="flex gap-2">
+            {report && (
+                <Button variant="outline" onClick={handleExportPDF} className="font-bold border-primary/20 text-primary hover:bg-primary/5">
+                    <Download className="mr-2 h-4 w-4" />
+                    Exportar PDF
+                </Button>
             )}
-            {isGenerating ? "Analizando Datos..." : "Generar Informe IA"}
-        </Button>
+            <Button 
+                onClick={handleGenerateReport} 
+                disabled={isGenerating || loadingPatients}
+                className="font-black uppercase tracking-widest shadow-xl group"
+            >
+                {isGenerating ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                    <Sparkles className="mr-2 h-4 w-4 group-hover:animate-pulse" />
+                )}
+                {isGenerating ? "Analizando Datos..." : "Generar Informe IA"}
+            </Button>
+        </div>
       </PageHeader>
 
       {!report && !isGenerating && (
@@ -144,7 +249,7 @@ export function ProgramAnalysisClient() {
             </div>
 
             <div className="lg:col-span-5 xl:col-span-4 space-y-6 lg:sticky lg:top-24">
-                {/* Alertas Críticas - PRIORIZADAS ARRIBA SI EXISTEN */}
+                {/* Alertas Críticas */}
                 {report.criticalAlerts.length > 0 && (
                     <Card className="border-2 border-destructive/30 bg-destructive/5 shadow-md">
                         <CardHeader className="pb-3">
