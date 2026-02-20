@@ -5,13 +5,14 @@ import { usePatient, usePatientEncounters } from "@/hooks/use-patients";
 import { notFound, useParams } from "next/navigation";
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Loader2, TrendingUp, FileText, Download } from 'lucide-react';
+import { ArrowLeft, Loader2, TrendingUp, FileText, Download, Lock } from 'lucide-react';
 import { PageHeader } from "@/components/shared/page-header";
 import { PatientSummaryCard } from '@/components/patients/patient-summary-card';
 import { EncounterCard } from '@/components/patients/encounter-card';
 import { HistoricalDataChart } from '@/components/patients/historical-data-chart';
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
+import { useUserProfile } from "@/hooks/use-user-profile";
 
 export default function PatientPage() {
   const params = useParams();
@@ -21,7 +22,9 @@ export default function PatientPage() {
   const [isChartOpen, setIsChartOpen] = React.useState(false);
   const { patient, loading: loadingPatient } = usePatient(patientId || undefined);
   const { encounters, loading: loadingEncounters } = usePatientEncounters(patientId || undefined);
+  const { isAdmin, isClinico } = useUserProfile();
 
+  const isMedicalStaff = isAdmin || isClinico;
   const isLoading = !patientId || loadingPatient || loadingEncounters;
 
   const handleExportPDF = () => {
@@ -40,7 +43,7 @@ export default function PatientPage() {
     doc.text("DATOS DEL PACIENTE", 14, 40);
     doc.setFontSize(10);
     doc.text(`Nombre: ${patient.nombre}`, 14, 46);
-    doc.text(`RUT: ${patient.id}`, 14, 52);
+    doc.text(`RUT: ${patient.rut || 'N/A'}`, 14, 52);
     doc.text(`Sexo: ${patient.sexo || 'N/A'}`, 14, 58);
     doc.text(`Edad: ${patient.edadAnos || 'N/A'} años`, 14, 64);
     doc.text(`Riesgo Cardiovascular: ${patient.riskLevel || 'Desconocido'}`, 14, 70);
@@ -99,7 +102,7 @@ export default function PatientPage() {
     <>
       <PageHeader
         title={patient?.nombre || "Sin Nombre"}
-        description={`RUT: ${patient?.id}`}
+        description={`Identificador: ${patient?.id}`}
       >
         <div className="flex gap-2">
             <Button variant="outline" onClick={handleExportPDF}>
@@ -123,30 +126,43 @@ export default function PatientPage() {
         <div className="lg:col-span-8 xl:col-span-9 space-y-6">
             <div className="flex justify-between items-center">
               <h2 className="text-xl font-bold">Historial de Atenciones ({encounters?.length ?? 0})</h2>
-              {hasMultipleEncounters && (
+              {isMedicalStaff && hasMultipleEncounters && (
                 <Button variant="outline" size="sm" onClick={() => setIsChartOpen(true)}>
                   <TrendingUp className="mr-2 h-4 w-4" />
                   Ver Gráficos
                 </Button>
               )}
             </div>
-            {encounters && encounters.length > 0 ? (
+
+            {!isMedicalStaff ? (
+                <div className="flex flex-col items-center justify-center py-16 text-center border-2 border-dashed rounded-2xl bg-muted/10 space-y-4">
+                    <div className="p-4 bg-background rounded-full shadow-sm border">
+                        <Lock className="h-8 w-8 text-muted-foreground/40" />
+                    </div>
+                    <div className="space-y-1">
+                        <p className="font-black text-sm uppercase tracking-widest text-muted-foreground">Acceso Clínico Restringido</p>
+                        <p className="text-xs text-muted-foreground/60 max-w-[320px] leading-relaxed">
+                            Su perfil actual no cuenta con los privilegios médicos necesarios para visualizar el historial detallado de atenciones de este paciente.
+                        </p>
+                    </div>
+                </div>
+            ) : encounters && encounters.length > 0 ? (
                 encounters.map((encounter) => (
                     <EncounterCard key={encounter.id} encounter={encounter} />
                 ))
             ) : (
                 <div className="text-center py-12 text-muted-foreground border rounded-lg bg-muted/20">
-                    <p>No se encontraron atenciones para este paciente.</p>
+                    <p>No se encontraron atenciones registradas para este paciente.</p>
                 </div>
             )}
         </div>
       </div>
       
-      {hasMultipleEncounters && patientId && (
+      {isMedicalStaff && hasMultipleEncounters && patientId && (
         <HistoricalDataChart
           isOpen={isChartOpen}
           onOpenChange={setIsChartOpen}
-          encounters={encounters}
+          encounters={encounters!}
           patientId={patientId}
         />
       )}

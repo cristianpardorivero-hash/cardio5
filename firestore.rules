@@ -6,15 +6,12 @@ service cloud.firestore {
     // Funciones de utilidad
     function isSignedIn() { return request.auth != null; }
     
-    // Obtener rol del documento del usuario
-    function getUserData() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-    }
-    
+    // Obtener rol del documento del usuario de forma segura
     function hasRole(role) {
+      let userDocPath = /databases/$(database)/documents/users/$(request.auth.uid);
       return isSignedIn() && (
         request.auth.token.role == role || 
-        getUserData().role == role
+        (exists(userDocPath) && get(userDocPath).data.role == role)
       );
     }
 
@@ -30,38 +27,38 @@ service cloud.firestore {
 
     // Reglas para Collection Groups (Necesarias para useFetchPatients)
     match /{path=**}/pii/{docId} {
-      allow read: if isAdmin() || isClinico() || isSome();
+      allow read: if isSignedIn() && (isAdmin() || isClinico() || isSome());
     }
     
     match /{path=**}/clinical/{docId} {
-      allow read: if isAdmin() || isClinico();
+      allow read: if isSignedIn() && (isAdmin() || isClinico());
     }
     
     match /{path=**}/encounters/{docId} {
-      allow read: if isAdmin() || isClinico();
+      allow read: if isSignedIn() && (isAdmin() || isClinico());
     }
 
     // Estructura Jerárquica de Pacientes
     match /patients/{patientId} {
       allow read: if isSignedIn();
-      allow create, update: if isAdmin() || isClinico() || isSome();
+      allow create, update: if isSignedIn() && (isAdmin() || isClinico() || isSome());
       allow delete: if isAdmin();
       
       // PII (Identidad protegida)
       match /pii/identity {
-        allow read: if isAdmin() || isClinico() || isSome();
+        allow read: if isSignedIn() && (isAdmin() || isClinico() || isSome());
         allow write: if isAdmin() || isSome();
       }
       
       // Clínico (Resumen sensible)
       match /clinical/summary {
-        allow read: if isAdmin() || isClinico();
+        allow read: if isSignedIn() && (isAdmin() || isClinico());
         allow write: if isAdmin() || isClinico();
       }
       
       // Atenciones (Historial)
       match /encounters/{encounterId} {
-        allow read: if isAdmin() || isClinico();
+        allow read: if isSignedIn() && (isAdmin() || isClinico());
         allow write: if isAdmin() || isClinico();
       }
     }

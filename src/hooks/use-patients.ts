@@ -7,6 +7,7 @@ import type { Patient, Encounter, PatientPII, PatientClinicalSummary, PatientMet
 import { useCollection } from '@/firebase/firestore/use-collection';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
+import { useUserProfile } from '@/hooks/use-user-profile';
 
 /**
  * Hook para obtener la lista de pacientes de forma eficiente.
@@ -36,7 +37,7 @@ export function useFetchPatients() {
       setLoadingStates(prev => ({ ...prev, meta: false }));
     });
 
-    // 2. Listener para PII (Identidad - Acceso para todos)
+    // 2. Listener para PII (Identidad - Acceso para todos con rol registrado)
     const qPII = query(collectionGroup(firestore, 'pii'));
     const unsubPII = onSnapshot(qPII, (snapshot) => {
       const newMap = new Map<string, PatientPII>();
@@ -47,7 +48,7 @@ export function useFetchPatients() {
       setPiiMap(newMap);
       setLoadingStates(prev => ({ ...prev, pii: false }));
     }, (err) => {
-      console.warn("Permiso denegado para PII:", err);
+      console.info("Acceso a identidad limitado por reglas de seguridad.");
       setLoadingStates(prev => ({ ...prev, pii: false }));
     });
 
@@ -62,17 +63,8 @@ export function useFetchPatients() {
       setClinicalMap(newMap);
       setLoadingStates(prev => ({ ...prev, clinical: false }));
     }, (err: FirestoreError) => {
-      // Si falla por permisos, simplemente marcamos como cargado (vacío) para el personal SOME
       console.info("Acceso clínico restringido para este usuario.");
       setLoadingStates(prev => ({ ...prev, clinical: false }));
-      
-      // Si el error es algo distinto a permisos, lo reportamos
-      if (err.code !== 'permission-denied') {
-          errorEmitter.emit('permission-error', new FirestorePermissionError({
-            path: 'collectionGroup/clinical',
-            operation: 'list'
-          }));
-      }
     });
 
     return () => {
@@ -93,11 +85,9 @@ export function useFetchPatients() {
         ...clinical
       } as Patient;
     });
-    return merged.sort((a, b) => a.nombre.localeCompare(b.nombre));
+    return merged.sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''));
   }, [metadataMap, piiMap, clinicalMap]);
 
-  // Se considera cargado cuando al menos los metadatos y la identidad están listos
-  // (Incluso si lo clínico falló por permisos)
   const loading = loadingStates.meta || loadingStates.pii || loadingStates.clinical;
 
   return { patients, loading, refetch: () => {} };
@@ -165,19 +155,45 @@ export function usePatient(patientId?: string) {
 export function usePatientEncounters(patientId?: string) {
     const firestore = useFirestore();
     const { user, isUserLoading } = useUser();
+    const { isAdmin, isClinico, isLoading: profileLoading } = useUserProfile();
+    
+    const [encounters, setEncounters] = useState<Encounter[] | null>(null);
+    const [loading, setLoading] = useState(true);
 
-    const collectionRef = useMemo(() => {
-        if (!firestore || isUserLoading || !user || !patientId) return null;
-        return query(
+    useEffect(() => {
+        if (!firestore || isUserLoading || profileLoading || !user || !patientId) {
+            setLoading(isUserLoading || profileLoading);
+            return;
+        }
+
+        // Si no es clínico ni admin, no intentamos cargar (Firestore denegará la petición)
+        if (!isAdmin && !isClinico) {
+            setEncounters([]);
+            setLoading(false);
+            return;
+        }
+
+        const q = query(
             collection(firestore, `patients/${patientId}/encounters`),
             orderBy('fechaAtencion', 'desc')
         );
-    }, [firestore, patientId, user, isUserLoading]);
+
+        setLoading(true);
+        const unsubscribe = onSnapshot(q, (snapshot) => {
+            const results = snapshot.docs.map(d => ({ ...d.data(), id: d.id } as Encounter));
+            setEncounters(results);
+            setLoading(false);
+        }, (err) => {
+            // Error de permisos o red esperado para ciertos roles
+            console.info("Acceso a atenciones restringido para este paciente.");
+            setEncounters([]);
+            setLoading(false);
+        });
+
+        return () => unsubscribe();
+    }, [firestore, patientId, user, isUserLoading, isAdmin, isClinico, profileLoading]);
     
-    const { data, isLoading: collectionLoading, error } = useCollection<Encounter>(collectionRef);
-    const loading = isUserLoading || (!!user && collectionLoading);
-    
-    return { encounters: data, loading, error };
+    return { encounters, loading, error: null };
 }
 
 /**
