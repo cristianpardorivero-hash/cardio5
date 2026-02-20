@@ -28,7 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, UserCog, Save } from "lucide-react";
+import { Loader2, UserCog, Save, Info } from "lucide-react";
 import type { UserProfile } from "@/lib/types";
 
 const editUserSchema = z.object({
@@ -109,10 +109,9 @@ export function EditUserDialog({ isOpen, onOpenChange, user }: EditUserDialogPro
 
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 py-4">
-            <div className="space-y-1 mb-4 p-3 bg-muted/50 rounded-lg border border-dashed">
-                <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Cuenta Vinculada</p>
-                <p className="text-sm font-bold">{user.email}</p>
-                <p className="text-[10px] font-mono opacity-50">UID: {user.uid}</p>
+            <div className="space-y-1 mb-4 p-3 bg-muted/50 rounded-lg border border-dashed text-xs">
+                <p className="font-black uppercase tracking-widest text-muted-foreground opacity-60">Cuenta Vinculada</p>
+                <p className="font-bold">{user.email}</p>
             </div>
 
             <FormField
@@ -143,12 +142,17 @@ export function EditUserDialog({ isOpen, onOpenChange, user }: EditUserDialogPro
                     </FormControl>
                     <SelectContent>
                       <SelectItem value="clinico">Clínico (Médico/Enfermera)</SelectItem>
-                      <SelectItem value="some">SOME (Administrativo/Agenda)</SelectItem>
-                      <SelectItem value="admin">Administrador (Gestión Total)</SelectItem>
+                      <SelectItem value="some">SOME (Administrativo)</SelectItem>
+                      <SelectItem value="admin">Administrador</SelectItem>
                     </SelectContent>
                   </Select>
-                  <FormDescription className="text-[10px]">
-                    El cambio de rol afectará inmediatamente los permisos de visualización del usuario.
+                  <FormDescription className="text-[10px] bg-slate-50 p-3 rounded-lg border flex items-start gap-2 mt-2">
+                    <Info className="h-3 w-3 text-primary shrink-0 mt-0.5" />
+                    <span>
+                      {field.value === 'clinico' && "Acceso a diagnóstico y clínica. Puede generar informes de IA."}
+                      {field.value === 'some' && "Acceso restringido. Solo visualiza datos de contacto y agenda clínica."}
+                      {field.value === 'admin' && "Control total del sistema y gestión de cuentas de usuario."}
+                    </span>
                   </FormDescription>
                   <FormMessage />
                 </FormItem>

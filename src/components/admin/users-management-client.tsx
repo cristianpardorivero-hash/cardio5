@@ -17,7 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { UserPlus, Trash2, Mail, Shield, ShieldCheck, Loader2, Lock, Pencil, UserCog } from "lucide-react";
+import { UserPlus, Trash2, Mail, Shield, ShieldCheck, Loader2, Lock, Pencil, UserCog, Eye, EyeOff, ClipboardCheck } from "lucide-react";
 import { AddUserDialog } from "./add-user-dialog";
 import { EditUserDialog } from "./edit-user-dialog";
 import { useToast } from "@/hooks/use-toast";
@@ -99,16 +99,40 @@ export function UsersManagementClient() {
   };
 
   return (
-    <>
+    <div className="space-y-8 pb-20">
       <PageHeader
-        title="Gestión de Usuarios"
-        description="Administre los accesos y roles del equipo de salud PSCV."
+        title="Gestión de Usuarios y Roles"
+        description="Defina los niveles de acceso a la información sensible del PSCV."
       >
         <Button onClick={() => setIsAddUserOpen(true)} className="font-bold">
           <UserPlus className="mr-2 h-4 w-4" />
           Nuevo Usuario
         </Button>
       </PageHeader>
+
+      <div className="grid gap-6 lg:grid-cols-3 mb-8">
+          <RoleGuideCard 
+            title="Administrador" 
+            icon={ShieldCheck} 
+            color="text-primary"
+            bg="bg-primary/5"
+            permissions={["Gestión de Usuarios", "Importación Excel", "Configuración IA", "Acceso Clínico"]}
+          />
+          <RoleGuideCard 
+            title="Clínico" 
+            icon={Shield} 
+            color="text-slate-700"
+            bg="bg-slate-100"
+            permissions={["Fichas Clínicas", "Indicadores de Metas", "Historial de Atenciones", "Análisis IA"]}
+          />
+          <RoleGuideCard 
+            title="SOME" 
+            icon={UserCog} 
+            color="text-amber-700"
+            bg="bg-amber-50"
+            permissions={["Identidad (Nombre/RUT)", "Gestión de Agenda", "Filtros Demográficos", "Bloqueo Clínico"]}
+          />
+      </div>
 
       <Card className="border-none shadow-xl overflow-hidden">
         <CardContent className="p-0">
@@ -117,7 +141,7 @@ export function UsersManagementClient() {
               <TableRow>
                 <TableHead className="font-black uppercase text-[10px] tracking-widest py-4 pl-6">Nombre</TableHead>
                 <TableHead className="font-black uppercase text-[10px] tracking-widest">Email</TableHead>
-                <TableHead className="font-black uppercase text-[10px] tracking-widest text-center">Rol</TableHead>
+                <TableHead className="font-black uppercase text-[10px] tracking-widest text-center">Rol Asignado</TableHead>
                 <TableHead className="font-black uppercase text-[10px] tracking-widest">Fecha Creación</TableHead>
                 <TableHead className="text-right font-black uppercase text-[10px] tracking-widest pr-6">Acciones</TableHead>
               </TableRow>
@@ -189,6 +213,27 @@ export function UsersManagementClient() {
             user={editingUser} 
         />
       )}
-    </>
+    </div>
   );
+}
+
+function RoleGuideCard({ title, icon: Icon, permissions, color, bg }: { title: string, icon: any, permissions: string[], color: string, bg: string }) {
+    return (
+        <Card className={`border-none shadow-sm ${bg}`}>
+            <CardContent className="p-4 space-y-3">
+                <div className="flex items-center gap-2">
+                    <Icon className={`h-4 w-4 ${color}`} />
+                    <h3 className={`font-black text-xs uppercase tracking-widest ${color}`}>{title}</h3>
+                </div>
+                <ul className="space-y-1.5">
+                    {permissions.map((p, i) => (
+                        <li key={i} className="flex items-center gap-2 text-[10px] font-bold text-slate-600">
+                            <ClipboardCheck className="h-2.5 w-2.5 opacity-40" />
+                            {p}
+                        </li>
+                    ))}
+                </ul>
+            </CardContent>
+        </Card>
+    );
 }

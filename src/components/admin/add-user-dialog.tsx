@@ -23,12 +23,13 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
+  FormDescription,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, UserPlus, ShieldAlert } from "lucide-react";
+import { Loader2, UserPlus, ShieldAlert, Info } from "lucide-react";
 
 const addUserSchema = z.object({
   displayName: z.string().min(3, "El nombre debe tener al menos 3 caracteres."),
@@ -87,14 +88,14 @@ export function AddUserDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpe
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[425px]">
+      <DialogContent className="sm:max-w-[450px]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <UserPlus className="h-5 w-5 text-primary" />
             Nuevo Usuario del Sistema
           </DialogTitle>
           <DialogDescription>
-            Registre a un nuevo profesional para que pueda acceder al panel del PSCV.
+            Registre a un nuevo profesional definiendo su nivel de acceso a datos sensibles.
           </DialogDescription>
         </DialogHeader>
 
@@ -144,7 +145,7 @@ export function AddUserDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpe
               name="role"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Rol en el Sistema</FormLabel>
+                  <FormLabel>Rol y Permisos</FormLabel>
                   <Select onValueChange={field.onChange} defaultValue={field.value}>
                     <FormControl>
                       <SelectTrigger>
@@ -153,10 +154,18 @@ export function AddUserDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpe
                     </FormControl>
                     <SelectContent>
                       <SelectItem value="clinico">Clínico (Médico/Enfermera)</SelectItem>
-                      <SelectItem value="some">SOME (Administrativo/Agenda)</SelectItem>
-                      <SelectItem value="admin">Administrador (Gestión Total)</SelectItem>
+                      <SelectItem value="some">SOME (Administrativo)</SelectItem>
+                      <SelectItem value="admin">Administrador</SelectItem>
                     </SelectContent>
                   </Select>
+                  <FormDescription className="text-[10px] bg-slate-50 p-2 rounded border border-dashed flex items-start gap-2">
+                    <Info className="h-3 w-3 text-primary shrink-0 mt-0.5" />
+                    <span>
+                      {field.value === 'clinico' && "Acceso total a fichas clínicas e historial médico."}
+                      {field.value === 'some' && "Solo lectura de Identidad (Nombre/RUT) y Agenda. Datos médicos bloqueados."}
+                      {field.value === 'admin' && "Gestión de usuarios e importación masiva de datos."}
+                    </span>
+                  </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
@@ -165,7 +174,7 @@ export function AddUserDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpe
             <div className="bg-amber-50 p-3 rounded-lg border border-amber-200 flex gap-2">
                 <ShieldAlert className="h-5 w-5 text-amber-600 shrink-0" />
                 <p className="text-[10px] text-amber-700 leading-tight font-medium">
-                    <strong>ATENCIÓN:</strong> Al crear un usuario nuevo, Firebase cerrará su sesión actual para validar la nueva identidad. Deberá reingresar con sus credenciales de administrador.
+                    <strong>ATENCIÓN:</strong> Al crear un usuario nuevo, Firebase cerrará su sesión actual para validar la nueva identidad. Deberá reingresar con sus credenciales.
                 </p>
             </div>
 
