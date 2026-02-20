@@ -160,7 +160,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     }
 
     const patientRuts = Array.from(patientEncountersMap.keys());
-    const BATCH_SIZE = 100; // Límite seguro de escrituras por batch para múltiples docs
+    const BATCH_SIZE = 100;
 
     for (let i = 0; i < patientRuts.length; i += BATCH_SIZE) {
         const batch = writeBatch(firestore);
@@ -170,34 +170,35 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             const encounters = patientEncountersMap.get(rut)!;
             const mostRecent = encounters.sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
             
-            // 1. Root Metadata
+            // 1. Root Metadata (Evitar undefined)
             const metadata: PatientMetadata = {
                 id: rut,
-                sexo: mostRecent.sexo as any,
-                edadAnos: mostRecent.edadAnos,
+                sexo: (mostRecent.sexo as any) || "No especificado",
+                edadAnos: mostRecent.edadAnos || null,
                 status: 'Activo',
-                lastEncounterDate: mostRecent.fechaAtencion,
-                avatarId: `patient-${(parseInt(rut.substring(0, 6)) % 6) + 1}`,
+                lastEncounterDate: mostRecent.fechaAtencion || null,
+                avatarId: `patient-${(parseInt(rut.substring(0, 6)) || 0 % 6) + 1}`,
+                updatedAt: serverTimestamp(),
             };
             batch.set(doc(firestore, 'patients', rut), metadata, { merge: true });
 
             // 2. PII (Identidad)
             const pii: PatientPII = {
                 rut: rut,
-                nombre: mostRecent.patientName || 'Paciente',
+                nombre: mostRecent.patientName || 'Paciente sin nombre',
             };
             batch.set(doc(firestore, `patients/${rut}/pii`, 'identity'), pii, { merge: true });
 
-            // 3. Clinical Summary
+            // 3. Clinical Summary (Evitar undefined en el objeto que va a Firestore)
             const { updatedPatient } = computeClinicalStatus({ ...metadata, nombre: pii.nombre } as Patient, encounters, rules!);
             const clinical: PatientClinicalSummary = {
-                riskLevel: updatedPatient.riskLevel,
-                compensationHTA: updatedPatient.compensationHTA,
-                compensationDM2: updatedPatient.compensationDM2,
-                medications: updatedPatient.medications,
-                comorbidities: updatedPatient.comorbidities,
-                vigencias: updatedPatient.vigencias,
-                nextControls: updatedPatient.nextControls,
+                riskLevel: updatedPatient.riskLevel || 'Desconocido',
+                compensationHTA: updatedPatient.compensationHTA || { status: 'Sin Datos' },
+                compensationDM2: updatedPatient.compensationDM2 || { status: 'Sin Datos' },
+                medications: updatedPatient.medications || [],
+                comorbidities: updatedPatient.comorbidities || [],
+                vigencias: updatedPatient.vigencias || {},
+                nextControls: updatedPatient.nextControls || null,
             };
             batch.set(doc(firestore, `patients/${rut}/clinical`, 'summary'), clinical, { merge: true });
 
@@ -207,8 +208,8 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             });
         }
         await batch.commit();
-        setProgress({ processed: i + chunk.length, total: patientRuts.length });
-        setStatusText(`Guardando pacientes ${i + chunk.length} de ${patientRuts.length}...`);
+        setProgress({ processed: Math.min(i + chunk.length, patientRuts.length), total: patientRuts.length });
+        setStatusText(`Guardando pacientes ${Math.min(i + chunk.length, patientRuts.length)} de ${patientRuts.length}...`);
     }
 
     await updateDoc(doc(firestore, 'imports', importId), { status: 'Terminado', processedRows: totalRows });
@@ -257,7 +258,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             </div>
             {isProcessing && (
                 <div className="space-y-2">
-                    <Progress value={(progress.processed / progress.total) * 100} />
+                    <Progress value={(progress.processed / (progress.total || 1)) * 100} />
                     <p className="text-xs text-center text-muted-foreground animate-pulse">{statusText}</p>
                 </div>
             )}
