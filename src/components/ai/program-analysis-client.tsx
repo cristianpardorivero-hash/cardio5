@@ -13,14 +13,12 @@ import {
     TrendingUp, 
     AlertTriangle, 
     CheckCircle2, 
-    ArrowRight,
     Loader2,
     Lightbulb,
     Target
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { isPatientBajoControl, hasDiagnostic } from "@/lib/clinical-computations";
+import { cn } from "@/lib/utils";
 
 export function ProgramAnalysisClient() {
   const { patients, loading: loadingPatients } = usePatientsContext();
@@ -109,78 +107,78 @@ export function ProgramAnalysisClient() {
       )}
 
       {report && !isGenerating && (
-        <div className="grid gap-8 lg:grid-cols-12">
-            <div className="lg:col-span-8 space-y-8">
+        <div className="grid gap-8 lg:grid-cols-12 items-start">
+            <div className="lg:col-span-7 xl:col-span-8 space-y-8">
                 {/* Resumen Ejecutivo */}
-                <Card className="border-2 shadow-lg overflow-hidden">
+                <Card className="border-2 shadow-sm overflow-hidden bg-card">
                     <div className="bg-primary/5 p-4 border-b flex items-center gap-3">
                         <FileText className="h-5 w-5 text-primary" />
-                        <h3 className="font-black uppercase tracking-tighter text-primary">Resumen Ejecutivo</h3>
+                        <h3 className="font-black text-xs uppercase tracking-widest text-primary">Resumen Ejecutivo</h3>
                     </div>
-                    <CardContent className="p-6 leading-relaxed text-slate-700">
+                    <CardContent className="p-6 leading-relaxed text-sm text-slate-700 whitespace-pre-wrap">
                         {report.executiveSummary}
                     </CardContent>
                 </Card>
 
                 {/* Análisis Clínico */}
-                <Card className="border-2 shadow-lg overflow-hidden">
+                <Card className="border-2 shadow-sm overflow-hidden bg-card">
                     <div className="bg-emerald-50 p-4 border-b flex items-center gap-3 border-emerald-100">
                         <TrendingUp className="h-5 w-5 text-emerald-600" />
-                        <h3 className="font-black uppercase tracking-tighter text-emerald-700">Desempeño Clínico y Metas</h3>
+                        <h3 className="font-black text-xs uppercase tracking-widest text-emerald-700">Desempeño Clínico y Metas</h3>
                     </div>
-                    <CardContent className="p-6 leading-relaxed text-slate-700">
+                    <CardContent className="p-6 leading-relaxed text-sm text-slate-700 whitespace-pre-wrap">
                         {report.clinicalAnalysis}
                     </CardContent>
                 </Card>
 
                 {/* Comportamiento */}
-                <Card className="border-2 shadow-lg overflow-hidden">
+                <Card className="border-2 shadow-sm overflow-hidden bg-card">
                     <div className="bg-amber-50 p-4 border-b flex items-center gap-3 border-amber-100">
                         <Target className="h-5 w-5 text-amber-600" />
-                        <h3 className="font-black uppercase tracking-tighter text-amber-700">Comportamiento de la Población</h3>
+                        <h3 className="font-black text-xs uppercase tracking-widest text-amber-700">Comportamiento de la Población</h3>
                     </div>
-                    <CardContent className="p-6 leading-relaxed text-slate-700">
+                    <CardContent className="p-6 leading-relaxed text-sm text-slate-700 whitespace-pre-wrap">
                         {report.patientBehavior}
                     </CardContent>
                 </Card>
             </div>
 
-            <div className="lg:col-span-4 space-y-8">
-                {/* Recomendaciones */}
-                <Card className="border-2 border-primary/20 bg-primary/5 shadow-xl sticky top-24">
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2 text-sm font-black uppercase tracking-widest text-primary">
-                            <Lightbulb className="h-4 w-4" /> Recomendaciones Estratégicas
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                        {report.recommendations.map((rec, i) => (
-                            <div key={i} className="flex gap-3 items-start bg-background/50 p-3 rounded-lg border shadow-sm">
-                                <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                                <p className="text-xs font-medium text-slate-700">{rec}</p>
-                            </div>
-                        ))}
-                    </CardContent>
-                </Card>
-
-                {/* Alertas Críticas */}
+            <div className="lg:col-span-5 xl:col-span-4 space-y-6 lg:sticky lg:top-24">
+                {/* Alertas Críticas - PRIORIZADAS ARRIBA SI EXISTEN */}
                 {report.criticalAlerts.length > 0 && (
-                    <Card className="border-2 border-destructive/20 bg-destructive/5 shadow-lg">
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2 text-sm font-black uppercase tracking-widest text-destructive">
+                    <Card className="border-2 border-destructive/30 bg-destructive/5 shadow-md">
+                        <CardHeader className="pb-3">
+                            <CardTitle className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.2em] text-destructive">
                                 <AlertTriangle className="h-4 w-4" /> Alertas Críticas
                             </CardTitle>
                         </CardHeader>
-                        <CardContent className="space-y-3">
+                        <CardContent className="space-y-4">
                             {report.criticalAlerts.map((alert, i) => (
-                                <div key={i} className="flex gap-3 items-center text-xs font-bold text-destructive">
-                                    <div className="h-1.5 w-1.5 rounded-full bg-destructive" />
-                                    {alert}
+                                <div key={i} className="flex gap-3 items-start text-xs font-medium text-destructive leading-normal">
+                                    <div className="h-1.5 w-1.5 rounded-full bg-destructive shrink-0 mt-1.5" />
+                                    <p>{alert}</p>
                                 </div>
                             ))}
                         </CardContent>
                     </Card>
                 )}
+
+                {/* Recomendaciones */}
+                <Card className="border-2 border-primary/20 bg-card shadow-md">
+                    <CardHeader className="pb-3">
+                        <CardTitle className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.2em] text-primary">
+                            <Lightbulb className="h-4 w-4" /> Recomendaciones Estratégicas
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                        {report.recommendations.map((rec, i) => (
+                            <div key={i} className="flex gap-3 items-start bg-muted/30 p-3 rounded-xl border border-border/50">
+                                <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+                                <p className="text-[11px] font-semibold text-slate-600 leading-tight">{rec}</p>
+                            </div>
+                        ))}
+                    </CardContent>
+                </Card>
             </div>
         </div>
       )}
