@@ -497,6 +497,10 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
         <AlertDialogContent className="max-w-md">
           {isDeleting ? (
             <div className="flex flex-col items-center justify-center gap-4 py-8">
+                <AlertDialogHeader>
+                  <AlertDialogTitle className="text-center">Eliminando Registros</AlertDialogTitle>
+                  <AlertDialogDescription className="sr-only">Por favor espere mientras se limpian los datos del sistema.</AlertDialogDescription>
+                </AlertDialogHeader>
                 <Loader2 className="h-10 w-10 animate-spin text-primary" />
                 <p className="text-sm text-muted-foreground font-black uppercase tracking-widest">{deletionStep || 'Borrando...'}</p>
             </div>
