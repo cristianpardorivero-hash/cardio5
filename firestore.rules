@@ -6,7 +6,7 @@ service cloud.firestore {
     // Funciones de utilidad
     function isSignedIn() { return request.auth != null; }
     
-    // Obtener rol del documento del usuario (Alternativa a Custom Claims para entorno de desarrollo)
+    // Obtener rol del documento del usuario
     function getUserData() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
@@ -28,32 +28,45 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // Pacientes - Metadatos (Nombre y RUT se consideran PII en esta estructura)
+    // Reglas para Collection Groups (Necesarias para useFetchPatients)
+    match /{path=**}/pii/{docId} {
+      allow read: if isAdmin() || isClinico() || isSome();
+    }
+    
+    match /{path=**}/clinical/{docId} {
+      allow read: if isAdmin() || isClinico();
+    }
+    
+    match /{path=**}/encounters/{docId} {
+      allow read: if isAdmin() || isClinico();
+    }
+
+    // Estructura Jerárquica de Pacientes
     match /patients/{patientId} {
       allow read: if isSignedIn();
       allow create, update: if isAdmin() || isClinico() || isSome();
       allow delete: if isAdmin();
       
-      // PII (Identidad)
+      // PII (Identidad protegida)
       match /pii/identity {
         allow read: if isAdmin() || isClinico() || isSome();
         allow write: if isAdmin() || isSome();
       }
       
-      // Clínico (Resumen)
+      // Clínico (Resumen sensible)
       match /clinical/summary {
         allow read: if isAdmin() || isClinico();
         allow write: if isAdmin() || isClinico();
       }
       
-      // Atenciones (Encounters)
+      // Atenciones (Historial)
       match /encounters/{encounterId} {
         allow read: if isAdmin() || isClinico();
         allow write: if isAdmin() || isClinico();
       }
     }
 
-    // Otros recursos
+    // Otros recursos del sistema
     match /appointments/{appointmentId} {
       allow read, write: if isSignedIn();
     }

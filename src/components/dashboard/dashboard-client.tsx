@@ -24,6 +24,7 @@ import {
   ArrowUpRight,
   ClipboardList,
   HeartPulse,
+  Lock,
 } from "lucide-react";
 import { UncompensatedPatientsModal } from "./uncompensated-patients-modal";
 import { cn } from "@/lib/utils";
@@ -47,6 +48,7 @@ import { useClinicalRules } from "@/contexts/clinical-rules-context";
 import { endOfMonth, format, subMonths, isBefore, add } from "date-fns";
 import { es } from "date-fns/locale";
 import { isPatientBajoControl, hasDiagnostic, parseDateRobust, SIMULATION_DATE } from "@/lib/clinical-computations";
+import { useUserProfile } from "@/hooks/use-user-profile";
 
 type IndicatorCardProps = {
   title: string;
@@ -56,6 +58,7 @@ type IndicatorCardProps = {
   variant?: "default" | "warning" | "error" | "success" | "info";
   onClick?: () => void;
   className?: string;
+  disabled?: boolean;
 };
 
 function IndicatorCard({
@@ -65,9 +68,10 @@ function IndicatorCard({
   icon: Icon,
   variant = "default",
   onClick,
-  className
+  className,
+  disabled
 }: IndicatorCardProps) {
-  const CardComponent = onClick ? "button" : "div";
+  const CardComponent = (onClick && !disabled) ? "button" : "div";
 
   const variants = {
       default: "border-border shadow-sm",
@@ -88,28 +92,29 @@ function IndicatorCard({
   return (
     <Card 
       as={CardComponent} 
-      onClick={onClick} 
+      onClick={disabled ? undefined : onClick} 
       className={cn(
         "relative overflow-hidden transition-all duration-300 group", 
-        onClick && "hover:shadow-xl hover:-translate-y-1 cursor-pointer text-left w-full border-2",
+        (onClick && !disabled) && "hover:shadow-xl hover:-translate-y-1 cursor-pointer text-left w-full border-2",
         variants[variant],
+        disabled && "opacity-50 grayscale cursor-not-allowed",
         className
       )}
     >
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
         <CardTitle className="text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground/80">{title}</CardTitle>
         <div className={cn("p-2 rounded-xl bg-background shadow-sm border transition-transform group-hover:scale-110", iconColors[variant])}>
-            <Icon className="h-4 w-4" />
+            {disabled ? <Lock className="h-4 w-4 text-muted-foreground" /> : <Icon className="h-4 w-4" />}
         </div>
       </CardHeader>
       <CardContent>
         <div className="flex items-baseline gap-2">
-            <div className="text-3xl font-black tracking-tighter">{value}</div>
-            {onClick && <ArrowUpRight className="h-4 w-4 text-muted-foreground opacity-20 group-hover:opacity-100 transition-opacity" />}
+            <div className="text-3xl font-black tracking-tighter">{disabled ? "---" : value}</div>
+            {(onClick && !disabled) && <ArrowUpRight className="h-4 w-4 text-muted-foreground opacity-20 group-hover:opacity-100 transition-opacity" />}
         </div>
         <p className="text-[11px] text-muted-foreground mt-2 font-medium flex items-center gap-1.5">
           <span className={cn("h-1.5 w-1.5 rounded-full", iconColors[variant], "bg-current opacity-40")} />
-          {description}
+          {disabled ? "Acceso restringido para su rol" : description}
         </p>
       </CardContent>
       <div className="absolute -right-4 -bottom-4 opacity-[0.03] pointer-events-none group-hover:scale-110 transition-transform">
@@ -125,11 +130,26 @@ type GoalProgressProps = {
   total: number;
   targetPercent: number;
   unit?: string;
+  disabled?: boolean;
 };
 
-function GoalProgress({ label, current, total, targetPercent, unit = "%" }: GoalProgressProps) {
+function GoalProgress({ label, current, total, targetPercent, unit = "%", disabled }: GoalProgressProps) {
   const currentPercent = total > 0 ? (current / total) * 100 : 0;
   const isMeetingGoal = currentPercent >= targetPercent;
+
+  if (disabled) {
+      return (
+          <div className="space-y-3 opacity-40">
+              <div className="flex justify-between items-end">
+                  <p className="text-sm font-bold">{label}</p>
+                  <Lock className="h-3.5 w-3.5" />
+              </div>
+              <div className="h-2.5 w-full bg-muted rounded-full overflow-hidden">
+                  <div className="h-full bg-slate-300 w-1/4" />
+              </div>
+          </div>
+      )
+  }
 
   return (
     <div className="space-y-3">
@@ -165,14 +185,17 @@ type DashboardClientProps = {
 
 export function DashboardClient({ patients, allEncounters }: DashboardClientProps) {
   const { rules } = useClinicalRules();
+  const { isAdmin, isClinico } = useUserProfile();
   const [modalState, setModalState] = React.useState<{
     isOpen: boolean;
     type: 'dm' | 'hta' | 'ecg' | 'fondoOjo' | 'rac' | null;
     patients: Patient[];
   }>({ isOpen: false, type: null, patients: [] });
 
+  const hasClinicalAccess = isAdmin || isClinico;
+
   const trendData = React.useMemo(() => {
-    if (!rules || !allEncounters.length) return [];
+    if (!rules || !allEncounters.length || !hasClinicalAccess) return [];
 
     const months = [];
     for (let i = 5; i >= 0; i--) {
@@ -242,7 +265,7 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
         dm: dmTotal > 0 ? Math.round((dmComp / dmTotal) * 100) : 0,
       };
     });
-  }, [patients, allEncounters, rules]);
+  }, [patients, allEncounters, rules, hasClinicalAccess]);
 
   const chartConfig = {
     hta: { label: "Compensación HTA", color: "hsl(var(--chart-1))" },
@@ -313,6 +336,7 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
             description={`${stats.htaComp} de ${stats.totalHTA} pacientes meta`}
             icon={HeartPulse}
             variant="success"
+            disabled={!hasClinicalAccess}
             onClick={() => setModalState({ isOpen: true, type: 'hta', patients: stats.htaNotComp })}
         />
         <IndicatorCard
@@ -321,6 +345,7 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
             description={`${stats.dmComp} de ${stats.totalDM} pacientes meta`}
             icon={TrendingUp}
             variant="success"
+            disabled={!hasClinicalAccess}
             onClick={() => setModalState({ isOpen: true, type: 'dm', patients: stats.dmNotComp })}
         />
       </div>
@@ -335,7 +360,14 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
                 </div>
                 <Badge variant="secondary" className="text-[9px] font-bold uppercase tracking-tight">Últimos 6 Meses</Badge>
             </div>
-            <Card className="border-2 shadow-xl p-6 bg-card/30 backdrop-blur-sm">
+            <Card className="border-2 shadow-xl p-6 bg-card/30 backdrop-blur-sm relative">
+                {!hasClinicalAccess && (
+                    <div className="absolute inset-0 z-10 bg-background/60 backdrop-blur-[2px] flex flex-col items-center justify-center text-center p-6">
+                        <Lock className="h-10 w-10 text-muted-foreground mb-4" />
+                        <h3 className="font-bold text-lg">Visualización Restringida</h3>
+                        <p className="text-sm text-muted-foreground max-w-xs">Las tendencias clínicas solo son visibles para usuarios con perfil Clínico o Administrador.</p>
+                    </div>
+                )}
                 <ChartContainer config={chartConfig} className="h-[300px] w-full">
                   <BarChart data={trendData}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--muted))" />
@@ -372,6 +404,7 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
                     value={stats.ecgVencidos.length.toString()}
                     description="Tamizaje CV Anual"
                     icon={Activity}
+                    disabled={!hasClinicalAccess}
                     variant={stats.ecgVencidos.length > 0 ? "error" : "default"}
                     onClick={() => setModalState({ isOpen: true, type: 'ecg', patients: stats.ecgVencidos })}
                 />
@@ -380,6 +413,7 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
                     value={stats.fondoOjoVencidos.length.toString()}
                     description="Tamizaje Retinopatía"
                     icon={Eye}
+                    disabled={!hasClinicalAccess}
                     variant={stats.fondoOjoVencidos.length > 0 ? "error" : "default"}
                     onClick={() => setModalState({ isOpen: true, type: 'fondoOjo', patients: stats.fondoOjoVencidos })}
                 />
@@ -388,6 +422,7 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
                     value={stats.racVencidos.length.toString()}
                     description="Tamizaje Nefropatía"
                     icon={FlaskConical}
+                    disabled={!hasClinicalAccess}
                     variant={stats.racVencidos.length > 0 ? "error" : "default"}
                     onClick={() => setModalState({ isOpen: true, type: 'rac', patients: stats.racVencidos })}
                 />
@@ -408,10 +443,10 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-10">
-              <GoalProgress label="Compensación HTA" current={stats.htaComp} total={stats.totalHTA} targetPercent={70} />
-              <GoalProgress label="Compensación DM2" current={stats.dmComp} total={stats.totalDM} targetPercent={50} />
-              <GoalProgress label="Cobertura Fondo Ojo" current={stats.foVigentes} total={stats.totalDM} targetPercent={80} />
-              <GoalProgress label="Cobertura ECG Anual" current={stats.ecgVigentes} total={stats.total} targetPercent={90} />
+              <GoalProgress label="Compensación HTA" current={stats.htaComp} total={stats.totalHTA} targetPercent={70} disabled={!hasClinicalAccess} />
+              <GoalProgress label="Compensación DM2" current={stats.dmComp} total={stats.totalDM} targetPercent={50} disabled={!hasClinicalAccess} />
+              <GoalProgress label="Cobertura Fondo Ojo" current={stats.foVigentes} total={stats.totalDM} targetPercent={80} disabled={!hasClinicalAccess} />
+              <GoalProgress label="Cobertura ECG Anual" current={stats.ecgVigentes} total={stats.total} targetPercent={90} disabled={!hasClinicalAccess} />
             </CardContent>
           </Card>
         </div>
@@ -423,9 +458,30 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
             <h2 className="text-sm font-black uppercase tracking-[0.3em] text-foreground/50">Distribución de Riesgo Cardiovascular</h2>
         </div>
         <div className="grid gap-6 md:grid-cols-3">
-            <IndicatorCard title="Riesgo Alto" value={stats.highRisk.toString()} description="Control trimestral" icon={ShieldAlert} variant={stats.highRisk > 0 ? "error" : "default"} />
-            <IndicatorCard title="Riesgo Moderado" value={stats.moderateRisk.toString()} description="Control semestral" icon={ShieldCheck} variant="warning" />
-            <IndicatorCard title="Riesgo Bajo" value={stats.lowRisk.toString()} description="Control anual" icon={ShieldCheck} variant="info" />
+            <IndicatorCard 
+                title="Riesgo Alto" 
+                value={stats.highRisk.toString()} 
+                description="Control trimestral" 
+                icon={ShieldAlert} 
+                disabled={!hasClinicalAccess}
+                variant={stats.highRisk > 0 ? "error" : "default"} 
+            />
+            <IndicatorCard 
+                title="Riesgo Moderado" 
+                value={stats.moderateRisk.toString()} 
+                description="Control semestral" 
+                icon={ShieldCheck} 
+                disabled={!hasClinicalAccess}
+                variant="warning" 
+            />
+            <IndicatorCard 
+                title="Riesgo Bajo" 
+                value={stats.lowRisk.toString()} 
+                description="Control anual" 
+                icon={ShieldCheck} 
+                disabled={!hasClinicalAccess}
+                variant="info" 
+            />
         </div>
       </div>
 
