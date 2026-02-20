@@ -17,14 +17,16 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { UserPlus, Trash2, Mail, Shield, ShieldCheck, Loader2, Lock } from "lucide-react";
+import { UserPlus, Trash2, Mail, Shield, ShieldCheck, Loader2, Lock, Pencil, UserCog } from "lucide-react";
 import { AddUserDialog } from "./add-user-dialog";
+import { EditUserDialog } from "./edit-user-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { useUserProfile } from "@/hooks/use-user-profile";
 
 export function UsersManagementClient() {
   const [isAddUserOpen, setIsAddUserOpen] = React.useState(false);
+  const [editingUser, setEditingUser] = React.useState<UserProfile | null>(null);
   const firestore = useFirestore();
   const { toast } = useToast();
   const { isAdmin, isLoading: isProfileLoading } = useUserProfile();
@@ -61,11 +63,38 @@ export function UsersManagementClient() {
 
   const handleDeleteUser = async (userId: string) => {
     if (!firestore) return;
-    try {
-      await deleteDoc(doc(firestore, "users", userId));
-      toast({ title: "Usuario eliminado", description: "El registro del usuario ha sido borrado de Firestore." });
-    } catch (error: any) {
-      toast({ variant: "destructive", title: "Error", description: error.message });
+    if (confirm("¿Está seguro de eliminar este usuario? Perderá el acceso inmediatamente.")) {
+        try {
+          await deleteDoc(doc(firestore, "users", userId));
+          toast({ title: "Usuario eliminado", description: "El registro del usuario ha sido borrado de Firestore." });
+        } catch (error: any) {
+          toast({ variant: "destructive", title: "Error", description: error.message });
+        }
+    }
+  };
+
+  const getRoleBadge = (role: string) => {
+    switch (role) {
+        case 'admin':
+            return (
+                <Badge className="bg-primary text-primary-foreground font-black text-[10px] uppercase tracking-tighter">
+                    <ShieldCheck className="mr-1 h-3 w-3" /> Admin
+                </Badge>
+            );
+        case 'clinico':
+            return (
+                <Badge variant="secondary" className="font-black text-[10px] uppercase tracking-tighter">
+                    <Shield className="mr-1 h-3 w-3" /> Clínico
+                </Badge>
+            );
+        case 'some':
+            return (
+                <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700 font-black text-[10px] uppercase tracking-tighter">
+                    <UserCog className="mr-1 h-3 w-3" /> SOME
+                </Badge>
+            );
+        default:
+            return <Badge variant="ghost">{role}</Badge>;
     }
   };
 
@@ -75,58 +104,65 @@ export function UsersManagementClient() {
         title="Gestión de Usuarios"
         description="Administre los accesos y roles del equipo de salud PSCV."
       >
-        <Button onClick={() => setIsAddUserOpen(true)}>
+        <Button onClick={() => setIsAddUserOpen(true)} className="font-bold">
           <UserPlus className="mr-2 h-4 w-4" />
           Nuevo Usuario
         </Button>
       </PageHeader>
 
-      <Card>
+      <Card className="border-none shadow-xl overflow-hidden">
         <CardContent className="p-0">
           <Table>
-            <TableHeader>
+            <TableHeader className="bg-muted/50">
               <TableRow>
-                <TableHead>Nombre</TableHead>
-                <TableHead>Email</TableHead>
-                <TableHead>Rol</TableHead>
-                <TableHead>Fecha Creación</TableHead>
-                <TableHead className="text-right">Acciones</TableHead>
+                <TableHead className="font-black uppercase text-[10px] tracking-widest py-4 pl-6">Nombre</TableHead>
+                <TableHead className="font-black uppercase text-[10px] tracking-widest">Email</TableHead>
+                <TableHead className="font-black uppercase text-[10px] tracking-widest text-center">Rol</TableHead>
+                <TableHead className="font-black uppercase text-[10px] tracking-widest">Fecha Creación</TableHead>
+                <TableHead className="text-right font-black uppercase text-[10px] tracking-widest pr-6">Acciones</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {isCollectionLoading ? (
                 Array.from({ length: 3 }).map((_, i) => (
                   <TableRow key={i}>
-                    <TableCell><Loader2 className="h-4 w-4 animate-spin" /></TableCell>
-                    <TableCell colSpan={4}>Cargando usuarios...</TableCell>
+                    <TableCell className="pl-6"><Loader2 className="h-4 w-4 animate-spin text-primary" /></TableCell>
+                    <TableCell colSpan={4}>Cargando datos de usuarios...</TableCell>
                   </TableRow>
                 ))
               ) : users && users.length > 0 ? (
                 users.map((u) => (
-                  <TableRow key={u.id}>
-                    <TableCell className="font-bold">{u.displayName || 'Sin Nombre'}</TableCell>
+                  <TableRow key={u.id} className="hover:bg-muted/30 transition-colors">
+                    <TableCell className="font-bold pl-6 py-4">{u.displayName || 'Sin Nombre'}</TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
-                        <Mail className="h-3 w-3 text-muted-foreground" />
-                        {u.email}
+                        <Mail className="h-3 w-3 text-muted-foreground opacity-50" />
+                        <span className="text-sm">{u.email}</span>
                       </div>
                     </TableCell>
-                    <TableCell>
-                      {u.role === 'admin' ? (
-                        <Badge className="bg-primary text-primary-foreground">
-                          <ShieldCheck className="mr-1 h-3 w-3" /> Admin
-                        </Badge>
-                      ) : (
-                        <Badge variant="secondary">
-                          <Shield className="mr-1 h-3 w-3" /> Clínico
-                        </Badge>
-                      )}
+                    <TableCell className="text-center">
+                      {getRoleBadge(u.role)}
                     </TableCell>
-                    <TableCell className="text-muted-foreground text-xs">
+                    <TableCell className="text-muted-foreground text-xs font-medium">
                         {u.createdAt ? format(new Date(u.createdAt), "dd/MM/yyyy HH:mm") : "N/A"}
                     </TableCell>
-                    <TableCell className="text-right">
-                      <Button variant="ghost" size="icon" onClick={() => handleDeleteUser(u.id)} className="text-destructive">
+                    <TableCell className="text-right pr-6 space-x-1">
+                      <Button 
+                        variant="ghost" 
+                        size="icon" 
+                        onClick={() => setEditingUser(u)} 
+                        className="h-8 w-8 text-primary hover:bg-primary/10"
+                        title="Editar Usuario"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button 
+                        variant="ghost" 
+                        size="icon" 
+                        onClick={() => handleDeleteUser(u.id)} 
+                        className="h-8 w-8 text-destructive hover:bg-destructive/10"
+                        title="Eliminar Usuario"
+                      >
                         <Trash2 className="h-4 w-4" />
                       </Button>
                     </TableCell>
@@ -134,7 +170,7 @@ export function UsersManagementClient() {
                 ))
               ) : (
                 <TableRow>
-                  <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
+                  <TableCell colSpan={5} className="h-32 text-center text-muted-foreground">
                     No hay usuarios registrados aparte del administrador actual.
                   </TableCell>
                 </TableRow>
@@ -145,6 +181,14 @@ export function UsersManagementClient() {
       </Card>
 
       <AddUserDialog isOpen={isAddUserOpen} onOpenChange={setIsAddUserOpen} />
+      
+      {editingUser && (
+        <EditUserDialog 
+            isOpen={!!editingUser} 
+            onOpenChange={(open) => !open && setEditingUser(null)} 
+            user={editingUser} 
+        />
+      )}
     </>
   );
 }

@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useFirestore, useAuth } from "@/firebase";
-import { doc, setDoc, serverTimestamp } from "firebase/firestore";
+import { doc, setDoc } from "firebase/firestore";
 import { createUserWithEmailAndPassword } from "firebase/auth";
 import {
   Dialog,
@@ -34,7 +34,7 @@ const addUserSchema = z.object({
   displayName: z.string().min(3, "El nombre debe tener al menos 3 caracteres."),
   email: z.string().email("Email inválido."),
   password: z.string().min(6, "La clave debe tener al menos 6 caracteres."),
-  role: z.enum(["admin", "clinico"]),
+  role: z.enum(["admin", "clinico", "some"]),
 });
 
 type AddUserFormValues = z.infer<typeof addUserSchema>;
@@ -59,9 +59,6 @@ export function AddUserDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpe
     setIsSubmitting(true);
     try {
       // 1. Crear usuario en Firebase Auth
-      // Nota: Esto cerrará la sesión actual en un entorno estándar de Firebase Client SDK
-      // a menos que se use una instancia secundaria o Admin SDK. 
-      // Para este prototipo, simulamos el registro y guardamos en Firestore.
       const userCredential = await createUserWithEmailAndPassword(auth, data.email, data.password);
       const user = userCredential.user;
 
@@ -155,7 +152,8 @@ export function AddUserDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpe
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      <SelectItem value="clinico">Clínico (Solo Lectura/Edición Fichas)</SelectItem>
+                      <SelectItem value="clinico">Clínico (Médico/Enfermera)</SelectItem>
+                      <SelectItem value="some">SOME (Administrativo/Agenda)</SelectItem>
                       <SelectItem value="admin">Administrador (Gestión Total)</SelectItem>
                     </SelectContent>
                   </Select>
@@ -166,8 +164,8 @@ export function AddUserDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpe
 
             <div className="bg-amber-50 p-3 rounded-lg border border-amber-200 flex gap-2">
                 <ShieldAlert className="h-5 w-5 text-amber-600 shrink-0" />
-                <p className="text-[10px] text-amber-700 leading-tight">
-                    <strong>NOTA:</strong> Al crear un usuario nuevo desde este panel, su sesión actual podría finalizar debido a las políticas de seguridad de Firebase Client SDK.
+                <p className="text-[10px] text-amber-700 leading-tight font-medium">
+                    <strong>ATENCIÓN:</strong> Al crear un usuario nuevo, Firebase cerrará su sesión actual para validar la nueva identidad. Deberá reingresar con sus credenciales de administrador.
                 </p>
             </div>
 
