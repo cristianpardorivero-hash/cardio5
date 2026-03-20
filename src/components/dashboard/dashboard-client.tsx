@@ -187,7 +187,7 @@ type DashboardClientProps = {
 
 export function DashboardClient({ patients, allEncounters }: DashboardClientProps) {
   const { rules } = useClinicalRules();
-  const { isAdmin, isClinico } = useUserProfile();
+  const { isAdmin, isClinico, isLoading: isProfileLoading } = useUserProfile();
   const [modalState, setModalState] = React.useState<{
     isOpen: boolean;
     type: 'dm' | 'hta' | 'ecg' | 'fondoOjo' | 'rac' | 'churn' | 'ai-churn' | null;
@@ -195,6 +195,16 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
   }>({ isOpen: false, type: null, patients: [] });
 
   const hasClinicalAccess = isAdmin || isClinico;
+
+  // Garantizar que la verificación de roles ha concluido antes de pintar candados prematuros
+  if (isProfileLoading) {
+      return (
+         <div className="w-full space-y-8 animate-pulse p-4">
+             <div className="h-40 w-full bg-muted/60 rounded-3xl" />
+             <div className="h-96 w-full bg-muted/60 rounded-3xl" />
+         </div>
+      );
+  }
 
   const trendData = React.useMemo(() => {
     if (!rules || !allEncounters.length || !hasClinicalAccess) return [];
