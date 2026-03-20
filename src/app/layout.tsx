@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Outfit } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
 import { cn } from "@/lib/utils";
@@ -11,9 +11,9 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { PatientsProvider } from "@/contexts/patients-context";
 import { ClinicalRulesProvider } from "@/contexts/clinical-rules-context";
 
-const fontInter = Inter({
+const fontOutfit = Outfit({
   subsets: ["latin"],
-  variable: "--font-inter",
+  variable: "--font-outfit",
 });
 
 export const metadata: Metadata = {
@@ -28,7 +28,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="es" suppressHydrationWarning>
-      <body className={cn("font-body antialiased", fontInter.variable)}>
+      <body className={cn("font-body antialiased selection:bg-primary/20", fontOutfit.variable)}>
         <ThemeProvider
           attribute="class"
           defaultTheme="system"

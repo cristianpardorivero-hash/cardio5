@@ -51,6 +51,12 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <ClinicalRulesProvider>
       <PatientsProvider>
+        {/* Premium Mesh Gradient Background */}
+        <div className="fixed inset-0 -z-10 bg-background overflow-hidden pointer-events-none">
+            <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-primary/10 blur-[100px] rounded-full mix-blend-multiply dark:mix-blend-screen motion-safe:animate-pulse" />
+            <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-emerald-500/10 blur-[100px] rounded-full mix-blend-multiply dark:mix-blend-screen motion-safe:animate-pulse" />
+            <div className="absolute top-[40%] right-[20%] w-[30%] h-[30%] bg-purple-500/10 blur-[100px] rounded-full mix-blend-multiply dark:mix-blend-screen motion-safe:animate-pulse" />
+        </div>
         <AppShell>{children}</AppShell>
       </PatientsProvider>
     </ClinicalRulesProvider>

@@ -193,7 +193,7 @@ export function PatientSummaryCard({ patient, encounters = [] }: PatientSummaryC
   ].filter(c => patient.comorbidities?.some(com => com.toLowerCase().includes(c.name.toLowerCase())));
 
   return (
-    <Card className="shadow-lg border-2">
+    <Card className="shadow-xl shadow-primary/5 hover:shadow-2xl hover:shadow-primary/10 border-2 hover:-translate-y-1 transition-all duration-500 bg-background/60 dark:bg-card/60 backdrop-blur-2xl">
       <CardHeader className="items-center text-center pb-2">
         {avatar && (
           <div className="relative">
