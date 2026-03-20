@@ -27,6 +27,19 @@ import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import * as React from "react";
 import { startOfDay, add, isAfter } from "date-fns";
+import { useUserProfile } from "@/hooks/use-user-profile";
+import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 type PatientSummaryCardProps = {
   patient: Patient;
@@ -144,6 +157,7 @@ export function PatientSummaryCard({ patient, encounters = [] }: PatientSummaryC
   const avatar = getAvatarById(patient.avatarId);
   const firestore = useFirestore();
   const { toast } = useToast();
+  const { isAdmin } = useUserProfile();
 
   const cvRisk = React.useMemo(() => calculateCVEventRisk(patient, encounters), [patient, encounters]);
   const churnRisk = React.useMemo(() => calculateAbandonmentRisk(patient, encounters), [patient, encounters]);
@@ -182,6 +196,21 @@ export function PatientSummaryCard({ patient, encounters = [] }: PatientSummaryC
       description: newStatus === 'Inactivo' 
         ? "Se ha detenido el cálculo de citas y se ha excluido del dashboard."
         : "El paciente ha sido reactivado en el programa.",
+    });
+  };
+
+  const handleAnonymize = () => {
+    const patientRef = doc(firestore, 'patients', patient.id);
+    updateDocumentNonBlocking(patientRef, { 
+        nombre: "[PACIENTE ANONIMIZADO LEY 19.628]", 
+        rut: "00.000.000-0",
+        sexo: "No especificado",
+        status: "Inactivo"
+    });
+    toast({
+        title: "Identidad Destruida",
+        description: "El paciente ha sido anonimizado irreversiblemente según el Derecho al Olvido de la Ley 19.628.",
+        variant: "destructive"
     });
   };
 
@@ -229,6 +258,19 @@ export function PatientSummaryCard({ patient, encounters = [] }: PatientSummaryC
                       checked={effectiveStatus !== 'Inactivo'} 
                       onCheckedChange={handleStatusToggle}
                       disabled={isExpired}
+                    />
+                </div>
+                <div className="flex items-center gap-3 mt-2 pt-2 border-t w-full justify-center border-dashed">
+                    <ShieldCheck className={cn("h-4 w-4", patient.consentimientoLey19628 ? "text-emerald-500" : "text-muted-foreground opacity-30")} />
+                    <Label htmlFor="consent-toggle" className="text-[10px] font-black uppercase tracking-widest cursor-pointer">Privacidad Ley 19.628</Label>
+                    <Switch 
+                      id="consent-toggle" 
+                      checked={!!patient.consentimientoLey19628} 
+                      onCheckedChange={(checked) => {
+                          const patientRef = doc(firestore, 'patients', patient.id);
+                          updateDocumentNonBlocking(patientRef, { consentimientoLey19628: checked });
+                          toast({title: "Consentimiento Actualizado", description: "Se ha registrado la autorización de tratamiento de datos."});
+                      }}
                     />
                 </div>
                 {isExpired && (
@@ -339,6 +381,37 @@ export function PatientSummaryCard({ patient, encounters = [] }: PatientSummaryC
                 <InfoItem icon={Apple} label="Próxima Nutricionista" value={formatDateLiteral(patient.nextControls?.nutricionista) || "No programada"} className={!patient.nextControls?.nutricionista ? "opacity-40" : "bg-muted p-2 rounded-lg border border-dashed"} />
              </div>
         </div>
+
+         {isAdmin && (
+             <div className="pt-4 mt-6 border-t border-destructive/20 flex justify-end">
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button variant="destructive" size="sm" className="text-[10px] uppercase font-black tracking-widest bg-destructive/10 text-destructive hover:bg-destructive hover:text-white border border-destructive/20 transition-colors">
+                      Anonimizar (19.628)
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent className="border-destructive/30">
+                    <AlertDialogHeader>
+                      <AlertDialogTitle className="text-destructive flex items-center gap-2">
+                        <AlertTriangle className="h-5 w-5" /> Confirmar Anonimización Absoluta
+                      </AlertDialogTitle>
+                      <AlertDialogDescription className="text-sm font-medium">
+                        Esta acción es <strong>IRREVERSIBLE</strong>. El nombre del paciente se borrará para siempre de la base de datos y será reemplazado por un marcador anónimo, destruyendo también su RUT.
+                        Sus presiones arteriales y exámenes se mantendrán para preservar la estadística del Minsal, pero nadie podrá saber nunca más a quién le pertenecían.
+                        <br/><br/>
+                        ¿Estás seguro de ejercer el Derecho al Olvido legal sobre esta ficha médica?
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                      <AlertDialogAction onClick={handleAnonymize} className="bg-destructive text-white hover:bg-red-800">
+                        Proceder con Anonimización
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+             </div>
+         )}
       </CardContent>
     </Card>
   );

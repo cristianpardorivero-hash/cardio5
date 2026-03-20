@@ -46,6 +46,7 @@ export const patientMetadataSchema = z.object({
   lastEncounterDate: z.string().optional().nullable(),
   avatarId: z.string(),
   updatedAt: z.any().optional(),
+  consentimientoLey19628: z.boolean().default(false).optional().nullable(),
 });
 
 // Tipo compuesto para la UI
@@ -53,6 +54,7 @@ export const patientSchema = patientMetadataSchema.extend({
   rut: z.string().optional(),
   nombre: z.string(),
   riskLevel: z.enum(['Bajo', 'Moderado', 'Alto', 'Desconocido']).optional().nullable(),
+  consentimientoLey19628: z.boolean().default(false).optional().nullable(),
   compensationHTA: clinicalStatusSchema.optional(),
   compensationDM2: clinicalStatusSchema.optional(),
   medications: z.array(z.string()).optional(),

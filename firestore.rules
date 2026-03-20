@@ -28,11 +28,30 @@ service cloud.firestore {
       allow create, delete: if isAdmin();
     }
 
+    // Colecciones anidadas necesarias para queries "collectionGroup" en React
+    match /{path=**}/pii/{piiId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
+    }
+    match /{path=**}/clinical/{clinicalId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
+    }
+    match /{path=**}/encounters/{encounterId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
+    }
+
     // Colección Central de Pacientes (Sensible)
     match /patients/{patientId} {
       allow read: if isSignedIn();
       allow write: if isSignedIn(); // Limitado a personal médico ingresado
       allow delete: if isAdmin(); // Solo admins borran historiales permanentemente
+      
+      // Permitir acceso recursivo a subcolecciones
+      match /{document=**} {
+        allow read, write: if isSignedIn();
+      }
     }
 
     // Colección de Registros de Trazabilidad (Solo escritura)
