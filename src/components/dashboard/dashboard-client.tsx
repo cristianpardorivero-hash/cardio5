@@ -196,16 +196,6 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
 
   const hasClinicalAccess = isAdmin || isClinico;
 
-  // Garantizar que la verificación de roles ha concluido antes de pintar candados prematuros
-  if (isProfileLoading) {
-      return (
-         <div className="w-full space-y-8 animate-pulse p-4">
-             <div className="h-40 w-full bg-muted/60 rounded-3xl" />
-             <div className="h-96 w-full bg-muted/60 rounded-3xl" />
-         </div>
-      );
-  }
-
   const trendData = React.useMemo(() => {
     if (!rules || !allEncounters.length || !hasClinicalAccess) return [];
 
@@ -341,6 +331,17 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
       lowRisk: activePatients.filter(p => p.riskLevel === 'Bajo').length,
     };
   }, [patients]);
+
+  // Garantizar que la verificación de roles ha concluido antes de pintar candados prematuros
+  // Al estar aquí abajo, se respeta la declaración fija de hooks superior
+  if (isProfileLoading) {
+      return (
+         <div className="w-full space-y-8 animate-pulse p-4">
+             <div className="h-40 w-full bg-muted/60 rounded-3xl" />
+             <div className="h-96 w-full bg-muted/60 rounded-3xl" />
+         </div>
+      );
+  }
 
   return (
     <div className="space-y-12 pb-20">

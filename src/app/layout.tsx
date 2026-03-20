@@ -36,15 +36,9 @@ export default function RootLayout({
           disableTransitionOnChange
         >
           <FirebaseClientProvider>
-            {/* Primero inyectamos los datos de los pacientes */}
-            <PatientsProvider>
-              {/* Luego las reglas clínicas que dependen de esos pacientes */}
-              <ClinicalRulesProvider>
-                <AppLayout>
-                  {children}
-                </AppLayout>
-              </ClinicalRulesProvider>
-            </PatientsProvider>
+            <AppLayout>
+              {children}
+            </AppLayout>
           </FirebaseClientProvider>
           <Toaster />
         </ThemeProvider>
