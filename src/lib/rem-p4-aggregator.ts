@@ -1,0 +1,214 @@
+import { Patient, Encounter } from "@/lib/types";
+import { parseDateRobust, normalize, hasDiagnostic } from "@/lib/clinical-computations";
+import { isBefore, isAfter, add, startOfDay } from "date-fns";
+
+export const ageGroups = [
+  "15-19", "20-24", "25-29", "30-34", "35-39", "40-44", "45-49",
+  "50-54", "55-59", "60-64", "65-69", "70-74", "75-79", "80+",
+] as const;
+
+export type AgeGroup = (typeof ageGroups)[number];
+
+export type GenderData = { hombres: number; mujeres: number; pueblosOriginarios: number; migrantes: number; total: number };
+export type ConceptData = { total: GenderData; byAge: Record<AgeGroup, { hombres: number; mujeres: number }>; };
+export type ReportSection = Record<string, ConceptData>;
+
+export type RemP4Data = {
+  sections: { A: ReportSection; B: ReportSection; C: ReportSection };
+  quality: {
+    totalProcessed: number;
+    excludedUnder15: number;
+    excludedNullAge: number;
+    unknownSex: number;
+    missingIMC: number;
+    missingHbA1c: number;
+  };
+};
+
+const getAgeGroup = (age?: number | null): AgeGroup | null => {
+  if (age === null || age === undefined || isNaN(age) || age < 15) return null;
+  if (age <= 19) return "15-19";
+  if (age <= 24) return "20-24";
+  if (age <= 29) return "25-29";
+  if (age <= 34) return "30-34";
+  if (age <= 39) return "35-39";
+  if (age <= 44) return "40-44";
+  if (age <= 49) return "45-49";
+  if (age <= 54) return "50-54";
+  if (age <= 59) return "55-59";
+  if (age <= 64) return "60-64";
+  if (age <= 69) return "65-69";
+  if (age <= 74) return "70-74";
+  if (age <= 79) return "75-79";
+  return "80+";
+};
+
+const createEmptyConcept = (): ConceptData => {
+  const byAge: any = {};
+  for (const group of ageGroups) {
+    byAge[group] = { hombres: 0, mujeres: 0 };
+  }
+  return { 
+    total: { hombres: 0, mujeres: 0, pueblosOriginarios: 0, migrantes: 0, total: 0 }, 
+    byAge 
+  };
+};
+
+/**
+ * REGLAS CLÍNICAS REM P4
+ */
+const checkRule = (p: Patient, indicatorId: string, asOfDate: Date): boolean => {
+  const isHTA = hasDiagnostic(p, 'hta');
+  const isDM = hasDiagnostic(p, 'dm');
+  const age = p.edadAnos || 0;
+
+  switch (indicatorId) {
+    // SECCIÓN A: Población
+    case 'in_pscv': return true;
+    case 'risk_low': return p.riskLevel === 'Bajo';
+    case 'risk_mod': return p.riskLevel === 'Moderado';
+    case 'risk_high': return p.riskLevel === 'Alto';
+    case 'diag_hta': return isHTA;
+    case 'diag_dm2': return isDM;
+    case 'diag_dlp': return hasDiagnostic(p, 'dlp');
+    case 'smoke_55': return (p.comorbidities?.some(c => normalize(c).includes('tabaquismo')) || false) && age >= 55;
+    case 'diag_iam': return hasDiagnostic(p, 'iam');
+    case 'diag_acv': return hasDiagnostic(p, 'acv');
+
+    // SECCIÓN B: Metas
+    case 'comp_hta_140': 
+      return isHTA && age < 80 && p.compensationHTA?.status === 'Compensado' && (p.compensationHTA.value || 0) < 140;
+    case 'comp_hta_150':
+      return isHTA && age >= 80 && p.compensationHTA?.status === 'Compensado' && (p.compensationHTA.value || 0) < 150;
+    case 'comp_dm_7':
+      return isDM && age < 80 && p.compensationDM2?.status === 'Compensado' && (p.compensationDM2.value || 0) < 7;
+    case 'comp_dm_8':
+      return isDM && age >= 80 && p.compensationDM2?.status === 'Compensado' && (p.compensationDM2.value || 0) < 8;
+    
+    // SECCIÓN C: Seguimiento
+    case 'rac_vigente': 
+      return (p.vigencias?.rac?.status === 'Vigente' || (p.vigencias?.rac?.dueDate && !isBefore(new Date(p.vigencias.rac.dueDate), asOfDate))) || false;
+    case 'fo_vigente':
+      return (p.vigencias?.fondoOjo?.status === 'Vigente' || (p.vigencias?.fondoOjo?.dueDate && !isBefore(new Date(p.vigencias.fondoOjo.dueDate), asOfDate))) || false;
+    case 'ecg_vigente':
+      return (p.vigencias?.ecg?.status === 'Vigente' || (p.vigencias?.ecg?.dueDate && !isBefore(new Date(p.vigencias.ecg.dueDate), asOfDate))) || false;
+    case 'smoke_actual':
+      return p.comorbidities?.some(c => normalize(c).includes('tabaquismo')) || false;
+
+    default: return false;
+  }
+};
+
+export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActive: boolean): RemP4Data => {
+  const report: RemP4Data = {
+    sections: {
+      A: {
+        "Número de personas en PSCV": createEmptyConcept(),
+        "Clasificación Riesgo: Bajo": createEmptyConcept(),
+        "Clasificación Riesgo: Moderado": createEmptyConcept(),
+        "Clasificación Riesgo: Alto": createEmptyConcept(),
+        "Diagnóstico: Hipertensión Arterial": createEmptyConcept(),
+        "Diagnóstico: Diabetes Mellitus tipo 2": createEmptyConcept(),
+        "Diagnóstico: Dislipidemia": createEmptyConcept(),
+        "Tabaquismo ≥ 55 años": createEmptyConcept(),
+        "Antecedente IAM": createEmptyConcept(),
+        "Antecedente ACV": createEmptyConcept(),
+      },
+      B: {
+        "HTA: PA < 140/90 (< 80 años)": createEmptyConcept(),
+        "HTA: PA < 150/90 (≥ 80 años)": createEmptyConcept(),
+        "DM2: HbA1c < 7% (< 80 años)": createEmptyConcept(),
+        "DM2: HbA1c < 8% (≥ 80 años)": createEmptyConcept(),
+        "RCV Alto: LDL < 70 mg/dL": createEmptyConcept(),
+      },
+      C: {
+        "DM2: RAC vigente": createEmptyConcept(),
+        "DM2: Fondo de Ojo vigente": createEmptyConcept(),
+        "HTA: RAC vigente": createEmptyConcept(),
+        "Todos: ECG vigente": createEmptyConcept(),
+        "Todos: Fumador actual": createEmptyConcept(),
+      }
+    },
+    quality: {
+      totalProcessed: 0,
+      excludedUnder15: 0,
+      excludedNullAge: 0,
+      unknownSex: 0,
+      missingIMC: 0,
+      missingHbA1c: 0,
+    }
+  };
+
+  const inc = (section: keyof typeof report.sections, key: string, ageGroup: AgeGroup, gender: "hombres" | "mujeres") => {
+    const concept = report.sections[section][key];
+    if (!concept) return;
+    concept.total[gender]++;
+    concept.total.total++;
+    concept.byAge[ageGroup][gender]++;
+  };
+
+  for (const p of patients) {
+    report.quality.totalProcessed++;
+
+    // Filtro por Estado
+    if (onlyActive && p.status !== 'Activo') continue;
+
+    // Filtro por Edad
+    if (p.edadAnos === null || p.edadAnos === undefined) {
+      report.quality.excludedNullAge++;
+      continue;
+    }
+    if (p.edadAnos < 15) {
+      report.quality.excludedUnder15++;
+      continue;
+    }
+
+    const ageGroup = getAgeGroup(p.edadAnos);
+    if (!ageGroup) continue;
+
+    const gender = p.sexo === "Masculino" ? "hombres" : (p.sexo === "Femenino" ? "mujeres" : null);
+    if (!gender) {
+      report.quality.unknownSex++;
+      continue;
+    }
+
+    // Mapeo Secciones
+    const sectionConfig = [
+      { id: 'A', mapping: { 
+        "Número de personas en PSCV": "in_pscv",
+        "Clasificación Riesgo: Bajo": "risk_low",
+        "Clasificación Riesgo: Moderado": "risk_mod",
+        "Clasificación Riesgo: Alto": "risk_high",
+        "Diagnóstico: Hipertensión Arterial": "diag_hta",
+        "Diagnóstico: Diabetes Mellitus tipo 2": "diag_dm2",
+        "Diagnóstico: Dislipidemia": "diag_dlp",
+        "Tabaquismo ≥ 55 años": "smoke_55",
+        "Antecedente IAM": "diag_iam",
+        "Antecedente ACV": "diag_acv",
+      }},
+      { id: 'B', mapping: {
+        "HTA: PA < 140/90 (< 80 años)": "comp_hta_140",
+        "HTA: PA < 150/90 (≥ 80 años)": "comp_hta_150",
+        "DM2: HbA1c < 7% (< 80 años)": "comp_dm_7",
+        "DM2: HbA1c < 8% (≥ 80 años)": "comp_dm_8",
+      }},
+      { id: 'C', mapping: {
+        "DM2: RAC vigente": "rac_vigente",
+        "DM2: Fondo de Ojo vigente": "fo_vigente",
+        "HTA: RAC vigente": "rac_vigente",
+        "Todos: ECG vigente": "ecg_vigente",
+        "Todos: Fumador actual": "smoke_actual",
+      }}
+    ];
+
+    sectionConfig.forEach(sec => {
+      Object.entries(sec.mapping).forEach(([label, ruleId]) => {
+        if (checkRule(p, ruleId, asOfDate)) {
+          inc(sec.id as any, label, ageGroup, gender);
+        }
+      });
+    });
+  }
+
+  return report;
+};

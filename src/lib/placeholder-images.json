@@ -1,0 +1,40 @@
+{
+  "patientAvatars": [
+    {
+      "id": "patient-1",
+      "description": "Portrait of a smiling middle-aged man",
+      "imageUrl": "https://picsum.photos/seed/patient1/200/200",
+      "imageHint": "person portrait"
+    },
+    {
+      "id": "patient-2",
+      "description": "Portrait of a young woman with glasses",
+      "imageUrl": "https://picsum.photos/seed/patient2/200/200",
+      "imageHint": "woman portrait"
+    },
+    {
+      "id": "patient-3",
+      "description": "Portrait of an elderly man with a beard",
+      "imageUrl": "https://picsum.photos/seed/patient3/200/200",
+      "imageHint": "man portrait"
+    },
+    {
+      "id": "patient-4",
+      "description": "Portrait of a woman in her late 30s",
+      "imageUrl": "https://picsum.photos/seed/patient4/200/200",
+      "imageHint": "person smiling"
+    },
+    {
+      "id": "patient-5",
+      "description": "Portrait of a young man looking thoughtful",
+      "imageUrl": "https://picsum.photos/seed/patient5/200/200",
+      "imageHint": "person thinking"
+    },
+    {
+      "id": "patient-6",
+      "description": "Portrait of an elderly woman smiling warmly",
+      "imageUrl": "https://picsum.photos/seed/patient6/200/200",
+      "imageHint": "woman smiling"
+    }
+  ]
+}

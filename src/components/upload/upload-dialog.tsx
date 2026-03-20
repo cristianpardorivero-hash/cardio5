@@ -1,0 +1,299 @@
+
+'use client';
+
+import * as React from "react";
+import * as XLSX from "xlsx";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { useToast } from "@/hooks/use-toast";
+import {
+  Loader2,
+  Upload,
+  File as FileIcon,
+  X,
+  MessageSquare,
+} from "lucide-react";
+import { useFirestore, useUser } from "@/firebase";
+import { collection, doc, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
+import { usePatientsContext } from "@/contexts/patients-context";
+import type { Encounter, Patient, PatientPII, PatientClinicalSummary, PatientMetadata } from "@/lib/types";
+import { useClinicalRules } from "@/contexts/clinical-rules-context";
+import { computeClinicalStatus } from "@/lib/clinical-computations";
+import { Progress } from "../ui/progress";
+
+type UploadDialogProps = {
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+};
+
+const normalizeHeader = (s: string): string => 
+  String(s ?? "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[.\u00BA\u00B0]/g, "").replace(/[-_/]+/g, " ").replace(/\s+/g, " ");
+
+const getCell = (row: any, rowKeyMap: Map<string, string>, expectedHeader: string): any => {
+    const normalizedExpected = normalizeHeader(expectedHeader);
+    
+    // Mapeos específicos basados en nombres comunes del reporte PSCV
+    const directMappings: Record<string, string> = {
+        "paciente": "Paciente",
+        "f atencion": "F.Atención",
+        "funcionario": "Funcionario ",
+        "tipo funcionario": "Tipo-Funcionario ",
+        "sexo": "Sexo ",
+        "edad": "Edad Expresada en Años",
+        "riesgo cardiovascular": "Riesgo Cardiovascular",
+        "resultado hemoglobina glicosilada": "Resultado-Hemoglobina-Glicosilada",
+        "presion arterial sistolica": "Presión Arterial Sistólica",
+        "presion arterial diastolica": "Presión Arterial Diastólica",
+        "medicamentos": "Medicamentos",
+        "diabetes": "Diabetes",
+        "hipertension": "Hipertensión",
+        "dislipidemia": "Dislipidemia",
+        "obesidad": "Obesidad",
+        "tabaquismo": "Tabaquismo",
+        "diagnosticos": "Diagnosticos"
+    };
+
+    const targetKey = directMappings[normalizedExpected];
+    if (targetKey && row[targetKey] !== undefined) return row[targetKey];
+
+    for (const [normalizedKey, originalKey] of rowKeyMap.entries()) {
+        if (normalizedKey === normalizedExpected) return row[originalKey];
+    }
+    return undefined;
+};
+
+const parseNumber = (val: any): number | null => {
+  if (val === null || val === undefined) return null;
+  const raw = String(val).trim();
+  if (raw === "" || isNaN(parseFloat(raw.replace(",", ".")))) return null;
+  return Number(raw.replace(",", "."));
+};
+
+const parseDate = (val: any): string | null => {
+  if (val === null || val === undefined) return null;
+  let date: Date | undefined;
+  if (typeof val === 'number') {
+    date = new Date(Math.round((val - 25569) * 864e5));
+  } else if (typeof val === 'string') {
+    date = new Date(val);
+  } else if (val instanceof Date) {
+    date = val;
+  }
+  if (date && !isNaN(date.getTime())) {
+    return date.toISOString().split('T')[0];
+  }
+  return null;
+};
+
+const normalizeRut = (rut: string): string | null => {
+    if (!rut) return null;
+    let r = String(rut).trim().toUpperCase().replace(/[^0-9K]/g, '');
+    return r || null;
+};
+
+export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
+  const [file, setFile] = React.useState<File | null>(null);
+  const [notes, setNotes] = React.useState("");
+  const [isProcessing, setIsProcessing] = React.useState(false);
+  const [progress, setProgress] = React.useState({ processed: 0, total: 0 });
+  const [statusText, setStatusText] = React.useState("");
+  const { rules } = useClinicalRules();
+  const { user } = useUser();
+  const { toast } = useToast();
+  const firestore = useFirestore();
+  const { refetchPatients } = usePatientsContext();
+
+  const processAndUpload = async (jsonData: any[]) => {
+    if (!user || !firestore || !rules || !file) return;
+
+    setIsProcessing(true);
+    const totalRows = jsonData.length;
+    setProgress({ processed: 0, total: totalRows });
+    
+    const importId = doc(collection(firestore, 'imports')).id;
+    await setDoc(doc(firestore, 'imports', importId), {
+        id: importId,
+        originalFileName: file.name,
+        userId: user.uid,
+        createdAt: serverTimestamp(),
+        status: 'Procesando',
+        totalRows,
+        processedRows: 0,
+        notes: notes.trim(),
+    });
+
+    // Agrupar encuentros por RUT para procesar pacientes únicos
+    const patientEncountersMap: Map<string, any[]> = new Map();
+
+    for (const row of jsonData) {
+        const rowKeyMap = new Map(Object.keys(row).map(k => [normalizeHeader(k), k]));
+        const rutFull = String(getCell(row, rowKeyMap, "Paciente") || "");
+        const rut = normalizeRut(rutFull);
+        if (!rut) continue;
+
+        const encounterData = {
+            fechaAtencion: parseDate(getCell(row, rowKeyMap, "F.Atención")) || "2026-01-01",
+            professional: {
+                name: String(getCell(row, rowKeyMap, "Funcionario") || "N/A"),
+                type: String(getCell(row, rowKeyMap, "Tipo-Funcionario") || "N/A"),
+            },
+            presionSistolica: parseNumber(getCell(row, rowKeyMap, "Presión Arterial Sistólica")),
+            presionDiastolica: parseNumber(getCell(row, rowKeyMap, "Presión Arterial Diastólica")),
+            resultadoHemoglobinaGlicosilada: parseNumber(getCell(row, rowKeyMap, "Resultado-Hemoglobina-Glicosilada")),
+            riesgoCardiovascular: String(getCell(row, rowKeyMap, "Riesgo Cardiovascular") || "Desconocido"),
+            medications: String(getCell(row, rowKeyMap, "Medicamentos") || "").split(',').map(m => m.trim()).filter(m => m !== ''),
+            diabetes: String(getCell(row, rowKeyMap, "Diabetes") || "").toUpperCase() === "SI",
+            hipertension: String(getCell(row, rowKeyMap, "Hipertensión") || getCell(row, rowKeyMap, "Hipertension") || "").toUpperCase() === "SI",
+            dislipidemia: String(getCell(row, rowKeyMap, "Dislipidemia") || "").toUpperCase() === "SI",
+            obesidad: String(getCell(row, rowKeyMap, "Obesidad") || "").toUpperCase() === "SI",
+            diagnosticos: String(getCell(row, rowKeyMap, "Diagnosticos") || "").split(',').map(d => d.trim()).filter(d => d !== ''),
+            patientName: rutFull.replace(/[0-9-Kk]/g, '').trim() || 'Paciente sin nombre',
+            sexo: String(getCell(row, rowKeyMap, "Sexo") || 'No especificado'),
+            edadAnos: parseNumber(getCell(row, rowKeyMap, "Edad")),
+        };
+
+        if (!patientEncountersMap.has(rut)) patientEncountersMap.set(rut, []);
+        patientEncountersMap.get(rut)!.push(encounterData);
+    }
+
+    const patientRuts = Array.from(patientEncountersMap.keys());
+    const BATCH_SIZE = 25; // Reducido para mayor estabilidad en writes complejos
+
+    for (let i = 0; i < patientRuts.length; i += BATCH_SIZE) {
+        const batch = writeBatch(firestore);
+        const chunk = patientRuts.slice(i, i + BATCH_SIZE);
+
+        for (const rut of chunk) {
+            const patientRef = doc(collection(firestore, 'patients'));
+            const patientId = patientRef.id;
+            
+            const rawEncounters = patientEncountersMap.get(rut)!;
+            const mostRecent = [...rawEncounters].sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
+            
+            // 1. Root Metadata
+            const metadata: PatientMetadata = {
+                id: patientId,
+                sexo: mostRecent.sexo as any || "No especificado",
+                edadAnos: mostRecent.edadAnos || null,
+                status: 'Activo',
+                lastEncounterDate: mostRecent.fechaAtencion || null,
+                avatarId: `patient-${(Math.floor(Math.random() * 6) + 1)}`,
+                updatedAt: serverTimestamp(),
+            };
+            batch.set(patientRef, metadata);
+
+            // 2. PII (Identidad)
+            const pii: PatientPII = {
+                rut: rut,
+                nombre: mostRecent.patientName,
+            };
+            batch.set(doc(firestore, `patients/${patientId}/pii`, 'identity'), pii);
+
+            // 3. Clinical Summary
+            const encounters: Encounter[] = rawEncounters.map(re => ({
+                ...re,
+                id: doc(collection(firestore, `patients/${patientId}/encounters`)).id,
+                patientId: patientId,
+                createdAt: serverTimestamp(),
+            }));
+
+            const { updatedPatient } = computeClinicalStatus({ ...metadata, nombre: pii.nombre } as Patient, encounters, rules!);
+            
+            const clinical: PatientClinicalSummary = {
+                riskLevel: updatedPatient.riskLevel || 'Desconocido',
+                compensationHTA: updatedPatient.compensationHTA || { status: 'Sin Datos', isIndividualized: false },
+                compensationDM2: updatedPatient.compensationDM2 || { status: 'Sin Datos', isIndividualized: false },
+                medications: updatedPatient.medications || [],
+                comorbidities: updatedPatient.comorbidities || [],
+                vigencias: updatedPatient.vigencias || {},
+                nextControls: updatedPatient.nextControls || null,
+            };
+            batch.set(doc(firestore, `patients/${patientId}/clinical`, 'summary'), clinical);
+
+            // 4. Atenciones individuales
+            encounters.forEach(e => {
+                batch.set(doc(firestore, `patients/${patientId}/encounters`, e.id), e);
+            });
+        }
+        await batch.commit();
+        setProgress({ processed: Math.min(i + chunk.length, patientRuts.length), total: patientRuts.length });
+        setStatusText(`Procesando bloque ${Math.ceil((i + chunk.length)/BATCH_SIZE)} de ${Math.ceil(patientRuts.length/BATCH_SIZE)}...`);
+    }
+
+    await updateDoc(doc(firestore, 'imports', importId), { status: 'Terminado', processedRows: totalRows });
+    toast({ title: "Importación exitosa", description: `${patientRuts.length} pacientes procesados correctamente.` });
+    refetchPatients();
+    setIsProcessing(false);
+    onOpenChange(false);
+  };
+
+  const handleProcessFile = () => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const data = new Uint8Array(e.target?.result as ArrayBuffer);
+      const workbook = XLSX.read(data, { type: "array" });
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      processAndUpload(XLSX.utils.sheet_to_json(sheet));
+    };
+    reader.readAsArrayBuffer(file);
+  };
+
+  return (
+    <Dialog open={isOpen} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Importación de Datos PSCV</DialogTitle>
+          <DialogDescription>
+            Suba su archivo Excel para procesar los indicadores de cumplimiento ministerial.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-6 py-4">
+            <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed rounded-lg cursor-pointer hover:bg-slate-50 transition-colors">
+                <Upload className="w-8 h-8 text-slate-400 mb-2" />
+                <p className="text-sm text-slate-500 font-medium">Click para seleccionar archivo (.xlsx)</p>
+                <Input type="file" className="hidden" onChange={(e) => setFile(e.target.files?.[0] || null)} accept=".xlsx" />
+            </label>
+            {file && (
+                <div className="flex items-center gap-2 p-3 bg-primary/5 rounded-lg border border-primary/20">
+                    <FileIcon className="h-4 w-4 text-primary" />
+                    <span className="text-sm font-bold truncate">{file.name}</span>
+                    <Button variant="ghost" size="icon" className="h-6 w-6 ml-auto" onClick={() => setFile(null)}><X className="h-3 w-3"/></Button>
+                </div>
+            )}
+            <div className="space-y-2">
+                <Label className="flex items-center gap-2"><MessageSquare className="h-3 w-3" /> Notas de la carga</Label>
+                <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Ej: Reporte de metas Febrero 2026..." className="h-20" />
+            </div>
+            {isProcessing && (
+                <div className="space-y-3 p-4 bg-muted/50 rounded-xl border border-dashed">
+                    <div className="flex justify-between text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+                        <span>Progreso de Carga</span>
+                        <span>{Math.round((progress.processed / (progress.total || 1)) * 100)}%</span>
+                    </div>
+                    <Progress value={(progress.processed / (progress.total || 1)) * 100} className="h-2" />
+                    <p className="text-[10px] text-center text-primary font-bold animate-pulse uppercase tracking-tighter">{statusText}</p>
+                </div>
+            )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isProcessing}>Cancelar</Button>
+          <Button onClick={handleProcessFile} disabled={!file || isProcessing} className="font-bold">
+              {isProcessing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
+              {isProcessing ? "Procesando..." : "Iniciar Importación"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

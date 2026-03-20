@@ -1,0 +1,58 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Funciones Base
+    function isSignedIn() { 
+      return request.auth != null; 
+    }
+    
+    function isAdmin() { 
+      // Busca si tiene Custom Claim, o busca si en su documento dice role == 'admin'
+      // Esto previene dependencias exclusivas y cubre ambos panoramas.
+      return isSignedIn() && (
+        (request.auth.token.role == 'admin') || 
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
+      ); 
+    }
+
+    // Colección de Usuarios
+    match /users/{userId} {
+      // Todos los usuarios activos pueden ver perfiles para asignaciones
+      allow read: if isSignedIn();
+      // Permitir la edición del perfil propio, pero NO pueden escalar sus propios privilegios
+      allow update: if isSignedIn() && request.auth.uid == userId 
+                    && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']))
+                    || isAdmin();
+      // Los super admins pueden crear o borrar a gusto
+      allow create, delete: if isAdmin();
+    }
+
+    // Colección Central de Pacientes (Sensible)
+    match /patients/{patientId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn(); // Limitado a personal médico ingresado
+      allow delete: if isAdmin(); // Solo admins borran historiales permanentemente
+    }
+
+    // Colección de Registros de Trazabilidad (Solo escritura)
+    match /audit_logs/{logId} {
+      allow create: if isSignedIn(); // Cualquiera puede inyectar un audit
+      allow read, update, delete: if false; // NADIE puede leerlos ni borrarlos desde un cliente web, ni siquiera administradores.
+    }
+    
+    match /imports/{importId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /settings/{settingId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+    
+    // Bloqueo Global por defecto a todo lo no declarado
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

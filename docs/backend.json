@@ -1,0 +1,124 @@
+
+{
+  "entities": {
+    "PatientMetadata": {
+      "title": "Patient Metadata",
+      "description": "Datos básicos no sensibles. El ID del documento debe ser un UUID aleatorio para proteger el RUT en las URLs.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Identificador único aleatorio (Opaque ID)" },
+        "sexo": { "type": "string", "enum": ["Masculino", "Femenino", "No especificado"] },
+        "edadAnos": { "type": "number" },
+        "status": { "type": "string", "enum": ["Activo", "Inactivo"] },
+        "lastEncounterDate": { "type": "string", "format": "date" },
+        "avatarId": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "PatientPII": {
+      "title": "Patient PII",
+      "description": "Información de identificación personal protegida por Ley 19.628. Almacenada en subcolección.",
+      "type": "object",
+      "properties": {
+        "rut": { "type": "string" },
+        "nombre": { "type": "string" },
+        "telefono": { "type": "string" },
+        "direccion": { "type": "string" }
+      },
+      "required": ["rut", "nombre"]
+    },
+    "PatientClinicalSummary": {
+      "title": "Patient Clinical Summary",
+      "description": "Resumen clínico sensible consolidado.",
+      "type": "object",
+      "properties": {
+        "riskLevel": { "type": "string", "enum": ["Bajo", "Moderado", "Alto", "Desconocido"] },
+        "compensationHTA": { "$ref": "#/entities/ClinicalStatus" },
+        "compensationDM2": { "$ref": "#/entities/ClinicalStatus" },
+        "medications": { "type": "array", "items": { "type": "string" } },
+        "comorbidities": { "type": "array", "items": { "type": "string" } },
+        "vigencias": { "type": "object" },
+        "nextControls": { "type": "object" }
+      }
+    },
+    "Encounter": {
+      "title": "Encounter",
+      "type": "object",
+      "description": "Atención médica individual con detalles clínicos crudos.",
+      "properties": {
+        "id": { "type": "string" },
+        "patientId": { "type": "string", "description": "Debe referenciar al ID aleatorio del padre" },
+        "fechaAtencion": { "type": "string", "format": "date" },
+        "professional": { "type": "object" },
+        "presionSistolica": { "type": "number" },
+        "presionDiastolica": { "type": "number" },
+        "resultadoHemoglobinaGlicosilada": { "type": "number" }
+      }
+    },
+    "ClinicalStatus": {
+      "title": "Clinical Status",
+      "type": "object",
+      "properties": {
+        "status": { "type": "string", "enum": ["Compensado", "No Compensado", "Sin Datos"] },
+        "value": { "type": "number" },
+        "date": { "type": "string", "format": "date" }
+      }
+    },
+    "UserProfile": {
+      "title": "User Profile",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin", "clinico", "some"] }
+      }
+    }
+  },
+  "auth": {
+    "providers": ["password"]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/patients/{patientId}",
+        "definition": {
+          "entityName": "PatientMetadata",
+          "schema": { "$ref": "#/backend/entities/PatientMetadata" },
+          "description": "Metadatos básicos del paciente (ID aleatorio)."
+        }
+      },
+      {
+        "path": "/patients/{patientId}/pii/identity",
+        "definition": {
+          "entityName": "PatientPII",
+          "schema": { "$ref": "#/backend/entities/PatientPII" },
+          "description": "Identidad protegida (RUT/Nombre)."
+        }
+      },
+      {
+        "path": "/patients/{patientId}/clinical/summary",
+        "definition": {
+          "entityName": "PatientClinicalSummary",
+          "schema": { "$ref": "#/backend/entities/PatientClinicalSummary" },
+          "description": "Resumen clínico sensible."
+        }
+      },
+      {
+        "path": "/patients/{patientId}/encounters/{encounterId}",
+        "definition": {
+          "entityName": "Encounter",
+          "schema": { "$ref": "#/backend/entities/Encounter" },
+          "description": "Atenciones históricas."
+        }
+      },
+      {
+        "path": "/users/{userId}",
+        "definition": {
+          "entityName": "UserProfile",
+          "schema": { "$ref": "#/backend/entities/UserProfile" },
+          "description": "Perfiles de usuario."
+        }
+      }
+    ]
+  }
+}
