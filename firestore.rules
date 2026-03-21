@@ -68,6 +68,11 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow write: if isAdmin();
     }
+
+    match /rulesConfig/{versionId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
     
     // Bloqueo Global por defecto a todo lo no declarado
     match /{document=**} {
