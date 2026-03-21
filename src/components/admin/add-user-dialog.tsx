@@ -5,9 +5,10 @@ import * as React from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { useFirestore, useAuth } from "@/firebase";
+import { useFirestore, useAuth, useFirebaseApp } from "@/firebase";
 import { doc, setDoc } from "firebase/firestore";
-import { createUserWithEmailAndPassword } from "firebase/auth";
+import { createUserWithEmailAndPassword, getAuth, signOut } from "firebase/auth";
+import { initializeApp, getApps } from "firebase/app";
 import {
   Dialog,
   DialogContent,
@@ -44,6 +45,7 @@ export function AddUserDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpe
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const firestore = useFirestore();
   const auth = useAuth();
+  const firebaseApp = useFirebaseApp();
   const { toast } = useToast();
 
   const form = useForm<AddUserFormValues>({
@@ -59,8 +61,15 @@ export function AddUserDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpe
   const onSubmit = async (data: AddUserFormValues) => {
     setIsSubmitting(true);
     try {
-      // 1. Crear usuario en Firebase Auth
-      const userCredential = await createUserWithEmailAndPassword(auth, data.email, data.password);
+      // 0. Instanciar una App Secundaria para esquivar el cierre de sesión
+      const secondaryAppName = "SecondaryAdminApp";
+      const apps = getApps();
+      const existingApp = apps.find(app => app.name === secondaryAppName);
+      const secondaryApp = existingApp || initializeApp(firebaseApp.options, secondaryAppName);
+      const secondaryAuth = getAuth(secondaryApp);
+
+      // 1. Crear usuario en Firebase Auth usando la app secundaria
+      const userCredential = await createUserWithEmailAndPassword(secondaryAuth, data.email, data.password);
       const user = userCredential.user;
 
       // 2. Guardar perfil en Firestore
@@ -71,6 +80,9 @@ export function AddUserDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpe
         role: data.role,
         createdAt: new Date().toISOString(),
       });
+
+      // 3. Cerrar la sesión de la cuenta secundaria para que no interfiera en la caché del navegador
+      await signOut(secondaryAuth);
 
       toast({ title: "Éxito", description: `Usuario ${data.displayName} creado correctamente.` });
       form.reset();
@@ -132,7 +144,7 @@ export function AddUserDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpe
               name="password"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Clave de Acceso</FormLabel>
+                  <FormLabel>Clave de Acceso temporal</FormLabel>
                   <FormControl>
                     <Input type="password" placeholder="******" {...field} />
                   </FormControl>
@@ -158,7 +170,7 @@ export function AddUserDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpe
                       <SelectItem value="admin">Administrador</SelectItem>
                     </SelectContent>
                   </Select>
-                  <FormDescription className="text-[10px] bg-slate-50 p-2 rounded border border-dashed flex items-start gap-2">
+                  <FormDescription className="text-[10px] bg-slate-50 dark:bg-slate-900 p-2 rounded border border-dashed flex items-start gap-2">
                     <Info className="h-3 w-3 text-primary shrink-0 mt-0.5" />
                     <span>
                       {field.value === 'clinico' && "Acceso total a fichas clínicas e historial médico."}
@@ -171,14 +183,7 @@ export function AddUserDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpe
               )}
             />
 
-            <div className="bg-amber-50 p-3 rounded-lg border border-amber-200 flex gap-2">
-                <ShieldAlert className="h-5 w-5 text-amber-600 shrink-0" />
-                <p className="text-[10px] text-amber-700 leading-tight font-medium">
-                    <strong>ATENCIÓN:</strong> Al crear un usuario nuevo, Firebase cerrará su sesión actual para validar la nueva identidad. Deberá reingresar con sus credenciales.
-                </p>
-            </div>
-
-            <DialogFooter>
+            <DialogFooter className="pt-4">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
               <Button type="submit" disabled={isSubmitting}>
                 {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
