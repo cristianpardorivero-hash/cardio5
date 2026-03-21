@@ -84,7 +84,10 @@ export function useFetchPatients() {
         pii: newMap, 
         loading: { ...prev.loading, pii: false } 
       }));
-    }, (err) => {
+    }, (err: any) => {
+      console.error("🔥 ERROR CRÍTICO AL BUSCAR PII. Detalles:", err.code, err.message);
+      // Solo el Clinico vería esto si el error ocurre. Esto nos dará la pista final en Vercel.
+      alert(`[ERROR PII DETECTADO] Reenvíe esta captura de pantalla a Antigravity:\n\nCódigo: ${err.code}\nMensaje: ${err.message}`);
       if (isMounted) setData(prev => ({ ...prev, loading: { ...prev.loading, pii: false } }));
     });
 
