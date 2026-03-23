@@ -60,7 +60,20 @@ const getCell = (row: any, rowKeyMap: Map<string, string>, expectedHeader: strin
         "dislipidemia": "Dislipidemia",
         "obesidad": "Obesidad",
         "tabaquismo": "Tabaquismo",
-        "diagnosticos": "Diagnosticos"
+        "diagnosticos": "Diagnosticos",
+        "fecha ultimo electrocardiograma": "Fecha Último Electrocardiograma",
+        "fecha ultimo rac": "Fecha Último RAC",
+        "vigencia fondo ojo": "Vigencia Fondo Ojo",
+        "colesterol-total": "Colesterol Total",
+        "colesterol hdl (mg/dl)": "Colesterol HDL",
+        "colesterol ldl (mg/dl)": "Colesterol LDL",
+        "trigliceridos mg/dl": "Trigliceridos",
+        "peso (kg)": "Peso",
+        "talla (cm)": "Talla",
+        "imc": "IMC",
+        "circunferencia de cintura (cms)": "Circunferencia Cintura",
+        "estado nutricional": "Estado Nutricional",
+        "sedentarismo": "Sedentarismo"
     };
 
     const targetKey = directMappings[normalizedExpected];
@@ -72,15 +85,31 @@ const getCell = (row: any, rowKeyMap: Map<string, string>, expectedHeader: strin
     return undefined;
 };
 
-const parseNumber = (val: any): number | null => {
+const parseNumber = (val: any, limit: number = 400): number | null => {
   if (val === null || val === undefined) return null;
   const raw = String(val).trim();
   if (raw === "" || isNaN(parseFloat(raw.replace(",", ".")))) return null;
-  return Number(raw.replace(",", "."));
+  const num = Number(raw.replace(",", "."));
+  if (num > limit) return null; // Filtro biológico para bloquear Fechas Seriales de Excel
+  return num;
 };
 
 const parseDate = (val: any): string | null => {
   if (val === null || val === undefined) return null;
+  
+  // Interceptar formato condensado MMYYYY o MYYYY (ej. 122024 -> Ene 2025)
+  const s = String(val).trim();
+  if ((s.length === 5 || s.length === 6) && /^\d+$/.test(s)) {
+      const yearStr = s.slice(-4);
+      const monthStr = s.slice(0, s.length - 4);
+      const year = parseInt(yearStr, 10);
+      const month = parseInt(monthStr, 10);
+      if (year >= 2000 && year <= 2100 && month >= 1 && month <= 12) {
+          const d = new Date(year, month - 1, 1, 12, 0, 0); // día 1 a medio día para evitar timezone
+          return d.toISOString().split('T')[0];
+      }
+  }
+
   let date: Date | undefined;
   if (typeof val === 'number') {
     date = new Date(Math.round((val - 25569) * 864e5));
@@ -99,6 +128,14 @@ const normalizeRut = (rut: string): string | null => {
     if (!rut) return null;
     let r = String(rut).trim().toUpperCase().replace(/[^0-9K]/g, '');
     return r || null;
+};
+
+const isAffirmative = (val: any): boolean => {
+    if (!val) return false;
+    const s = normalizeHeader(String(val));
+    if (s === 'no' || s === 'falso' || s === 'false' || s === '0' || s === '') return false;
+    // Si la celda tiene cualquier texto que no sea negativo, en estos reportes hospitalarios significa "Positivo" (ej. "  Diabetes", "Hipertensión", "SI", "X")
+    return s.length > 0;
 };
 
 export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
@@ -148,15 +185,52 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
                 type: String(getCell(row, rowKeyMap, "Tipo-Funcionario") || "N/A"),
             },
             presionSistolica: parseNumber(getCell(row, rowKeyMap, "Presión Arterial Sistólica")),
-            presionDiastolica: parseNumber(getCell(row, rowKeyMap, "Presión Arterial Diastólica")),
-            resultadoHemoglobinaGlicosilada: parseNumber(getCell(row, rowKeyMap, "Resultado-Hemoglobina-Glicosilada")),
+            presionDiastolica: parseNumber(getCell(row, rowKeyMap, "Presión Arterial Diastólica"), 200),
+            resultadoHemoglobinaGlicosilada: parseNumber(getCell(row, rowKeyMap, "Resultado-Hemoglobina-Glicosilada"), 30),
             riesgoCardiovascular: String(getCell(row, rowKeyMap, "Riesgo Cardiovascular") || "Desconocido"),
-            medications: String(getCell(row, rowKeyMap, "Medicamentos") || "").split(',').map(m => m.trim()).filter(m => m !== ''),
-            diabetes: String(getCell(row, rowKeyMap, "Diabetes") || "").toUpperCase() === "SI",
-            hipertension: String(getCell(row, rowKeyMap, "Hipertensión") || getCell(row, rowKeyMap, "Hipertension") || "").toUpperCase() === "SI",
-            dislipidemia: String(getCell(row, rowKeyMap, "Dislipidemia") || "").toUpperCase() === "SI",
-            obesidad: String(getCell(row, rowKeyMap, "Obesidad") || "").toUpperCase() === "SI",
+            
+            // Antropometría y Metabolismo
+            pesoKg: parseNumber(getCell(row, rowKeyMap, "Peso")),
+            tallaCm: parseNumber(getCell(row, rowKeyMap, "Talla")),
+            imc: parseNumber(getCell(row, rowKeyMap, "IMC")),
+            circunferenciaCintura: parseNumber(getCell(row, rowKeyMap, "Circunferencia Cintura")),
+            estadoNutricional: String(getCell(row, rowKeyMap, "Estado Nutricional") || ""),
+            sedentarismo: String(getCell(row, rowKeyMap, "Sedentarismo") || ""),
+            
+            // Perfil Lipídico
+            colesterolTotal: parseNumber(getCell(row, rowKeyMap, "Colesterol Total")),
+            colesterolHDL: parseNumber(getCell(row, rowKeyMap, "Colesterol HDL")),
+            colesterolLDL: parseNumber(getCell(row, rowKeyMap, "Colesterol LDL")),
+            trigliceridos: parseNumber(getCell(row, rowKeyMap, "Trigliceridos")),
+            // Fármacos Dinámicos
+            medications: (() => {
+                const medsNormales = String(getCell(row, rowKeyMap, "Medicamentos") || "").split(',').map(m => m.trim()).filter(m => m !== '');
+                const medsEscaneados: string[] = [];
+                for (const [key, value] of Object.entries(row)) {
+                    if (!value) continue;
+                    const kLower = String(key).toLowerCase();
+                    const vLower = String(value).toLowerCase().trim();
+                    const isMedColumn = kLower.includes('enalapril') || kLower.includes('losartan') || kLower.includes('insulina') || kLower.includes('antihipertensivos') || kLower.includes('estatina') || kLower.includes('farmaco') || kLower.includes('medicamento');
+                    
+                    if (isMedColumn && (vLower !== 'no' && vLower !== '0' && vLower !== 'falso' && vLower !== 'false')) {
+                        if (vLower.length > 2 && !['si', 'x', 'v', '1', 'true'].includes(vLower)) {
+                            medsEscaneados.push(String(value).trim());
+                        } else {
+                            medsEscaneados.push(String(key).trim());
+                        }
+                    }
+                }
+                return Array.from(new Set([...medsNormales, ...medsEscaneados]));
+            })(),
+            
+            diabetes: isAffirmative(getCell(row, rowKeyMap, "Diabetes")),
+            hipertension: isAffirmative(getCell(row, rowKeyMap, "Hipertensión")) || isAffirmative(getCell(row, rowKeyMap, "Hipertension")),
+            dislipidemia: isAffirmative(getCell(row, rowKeyMap, "Dislipidemia")),
+            obesidad: isAffirmative(getCell(row, rowKeyMap, "Obesidad")),
             diagnosticos: String(getCell(row, rowKeyMap, "Diagnosticos") || "").split(',').map(d => d.trim()).filter(d => d !== ''),
+            fechaUltimoElectrocardiograma: parseDate(getCell(row, rowKeyMap, "Fecha Último Electrocardiograma")),
+            fechaUltimoRAC: parseDate(getCell(row, rowKeyMap, "Fecha Último RAC")),
+            vigenciaFondoOjo: String(getCell(row, rowKeyMap, "Vigencia Fondo Ojo") || ""),
             patientName: rutFull.replace(/[0-9-Kk]/g, '').trim() || 'Paciente sin nombre',
             sexo: String(getCell(row, rowKeyMap, "Sexo") || 'No especificado'),
             edadAnos: parseNumber(getCell(row, rowKeyMap, "Edad")),
@@ -174,8 +248,9 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
         const chunk = patientRuts.slice(i, i + BATCH_SIZE);
 
         for (const rut of chunk) {
-            const patientRef = doc(collection(firestore, 'patients'));
-            const patientId = patientRef.id;
+            // El paciente se identifica por su RUT normalizado evitando duplicados
+            const patientId = rut;
+            const patientRef = doc(firestore, 'patients', patientId);
             
             const rawEncounters = patientEncountersMap.get(rut)!;
             const mostRecent = [...rawEncounters].sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
@@ -200,12 +275,18 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             batch.set(doc(firestore, `patients/${patientId}/pii`, 'identity'), pii);
 
             // 3. Clinical Summary
-            const encounters: Encounter[] = rawEncounters.map(re => ({
-                ...re,
-                id: doc(collection(firestore, `patients/${patientId}/encounters`)).id,
-                patientId: patientId,
-                createdAt: serverTimestamp(),
-            }));
+            const encounters: Encounter[] = rawEncounters.map(re => {
+                const datePart = re.fechaAtencion.replace(/-/g, '');
+                const profPart = String(re.professional.name || 'na').toLowerCase().replace(/[^a-z0-9]/g, '');
+                const detId = `enc_${datePart}_${profPart}`;
+                
+                return {
+                    ...re,
+                    id: detId,
+                    patientId: patientId,
+                    createdAt: serverTimestamp(),
+                };
+            });
 
             const { updatedPatient } = computeClinicalStatus({ ...metadata, nombre: pii.nombre } as Patient, encounters, rules!);
             
