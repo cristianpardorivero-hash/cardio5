@@ -144,7 +144,9 @@ export function UncompensatedPatientsModal({
     return patients.filter((p) => {
       const searchTermLower = searchTerm.toLowerCase();
       return searchTerm
-        ? p.nombre?.toLowerCase().includes(searchTermLower) || p.id.includes(searchTermLower)
+        ? p.nombre?.toLowerCase().includes(searchTermLower) || 
+          p.id.toLowerCase().includes(searchTermLower) ||
+          p.rut?.toLowerCase().includes(searchTermLower)
         : true;
     });
   }, [patients, searchTerm]);
@@ -221,7 +223,7 @@ export function UncompensatedPatientsModal({
                         <TableRow key={p.id}>
                           <TableCell className="font-bold">
                             <div>{p.nombre}</div>
-                            <div className="text-[10px] text-muted-foreground">RUT: {p.id}</div>
+                            <div className="text-[10px] text-muted-foreground">RUT: {p.rut}</div>
                           </TableCell>
                           <TableCell className="text-center">{p.edadAnos}</TableCell>
                           <TableCell className="text-center text-xs">
