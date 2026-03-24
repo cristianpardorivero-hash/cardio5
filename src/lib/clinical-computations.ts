@@ -19,7 +19,7 @@ export const normalize = (s: string): string =>
  * Determina si un paciente tiene un diagnóstico específico basado en palabras clave y abreviaturas.
  * Incluye variantes comunes en Chile (HTA, DM2, DLP).
  */
-export function hasDiagnostic(patient: Patient, type: 'hta' | 'dm' | 'dlp' | 'ob' | 'smoke' | 'iam' | 'acv'): boolean {
+export function hasDiagnostic(patient: Patient, type: 'hta' | 'dm' | 'dlp' | 'ob' | 'smoke' | 'iam' | 'acv' | 'erc'): boolean {
   const comorbidities = (patient.comorbidities || []).map(c => normalize(c));
   const fullText = comorbidities.join(' | ');
 
@@ -27,19 +27,20 @@ export function hasDiagnostic(patient: Patient, type: 'hta' | 'dm' | 'dlp' | 'ob
     hta: ['hipertension', 'hta'],
     dm: ['diabet', 'dm2', 'dmt2', 'dm', 'db2', 'db'],
     dlp: ['dislipid', 'dlp'],
-    ob: ['obesidad', 'obeso'],
-    smoke: ['tabaquismo', 'fumador', 'tabaco'],
-    iam: ['iam', 'infarto', 'miocardio'],
-    acv: ['acv', 'ataque cerebrovascular', 'isquemico', 'hemorragico']
+    ob: ['obesidad', 'obeso', 'imc >', 'sobrepeso'],
+    smoke: ['tabaquismo', 'fumador', 'tabaco', 'cigarrillo'],
+    iam: ['iam', 'infarto', 'miocardio', 'coronario'],
+    acv: ['acv', 'ataque cerebrovascular', 'isquemico', 'hemorragico', 'stroke'],
+    erc: ['enfermedad renal', 'erc', 'irc', 'nefropatia']
   };
 
   return keywords[type].some(key => {
-    // Para palabras cortas como 'dm' o 'hta', buscamos coincidencia exacta o con delimitadores
+    // Para palabras cortas como 'dm', 'erc' o 'hta', buscamos coincidencia exacta o con delimitadores
     if (key.length <= 3) {
       const regex = new RegExp(`(^|[^a-z0-9])${key}([^a-z0-9]|$)`, 'i');
       return comorbidities.some(c => regex.test(c));
     }
-    // Para palabras largas (diabet), buscamos inclusión parcial
+    // Para frases o palabras largas, buscamos inclusión parcial
     return comorbidities.some(c => c.includes(key));
   });
 }
@@ -331,14 +332,26 @@ export function computeClinicalStatus(
     newPatientData.compensationHTA = { status: 'Sin Datos', isIndividualized: false };
   }
 
+  // Add latest VFG and LDL values
+  newPatientData.lastVFG = (() => {
+      const e = getLatestEncounterWithValue(encounters, 'velocidadFiltracionGlomerular');
+      return e ? { value: e.velocidadFiltracionGlomerular!, date: e.fechaAtencion } : null;
+  })();
+  newPatientData.lastLDL = (() => {
+      const e = getLatestEncounterWithValue(encounters, 'colesterolLDL');
+      return e ? { value: e.colesterolLDL!, date: e.fechaAtencion } : null;
+  })();
+
   // 6. Vigencias de Exámenes
   const lastECG = getLatestEncounterWithValue(encounters, 'fechaUltimoElectrocardiograma');
   const lastRAC = getLatestEncounterWithValue(encounters, 'fechaUltimoRAC');
+  const lastVFG = getLatestEncounterWithValue(encounters, 'velocidadFiltracionGlomerular');
   const lastFO = sortedByDate.find(e => (e.vigenciaFondoOjo && e.vigenciaFondoOjo !== ''));
 
   newPatientData.vigencias = {
     ecg: computeVigencia(lastECG?.fechaUltimoElectrocardiograma, rules.vigencias.ecgMeses, SIMULATION_DATE),
     rac: computeVigencia(lastRAC?.fechaUltimoRAC || lastRAC?.fechaAtencion, rules.vigencias.racMeses, SIMULATION_DATE),
+    vfg: computeVigencia(lastVFG?.fechaAtencion, 12, SIMULATION_DATE),
     fondoOjo: computeVigencia(lastFO?.vigenciaFondoOjo || lastFO?.fechaAtencion, rules.vigencias.fondoOjoMeses, SIMULATION_DATE),
   };
 

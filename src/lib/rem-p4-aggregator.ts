@@ -22,6 +22,7 @@ export type RemP4Data = {
     unknownSex: number;
     missingIMC: number;
     missingHbA1c: number;
+    missingVFG: number;
   };
 };
 
@@ -92,8 +93,18 @@ const checkRule = (p: Patient, indicatorId: string, asOfDate: Date): boolean => 
       return (p.vigencias?.fondoOjo?.status === 'Vigente' || (p.vigencias?.fondoOjo?.dueDate && !isBefore(new Date(p.vigencias.fondoOjo.dueDate), asOfDate))) || false;
     case 'ecg_vigente':
       return (p.vigencias?.ecg?.status === 'Vigente' || (p.vigencias?.ecg?.dueDate && !isBefore(new Date(p.vigencias.ecg.dueDate), asOfDate))) || false;
-    case 'smoke_actual':
-      return p.comorbidities?.some(c => normalize(c).includes('tabaquismo')) || false;
+    case 'vfg_vigente':
+      return p.vigencias?.vfg?.status === 'Vigente';
+    case 'smoke_screening':
+      return !!p.lastEncounterDate; // En PSCV, cada control es un tamizaje
+    case 'diag_hta_dm2':
+      return isHTA && isDM;
+    case 'diag_erc_vfg':
+      return hasDiagnostic(p, 'erc') || (p.lastVFG?.value != null && p.lastVFG.value < 60);
+    case 'comp_ldl_70':
+      return p.riskLevel === 'Alto' && p.lastLDL?.value != null && p.lastLDL.value < 70;
+    case 'comp_ldl_100':
+      return p.riskLevel === 'Moderado' && p.lastLDL?.value != null && p.lastLDL.value < 100;
 
     default: return false;
   }
@@ -109,7 +120,9 @@ export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActi
         "Clasificación Riesgo: Alto": createEmptyConcept(),
         "Diagnóstico: Hipertensión Arterial": createEmptyConcept(),
         "Diagnóstico: Diabetes Mellitus tipo 2": createEmptyConcept(),
+        "Multimorbilidad: HTA + DM2": createEmptyConcept(),
         "Diagnóstico: Dislipidemia": createEmptyConcept(),
+        "Diagnóstico: ERC (VFG < 60)": createEmptyConcept(),
         "Tabaquismo ≥ 55 años": createEmptyConcept(),
         "Antecedente IAM": createEmptyConcept(),
         "Antecedente ACV": createEmptyConcept(),
@@ -119,14 +132,16 @@ export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActi
         "HTA: PA < 150/90 (≥ 80 años)": createEmptyConcept(),
         "DM2: HbA1c < 7% (< 80 años)": createEmptyConcept(),
         "DM2: HbA1c < 8% (≥ 80 años)": createEmptyConcept(),
-        "RCV Alto: LDL < 70 mg/dL": createEmptyConcept(),
+        "DLP: LDL < 70 (Riesgo Alto)": createEmptyConcept(),
+        "DLP: LDL < 100 (Riesgo Mod)": createEmptyConcept(),
       },
       C: {
         "DM2: RAC vigente": createEmptyConcept(),
         "DM2: Fondo de Ojo vigente": createEmptyConcept(),
         "HTA: RAC vigente": createEmptyConcept(),
+        "Todos: VFG vigente": createEmptyConcept(),
         "Todos: ECG vigente": createEmptyConcept(),
-        "Todos: Fumador actual": createEmptyConcept(),
+        "Todos: Tamizaje Tabaquismo": createEmptyConcept(),
       }
     },
     quality: {
@@ -136,6 +151,7 @@ export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActi
       unknownSex: 0,
       missingIMC: 0,
       missingHbA1c: 0,
+      missingVFG: 0,
     }
   };
 
@@ -172,6 +188,13 @@ export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActi
       continue;
     }
 
+    const isHTA = hasDiagnostic(p, 'hta');
+    const isDM = hasDiagnostic(p, 'dm');
+
+    // Calidad de Datos
+    if (isDM && !p.lastVFG) report.quality.missingVFG++;
+    if (isDM && !p.compensationDM2?.value) report.quality.missingHbA1c++;
+
     // Mapeo Secciones
     const sectionConfig = [
       { id: 'A', mapping: { 
@@ -181,7 +204,9 @@ export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActi
         "Clasificación Riesgo: Alto": "risk_high",
         "Diagnóstico: Hipertensión Arterial": "diag_hta",
         "Diagnóstico: Diabetes Mellitus tipo 2": "diag_dm2",
+        "Multimorbilidad: HTA + DM2": "diag_hta_dm2",
         "Diagnóstico: Dislipidemia": "diag_dlp",
+        "Diagnóstico: ERC (VFG < 60)": "diag_erc_vfg",
         "Tabaquismo ≥ 55 años": "smoke_55",
         "Antecedente IAM": "diag_iam",
         "Antecedente ACV": "diag_acv",
@@ -191,13 +216,16 @@ export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActi
         "HTA: PA < 150/90 (≥ 80 años)": "comp_hta_150",
         "DM2: HbA1c < 7% (< 80 años)": "comp_dm_7",
         "DM2: HbA1c < 8% (≥ 80 años)": "comp_dm_8",
+        "DLP: LDL < 70 (Riesgo Alto)": "comp_ldl_70",
+        "DLP: LDL < 100 (Riesgo Mod)": "comp_ldl_100",
       }},
       { id: 'C', mapping: {
         "DM2: RAC vigente": "rac_vigente",
         "DM2: Fondo de Ojo vigente": "fo_vigente",
         "HTA: RAC vigente": "rac_vigente",
+        "Todos: VFG vigente": "vfg_vigente",
         "Todos: ECG vigente": "ecg_vigente",
-        "Todos: Fumador actual": "smoke_actual",
+        "Todos: Tamizaje Tabaquismo": "smoke_screening",
       }}
     ];
 

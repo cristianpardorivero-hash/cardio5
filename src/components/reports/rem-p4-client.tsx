@@ -58,7 +58,13 @@ export function RemP4Client({ patients }: RemP4ClientProps) {
         ...ageGroups.flatMap(age => [concept.byAge[age].hombres, concept.byAge[age].mujeres])
       ]);
 
-      const ws = XLSX.utils.aoa_to_sheet([header1, header2, ...rows]);
+      const ws = XLSX.utils.aoa_to_sheet([
+        [`REPORTE REM P4 - FECHA DE CORTE: ${asOfDate}`],
+        [],
+        header1, 
+        header2, 
+        ...rows
+      ]);
       XLSX.utils.book_append_sheet(workbook, ws, `Seccion ${secId}`);
     });
 
@@ -130,9 +136,8 @@ export function RemP4Client({ patients }: RemP4ClientProps) {
                 </CardHeader>
                 <CardContent>
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                        <QualityItem label="Edad < 15" value={reportData.quality.excludedUnder15} type="warning" />
-                        <QualityItem label="Edad Nula" value={reportData.quality.excludedNullAge} type="error" />
-                        <QualityItem label="Sexo Nulo" value={reportData.quality.unknownSex} type="error" />
+                        <QualityItem label="VFG Pendiente" value={reportData.quality.missingVFG || 0} type="warning" />
+                        <QualityItem label="HbA1c Pendiente" value={reportData.quality.missingHbA1c || 0} type="warning" />
                         <QualityItem label="Pacientes REM" value={reportData.quality.totalProcessed - reportData.quality.excludedNullAge - reportData.quality.excludedUnder15} type="success" />
                     </div>
                 </CardContent>

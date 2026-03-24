@@ -34,7 +34,10 @@ export const patientClinicalSummarySchema = z.object({
     ecg: vigenciaStatusSchema.optional(),
     rac: vigenciaStatusSchema.optional(),
     fondoOjo: vigenciaStatusSchema.optional(),
+    vfg: vigenciaStatusSchema.optional(),
   }).optional(),
+  lastVFG: z.object({ value: z.number(), date: z.string() }).optional().nullable(),
+  lastLDL: z.object({ value: z.number(), date: z.string() }).optional().nullable(),
   nextControls: z.any().optional(),
 });
 
@@ -61,6 +64,8 @@ export const patientSchema = patientMetadataSchema.extend({
   medications: z.array(z.string()).optional(),
   comorbidities: z.array(z.string()).optional(),
   vigencias: z.any().optional(),
+  lastVFG: z.object({ value: z.number(), date: z.string() }).optional().nullable(),
+  lastLDL: z.object({ value: z.number(), date: z.string() }).optional().nullable(),
   nextControls: z.any().optional(),
   sector: z.enum(['Azul', 'Rojo', 'Amarillo', 'Sin Sector']).optional().nullable(),
 });
