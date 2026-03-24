@@ -1,6 +1,6 @@
 import { Patient, Encounter } from "@/lib/types";
 import { parseDateRobust, normalize, hasDiagnostic } from "@/lib/clinical-computations";
-import { isBefore, isAfter, add, startOfDay } from "date-fns";
+import { isBefore, isAfter, add, startOfDay, subMonths } from "date-fns";
 
 export const ageGroups = [
   "15-19", "20-24", "25-29", "30-34", "35-39", "40-44", "45-49",
@@ -63,6 +63,13 @@ const checkRule = (p: Patient, indicatorId: string, asOfDate: Date): boolean => 
   const isDM = hasDiagnostic(p, 'dm');
   const age = p.edadAnos || 0;
 
+  // Helper para validar si un dato clínico es válido para la fecha de corte
+  const isDataValid = (dateStr?: string | null) => {
+    if (!dateStr) return false;
+    const d = new Date(dateStr);
+    return !isNaN(d.getTime()) && !isAfter(d, asOfDate);
+  };
+
   switch (indicatorId) {
     // SECCIÓN A: Población
     case 'in_pscv': return true;
@@ -76,35 +83,35 @@ const checkRule = (p: Patient, indicatorId: string, asOfDate: Date): boolean => 
     case 'diag_iam': return hasDiagnostic(p, 'iam');
     case 'diag_acv': return hasDiagnostic(p, 'acv');
 
-    // SECCIÓN B: Metas
+    // SECCIÓN B: Metas (Sólo si el dato es previo o igual al corte)
     case 'comp_hta_140': 
-      return isHTA && age < 80 && p.compensationHTA?.status === 'Compensado' && (p.compensationHTA.value || 0) < 140;
+      return isHTA && age < 80 && isDataValid(p.compensationHTA?.date) && p.compensationHTA?.status === 'Compensado' && (p.compensationHTA.value || 0) < 140;
     case 'comp_hta_150':
-      return isHTA && age >= 80 && p.compensationHTA?.status === 'Compensado' && (p.compensationHTA.value || 0) < 150;
+      return isHTA && age >= 80 && isDataValid(p.compensationHTA?.date) && p.compensationHTA?.status === 'Compensado' && (p.compensationHTA.value || 0) < 150;
     case 'comp_dm_7':
-      return isDM && age < 80 && p.compensationDM2?.status === 'Compensado' && (p.compensationDM2.value || 0) < 7;
+      return isDM && age < 80 && isDataValid(p.compensationDM2?.date) && p.compensationDM2?.status === 'Compensado' && (p.compensationDM2.value || 0) < 7;
     case 'comp_dm_8':
-      return isDM && age >= 80 && p.compensationDM2?.status === 'Compensado' && (p.compensationDM2.value || 0) < 8;
+      return isDM && age >= 80 && isDataValid(p.compensationDM2?.date) && p.compensationDM2?.status === 'Compensado' && (p.compensationDM2.value || 0) < 8;
+    case 'comp_ldl_70':
+      return p.riskLevel === 'Alto' && isDataValid(p.lastLDL?.date) && p.lastLDL?.value != null && p.lastLDL.value < 70;
+    case 'comp_ldl_100':
+      return p.riskLevel === 'Moderado' && isDataValid(p.lastLDL?.date) && p.lastLDL?.value != null && p.lastLDL.value < 100;
     
-    // SECCIÓN C: Seguimiento
+    // SECCIÓN C: Seguimiento (Vigencia relativa al corte)
     case 'rac_vigente': 
-      return (p.vigencias?.rac?.status === 'Vigente' || (p.vigencias?.rac?.dueDate && !isBefore(new Date(p.vigencias.rac.dueDate), asOfDate))) || false;
+      return isDataValid(p.vigencias?.rac?.lastDate) && !isBefore(new Date(p.vigencias!.rac!.dueDate!), asOfDate);
     case 'fo_vigente':
-      return (p.vigencias?.fondoOjo?.status === 'Vigente' || (p.vigencias?.fondoOjo?.dueDate && !isBefore(new Date(p.vigencias.fondoOjo.dueDate), asOfDate))) || false;
+      return isDataValid(p.vigencias?.fondoOjo?.lastDate) && !isBefore(new Date(p.vigencias!.fondoOjo!.dueDate!), asOfDate);
     case 'ecg_vigente':
-      return (p.vigencias?.ecg?.status === 'Vigente' || (p.vigencias?.ecg?.dueDate && !isBefore(new Date(p.vigencias.ecg.dueDate), asOfDate))) || false;
+      return isDataValid(p.vigencias?.ecg?.lastDate) && !isBefore(new Date(p.vigencias!.ecg!.dueDate!), asOfDate);
     case 'vfg_vigente':
-      return p.vigencias?.vfg?.status === 'Vigente';
+      return isDataValid(p.vigencias?.vfg?.lastDate) && !isBefore(new Date(p.vigencias!.vfg!.dueDate!), asOfDate);
     case 'smoke_screening':
-      return !!p.lastEncounterDate; // En PSCV, cada control es un tamizaje
+      return isDataValid(p.lastEncounterDate);
     case 'diag_hta_dm2':
       return isHTA && isDM;
     case 'diag_erc_vfg':
-      return hasDiagnostic(p, 'erc') || (p.lastVFG?.value != null && p.lastVFG.value < 60);
-    case 'comp_ldl_70':
-      return p.riskLevel === 'Alto' && p.lastLDL?.value != null && p.lastLDL.value < 70;
-    case 'comp_ldl_100':
-      return p.riskLevel === 'Moderado' && p.lastLDL?.value != null && p.lastLDL.value < 100;
+      return hasDiagnostic(p, 'erc') || (isDataValid(p.lastVFG?.date) && p.lastVFG!.value < 60);
 
     default: return false;
   }
@@ -166,8 +173,14 @@ export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActi
   for (const p of patients) {
     report.quality.totalProcessed++;
 
-    // Filtro por Estado
-    if (onlyActive && p.status !== 'Activo') continue;
+    // Filtro por Estado (Relativo a la fecha de corte)
+    if (onlyActive) {
+      if (!p.lastEncounterDate) continue;
+      const lastEncDate = new Date(p.lastEncounterDate);
+      const twelveMonthsAgo = subMonths(asOfDate, 12);
+      
+      if (isAfter(lastEncDate, asOfDate) || isBefore(lastEncDate, twelveMonthsAgo)) continue;
+    }
 
     // Filtro por Edad
     if (p.edadAnos === null || p.edadAnos === undefined) {
