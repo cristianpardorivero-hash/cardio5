@@ -182,7 +182,11 @@ export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActi
     const ageGroup = getAgeGroup(p.edadAnos);
     if (!ageGroup) continue;
 
-    const gender = p.sexo === "Masculino" ? "hombres" : (p.sexo === "Femenino" ? "mujeres" : null);
+    const sexNormalized = normalize(p.sexo || "");
+    const gender = sexNormalized.includes("masc") || sexNormalized === "h" || sexNormalized === "m" 
+        ? "hombres" 
+        : (sexNormalized.includes("fem") || sexNormalized === "f" || sexNormalized === "mujer" ? "mujeres" : null);
+
     if (!gender) {
       report.quality.unknownSex++;
       continue;

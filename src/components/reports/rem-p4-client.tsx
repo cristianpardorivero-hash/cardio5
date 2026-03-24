@@ -40,7 +40,7 @@ export function RemP4Client({ patients }: RemP4ClientProps) {
 
   React.useEffect(() => {
     generateReport();
-  }, [patients]);
+  }, [patients, asOfDate, onlyActive]);
 
   const handleDownloadExcel = () => {
     if (!reportData) return;
@@ -138,6 +138,7 @@ export function RemP4Client({ patients }: RemP4ClientProps) {
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                         <QualityItem label="VFG Pendiente" value={reportData.quality.missingVFG || 0} type="warning" />
                         <QualityItem label="HbA1c Pendiente" value={reportData.quality.missingHbA1c || 0} type="warning" />
+                        <QualityItem label="Sexo Desconocido" value={reportData.quality.unknownSex || 0} type="error" />
                         <QualityItem label="Pacientes REM" value={reportData.quality.totalProcessed - reportData.quality.excludedNullAge - reportData.quality.excludedUnder15} type="success" />
                     </div>
                 </CardContent>
