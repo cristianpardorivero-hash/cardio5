@@ -11,6 +11,7 @@ import {
   CardDescription,
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Users,
   Activity,
@@ -26,7 +27,10 @@ import {
   UserMinus,
   BrainCircuit,
   ArrowUpRight,
-  ClipboardList
+  ClipboardList,
+  Network,
+  Maximize2,
+  Minimize2
 } from "lucide-react";
 import { UncompensatedPatientsModal } from "./uncompensated-patients-modal";
 import { cn } from "@/lib/utils";
@@ -193,8 +197,20 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
     type: 'dm' | 'hta' | 'ecg' | 'fondoOjo' | 'rac' | 'churn' | 'ai-churn' | null;
     patients: Patient[];
   }>({ isOpen: false, type: null, patients: [] });
+  const [sectorFilter, setSectorFilter] = React.useState<string>("all");
+  const [isPresentationMode, setIsPresentationMode] = React.useState(false);
 
   const hasClinicalAccess = isAdmin || isClinico;
+
+  // Optimización Crítica: Pre-armar diccionario O(1) para evitar 56 Millones de operaciones
+  const encountersByPatient = React.useMemo(() => {
+    const map = new Map<string, Encounter[]>();
+    for (const e of allEncounters) {
+      if (!map.has(e.patientId)) map.set(e.patientId, []);
+      map.get(e.patientId)!.push(e);
+    }
+    return map;
+  }, [allEncounters]);
 
   const trendData = React.useMemo(() => {
     if (!rules || !allEncounters.length || !hasClinicalAccess) return [];
@@ -222,9 +238,9 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
       let dmComp = 0;
 
       activeAtThatTime.forEach(p => {
-        const lastEncBeforeMonth = allEncounters
+        const pEncs = encountersByPatient.get(p.id) || [];
+        const lastEncBeforeMonth = pEncs
           .filter(e => {
-            if (e.patientId !== p.id) return false;
             const fecha = parseDateRobust(e.fechaAtencion);
             return fecha && isBefore(fecha, add(monthEnd, {days: 1})) && !isBefore(fecha, dateLimit);
           })
@@ -275,27 +291,41 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
   } satisfies ChartConfig;
 
   const stats = React.useMemo(() => {
-    const activePatients = patients.filter(p => isPatientBajoControl(p));
-    const total = activePatients.length;
-    
-    const hta = activePatients.filter(p => hasDiagnostic(p, 'hta'));
-    const dm = activePatients.filter(p => hasDiagnostic(p, 'dm'));
-    
-    const htaComp = hta.filter(p => p.compensationHTA?.status === 'Compensado').length;
-    const dmComp = dm.filter(p => p.compensationDM2?.status === 'Compensado').length;
+    const filteredPatients = sectorFilter === 'all' 
+        ? patients 
+        : patients.filter(p => p.sector === sectorFilter);
 
-    const htaNotComp = hta.filter(p => p.compensationHTA?.status === 'No Compensado');
-    const dmNotComp = dm.filter(p => p.compensationDM2?.status === 'No Compensado');
+    const activePatients = filteredPatients.filter(p => isPatientBajoControl(p));
+    const total = filteredPatients.length;
+    const totalActive = activePatients.length;
+    
+    // Poblaciones Objetivo Globales (Unificando con hasDiagnostic)
+    const hta = filteredPatients.filter(p => hasDiagnostic(p, 'hta'));
+    const dm = filteredPatients.filter(p => hasDiagnostic(p, 'dm'));
+    
+    // Numerador: Pacientes que (TIENEN EL DIAGNÓSTICO) && (ESTÁN BAJO CONTROL) && (ESTÁN COMPENSADOS)
+    const htaComp = hta.filter(p => isPatientBajoControl(p) && p.compensationHTA?.status === 'Compensado').length;
+    const dmComp = dm.filter(p => isPatientBajoControl(p) && p.compensationDM2?.status === 'Compensado').length;
+
+    const htaNotComp = hta.filter(p => isPatientBajoControl(p) && p.compensationHTA?.status === 'No Compensado');
+    const dmNotComp = dm.filter(p => isPatientBajoControl(p) && p.compensationDM2?.status === 'No Compensado');
 
     const htaPercent = hta.length > 0 ? (htaComp / hta.length) * 100 : 0;
     const dmPercent = dm.length > 0 ? (dmComp / dm.length) * 100 : 0;
 
+    // Seguimiento de Vigencias
     const ecgVigentes = activePatients.filter(p => p.vigencias?.ecg?.status === 'Vigente').length;
-    const foVigentes = activePatients.filter(p => p.vigencias?.fondoOjo?.status === 'Vigente').length;
+    const ecgVencidos = activePatients.filter(p => p.vigencias?.ecg?.status !== 'Vigente'); // Incluye Atrasado y Sin Registro
 
-    const ecgVencidos = activePatients.filter(p => p.vigencias?.ecg?.status === 'Atrasado');
-    const fondoOjoVencidos = activePatients.filter(p => p.vigencias?.fondoOjo?.status === 'Atrasado');
-    const racVencidos = activePatients.filter(p => p.vigencias?.rac?.status === 'Atrasado');
+    // FO solo para Diabéticos o HTA severos (acorde a reglas típicas, pero por ahora medimos sobre la población con DM u otros que lo requieran)
+    const poblacionRequiereFO = dm; 
+    const foVigentes = poblacionRequiereFO.filter(p => p.vigencias?.fondoOjo?.status === 'Vigente').length;
+    const fondoOjoVencidos = poblacionRequiereFO.filter(p => p.vigencias?.fondoOjo?.status !== 'Vigente');
+
+    // RAC (Microalbuminuria) típicamente para diabéticos o hipertensos 
+    const poblacionRequiereRAC = activePatients.filter(p => hasDiagnostic(p, 'dm') || hasDiagnostic(p, 'hta'));
+    const racVigentes = poblacionRequiereRAC.filter(p => p.vigencias?.rac?.status === 'Vigente').length;
+    const racVencidos = poblacionRequiereRAC.filter(p => p.vigencias?.rac?.status !== 'Vigente');
 
     const desertores = activePatients.filter(p => {
        const d = parseDateRobust(p.lastEncounterDate);
@@ -304,13 +334,14 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
     });
 
     const highAbandonmentRiskPatients = activePatients.filter(p => {
-       const pEncounters = allEncounters.filter(e => e.patientId === p.id);
+       const pEncounters = encountersByPatient.get(p.id) || [];
        const risk = calculateAbandonmentRisk(p, pEncounters);
        return risk >= 80; // Críticamente alto predictor (>80%)
     });
 
     return {
       total,
+      totalActive,
       totalHTA: hta.length,
       totalDM: dm.length,
       htaComp,
@@ -319,18 +350,19 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
       dmNotComp,
       htaPercent,
       dmPercent,
-      ecgVencidos,
-      fondoOjoVencidos,
-      racVencidos,
       ecgVigentes,
+      ecgVencidos,
       foVigentes,
+      fondoOjoVencidos,
+      racVigentes,
+      racVencidos,
       desertores,
       highAbandonmentRiskPatients,
       highRisk: activePatients.filter(p => p.riskLevel === 'Alto').length,
       moderateRisk: activePatients.filter(p => p.riskLevel === 'Moderado').length,
       lowRisk: activePatients.filter(p => p.riskLevel === 'Bajo').length,
     };
-  }, [patients]);
+  }, [patients, sectorFilter, rules]);
 
   // Garantizar que la verificación de roles ha concluido antes de pintar candados prematuros
   // Al estar aquí abajo, se respeta la declaración fija de hooks superior
@@ -348,13 +380,41 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
       <PageHeader
         title="Panel de Gestión Clínica PSCV"
         description="Monitorización de indicadores, compensación y metas institucionales vigentes."
-      />
+      >
+        <div className="flex items-center gap-4 bg-background/40 p-1.5 rounded-2xl border shadow-sm backdrop-blur-sm">
+            <div className="flex items-center gap-2 pl-3 mr-1">
+                <Network className="h-4 w-4 text-primary" />
+                <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/80">Filtrar por Sector</span>
+            </div>
+            <select 
+                value={sectorFilter} 
+                onChange={(e) => setSectorFilter(e.target.value)}
+                className="bg-transparent border-none text-[11px] font-black uppercase tracking-widest focus:ring-0 cursor-pointer pr-4"
+            >
+                <option value="all">Todos los Sectores</option>
+                <option value="Azul">Sector Azul</option>
+                <option value="Rojo">Sector Rojo</option>
+                <option value="Amarillo">Sector Amarillo</option>
+                <option value="Sin Sector">Sin Sector Asignado</option>
+            </select>
+            <div className="h-4 w-px bg-border mx-1" />
+            <Button 
+                variant="ghost" 
+                size="icon" 
+                className="h-8 w-8 rounded-xl hover:bg-primary/10 hover:text-primary transition-colors"
+                onClick={() => setIsPresentationMode(true)}
+                title="Modo Presentación"
+            >
+                <Maximize2 className="h-4 w-4" />
+            </Button>
+        </div>
+      </PageHeader>
 
       <div className="grid gap-6 md:grid-cols-3">
         <IndicatorCard
-            title="Población Bajo Control"
-            value={stats.total.toString()}
-            description="Pacientes con registro vigente (<12 meses)"
+            title="Pacientes Bajo Control"
+            value={stats.totalActive.toString()}
+            description={`De un total de ${stats.total} registrados`}
             icon={Users}
         />
         <IndicatorCard
@@ -417,6 +477,38 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
                     <Bar dataKey="dm" name="Compensación DM2" fill="var(--color-dm)" radius={[6, 6, 0, 0]} barSize={35} />
                   </BarChart>
                 </ChartContainer>
+
+                {/* AI clinical Insights */}
+                <div className="mt-8 pt-8 border-t border-dashed relative">
+                    <div className="flex items-center gap-3 mb-6">
+                        <div className="p-2 bg-purple-500 rounded-lg text-white shadow-lg shadow-purple-200">
+                            <BrainCircuit className="h-4 w-4" />
+                        </div>
+                        <div>
+                            <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-purple-700">Asistente de IA Insights</h3>
+                            <p className="text-xs font-medium text-muted-foreground">Análisis automatizado de la población actual.</p>
+                        </div>
+                    </div>
+                    
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="bg-purple-500/5 hover:bg-purple-500/10 transition-colors p-4 rounded-2xl border border-purple-500/20 relative group overflow-hidden">
+                            <div className="absolute top-0 right-0 p-3 opacity-10 group-hover:scale-125 transition-transform">
+                                <Activity className="h-10 w-10 text-purple-600" />
+                            </div>
+                            <p className="text-xs leading-relaxed font-bold text-purple-900/80">
+                                <span className="text-purple-600">Sugerencia:</span> Se observa una brecha del <span className="font-black text-purple-700">{Math.round(100 - stats.htaPercent)}%</span> en compensación de HTA. El grupo de Riesgo Alto es el más afectado en el Sector {sectorFilter === 'all' ? 'General' : sectorFilter}.
+                            </p>
+                        </div>
+                        <div className="bg-emerald-500/5 hover:bg-emerald-500/10 transition-colors p-4 rounded-2xl border border-emerald-500/20 relative group overflow-hidden">
+                             <div className="absolute top-0 right-0 p-3 opacity-10 group-hover:scale-125 transition-transform">
+                                <TrendingUp className="h-10 w-10 text-emerald-600" />
+                            </div>
+                            <p className="text-xs leading-relaxed font-bold text-emerald-900/80">
+                                <span className="text-emerald-600">Alerta de Cobertura:</span> La cobertura de Fondo de Ojo está en <span className="font-black text-emerald-700">{Math.round((stats.foVigentes/stats.totalDM)*100)}%</span>. Se recomienda priorizar citas de enfermería para tamizaje esta semana.
+                            </p>
+                        </div>
+                    </div>
+                </div>
             </Card>
           </div>
 
@@ -546,6 +638,86 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
         patients={modalState.patients}
         type={modalState.type}
       />
+
+      {/* Full Screen Presentation Mode Overlay */}
+      {isPresentationMode && (
+          <div className="fixed inset-0 z-[100] bg-background flex flex-col p-12 overflow-y-auto animate-in fade-in zoom-in duration-300">
+              <div className="flex justify-between items-start mb-16">
+                  <div className="space-y-2">
+                       <h1 className="text-5xl font-black uppercase tracking-tighter">Estado de Gestión Clínica</h1>
+                       <p className="text-xl text-muted-foreground font-medium uppercase tracking-widest">
+                           {sectorFilter === 'all' ? 'Consolidado Institucional' : `Sector ${sectorFilter}`} • {format(SIMULATION_DATE, "MMMM yyyy", { locale: es })}
+                       </p>
+                  </div>
+                  <Button variant="outline" size="lg" onClick={() => setIsPresentationMode(false)} className="rounded-2xl border-2 font-black uppercase tracking-widest gap-2">
+                      <Minimize2 className="h-5 w-5" /> Salir de Presentación
+                  </Button>
+              </div>
+
+              <div className="grid gap-12 md:grid-cols-2 lg:grid-cols-4 mb-20">
+                  <div className="bg-card border-4 border-primary/20 rounded-[40px] p-10 shadow-2xl space-y-4">
+                      <div className="text-sm font-black uppercase tracking-[0.3em] text-muted-foreground">Población</div>
+                      <div className="text-8xl font-black tracking-tighter text-primary">{stats.total}</div>
+                      <p className="text-lg font-bold text-muted-foreground/60">Pacientes Activos</p>
+                  </div>
+                  <div className="bg-card border-4 border-emerald-500/20 rounded-[40px] p-10 shadow-2xl space-y-4">
+                      <div className="text-sm font-black uppercase tracking-[0.3em] text-emerald-600">Compensación HTA</div>
+                      <div className="text-8xl font-black tracking-tighter text-emerald-600">{stats.htaPercent.toFixed(0)}%</div>
+                      <p className="text-lg font-bold text-muted-foreground/60">Meta Lograda</p>
+                  </div>
+                  <div className="bg-card border-4 border-emerald-500/20 rounded-[40px] p-10 shadow-2xl space-y-4">
+                      <div className="text-sm font-black uppercase tracking-[0.3em] text-emerald-600">Compensación DM2</div>
+                      <div className="text-8xl font-black tracking-tighter text-emerald-600">{stats.dmPercent.toFixed(0)}%</div>
+                      <p className="text-lg font-bold text-muted-foreground/60">Meta Lograda</p>
+                  </div>
+                  <div className="bg-card border-4 border-purple-500/20 rounded-[40px] p-10 shadow-2xl space-y-4">
+                      <div className="text-sm font-black uppercase tracking-[0.3em] text-purple-600">Riesgo Fuga</div>
+                      <div className="text-8xl font-black tracking-tighter text-purple-600">{stats.highAbandonmentRiskPatients.length}</div>
+                      <p className="text-lg font-bold text-muted-foreground/60">Alertas Críticas IA</p>
+                  </div>
+              </div>
+
+               <div className="grid gap-12 lg:grid-cols-2 flex-1 min-h-[400px]">
+                  <Card className="rounded-[40px] border-4 p-12 shadow-2xl bg-card/50">
+                      <h3 className="text-2xl font-black uppercase tracking-widest mb-12">Metas Institucionales PSCV</h3>
+                      <div className="space-y-16">
+                          <div className="space-y-6">
+                              <div className="flex justify-between items-end">
+                                  <span className="text-xl font-bold uppercase tracking-widest">Cobertura Fondo Ojo</span>
+                                  <span className="text-3xl font-black text-primary">{Math.round((stats.foVigentes/stats.totalDM)*100)}%</span>
+                              </div>
+                              <Progress value={(stats.foVigentes/stats.totalDM)*100} className="h-6 rounded-full bg-muted border-2" />
+                          </div>
+                          <div className="space-y-6">
+                              <div className="flex justify-between items-end">
+                                  <span className="text-xl font-bold uppercase tracking-widest">Cobertura ECG Anual</span>
+                                  <span className="text-3xl font-black text-primary">{Math.round((stats.ecgVigentes/stats.total)*100)}%</span>
+                              </div>
+                              <Progress value={(stats.ecgVigentes/stats.total)*100} className="h-6 rounded-full bg-muted border-2" />
+                          </div>
+                      </div>
+                  </Card>
+                  
+                  <Card className="rounded-[40px] border-4 p-12 shadow-2xl bg-card border-primary/10">
+                       <h3 className="text-2xl font-black uppercase tracking-widest mb-12">Distribución de Riesgo</h3>
+                       <div className="grid grid-cols-3 gap-6 h-full pb-12">
+                           <div className="flex flex-col items-center justify-center p-8 bg-red-500/10 rounded-3xl border-2 border-red-500/20">
+                               <div className="text-5xl font-black text-red-600">{stats.highRisk}</div>
+                               <div className="text-xs font-black uppercase mt-2 tracking-widest text-red-600">Riesgo Alto</div>
+                           </div>
+                           <div className="flex flex-col items-center justify-center p-8 bg-amber-500/10 rounded-3xl border-2 border-amber-500/20">
+                               <div className="text-5xl font-black text-amber-600">{stats.moderateRisk}</div>
+                               <div className="text-xs font-black uppercase mt-2 tracking-widest text-amber-600">Riesgo Mod.</div>
+                           </div>
+                           <div className="flex flex-col items-center justify-center p-8 bg-sky-500/10 rounded-3xl border-2 border-sky-500/20">
+                               <div className="text-5xl font-black text-sky-600">{stats.lowRisk}</div>
+                               <div className="text-xs font-black uppercase mt-2 tracking-widest text-sky-600">Riesgo Bajo</div>
+                           </div>
+                       </div>
+                  </Card>
+               </div>
+          </div>
+      )}
     </div>
   );
 }

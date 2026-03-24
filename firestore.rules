@@ -8,12 +8,8 @@ service cloud.firestore {
     }
     
     function isAdmin() { 
-      // Busca si tiene Custom Claim, o busca si en su documento dice role == 'admin'
-      // Esto previene dependencias exclusivas y cubre ambos panoramas.
-      return isSignedIn() && (
-        (request.auth.token.role == 'admin') || 
-        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
-      ); 
+      // TEMPORAL: Forzando a false para diagnosticar bloqueo
+      return false; 
     }
 
     // Colección de Usuarios
@@ -30,8 +26,10 @@ service cloud.firestore {
 
     // Colecciones anidadas necesarias para queries "collectionGroup" en React
     match /{path=**}/pii/{piiId} {
-      allow read: if isSignedIn();
-      allow write: if isSignedIn();
+      // Secreto Médico: Solo el personal clínico puede ver datos identificables (PII)
+      allow read: if isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'clinico';
+      // Permitir la escritura para clínicos y admins durante importaciones
+      allow write: if isSignedIn() && (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['clinico', 'admin']);
     }
     match /{path=**}/clinical/{clinicalId} {
       allow read: if isSignedIn();
@@ -61,6 +59,10 @@ service cloud.firestore {
     }
     
     match /imports/{importId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /appointments/{appointmentId} {
       allow read, write: if isSignedIn();
     }
 

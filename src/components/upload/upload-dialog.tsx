@@ -29,6 +29,7 @@ import { usePatientsContext } from "@/contexts/patients-context";
 import type { Encounter, Patient, PatientPII, PatientClinicalSummary, PatientMetadata } from "@/lib/types";
 import { useClinicalRules } from "@/contexts/clinical-rules-context";
 import { computeClinicalStatus } from "@/lib/clinical-computations";
+import { getPatientId } from "@/lib/hash-utils";
 import { Progress } from "../ui/progress";
 
 type UploadDialogProps = {
@@ -56,7 +57,11 @@ const getCell = (row: any, rowKeyMap: Map<string, string>, expectedHeader: strin
         "presion arterial diastolica": "Presión Arterial Diastólica",
         "medicamentos": "Medicamentos",
         "diabetes": "Diabetes",
+        "dm2": "Diabetes",
+        "dmt2": "Diabetes",
+        "diabet": "Diabetes",
         "hipertension": "Hipertensión",
+        "hta": "Hipertensión",
         "dislipidemia": "Dislipidemia",
         "obesidad": "Obesidad",
         "tabaquismo": "Tabaquismo",
@@ -73,7 +78,8 @@ const getCell = (row: any, rowKeyMap: Map<string, string>, expectedHeader: strin
         "imc": "IMC",
         "circunferencia de cintura (cms)": "Circunferencia Cintura",
         "estado nutricional": "Estado Nutricional",
-        "sedentarismo": "Sedentarismo"
+        "sedentarismo": "Sedentarismo",
+        "sector": "Sector"
     };
 
     const targetKey = directMappings[normalizedExpected];
@@ -138,6 +144,15 @@ const isAffirmative = (val: any): boolean => {
     return s.length > 0;
 };
 
+const normalizeSector = (val: any): "Azul" | "Rojo" | "Amarillo" | "Sin Sector" => {
+    if (!val) return "Sin Sector";
+    const s = String(val).trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    if (s.includes("azul")) return "Azul";
+    if (s.includes("rojo")) return "Rojo";
+    if (s.includes("amarillo")) return "Amarillo";
+    return "Sin Sector";
+};
+
 export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
   const [file, setFile] = React.useState<File | null>(null);
   const [notes, setNotes] = React.useState("");
@@ -148,7 +163,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
   const { user } = useUser();
   const { toast } = useToast();
   const firestore = useFirestore();
-  const { refetchPatients } = usePatientsContext();
+  const { patients, refetchPatients } = usePatientsContext();
 
   const processAndUpload = async (jsonData: any[]) => {
     if (!user || !firestore || !rules || !file) return;
@@ -234,6 +249,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             patientName: rutFull.replace(/[0-9-Kk]/g, '').trim() || 'Paciente sin nombre',
             sexo: String(getCell(row, rowKeyMap, "Sexo") || 'No especificado'),
             edadAnos: parseNumber(getCell(row, rowKeyMap, "Edad")),
+            sector: normalizeSector(getCell(row, rowKeyMap, "Sector")),
         };
 
         if (!patientEncountersMap.has(rut)) patientEncountersMap.set(rut, []);
@@ -241,74 +257,97 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
     }
 
     const patientRuts = Array.from(patientEncountersMap.keys());
-    const BATCH_SIZE = 25; // Reducido para mayor estabilidad en writes complejos
+    let batch = writeBatch(firestore);
+    let opCount = 0;
+    const MAX_OPS_PER_BATCH = 450;
+    let processedCount = 0;
 
-    for (let i = 0; i < patientRuts.length; i += BATCH_SIZE) {
-        const batch = writeBatch(firestore);
-        const chunk = patientRuts.slice(i, i + BATCH_SIZE);
+    for (const rut of patientRuts) {
+        const patientId = getPatientId(rut);
+        const existingPatient = (patients as Patient[]).find(p => p.id === patientId);
+        const currentRisk = existingPatient?.riskLevel || 'Desconocido';
+        
+        const patientRef = doc(firestore, 'patients', patientId);
+        
+        const rawEncounters = patientEncountersMap.get(rut)!;
+        const mostRecent = [...rawEncounters].sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
+        
+        // 1. Root Metadata
+        const metadata: PatientMetadata = {
+            id: patientId,
+            sexo: mostRecent.sexo as any || "No especificado",
+            edadAnos: mostRecent.edadAnos || null,
+            status: 'Activo',
+            lastEncounterDate: mostRecent.fechaAtencion || null,
+            sector: mostRecent.sector || "Sin Sector",
+            avatarId: `patient-${(Math.floor(Math.random() * 6) + 1)}`,
+            updatedAt: serverTimestamp(),
+        };
 
-        for (const rut of chunk) {
-            // El paciente se identifica por su RUT normalizado evitando duplicados
-            const patientId = rut;
-            const patientRef = doc(firestore, 'patients', patientId);
+        // 2. PII (Identidad)
+        const pii: PatientPII = {
+            rut: rut,
+            nombre: mostRecent.patientName,
+        };
+
+        // 3. Clinical Summary
+        const encounters: Encounter[] = rawEncounters.map(re => {
+            const datePart = re.fechaAtencion.replace(/-/g, '');
+            const profPart = String(re.professional.name || 'na').toLowerCase().replace(/[^a-z0-9]/g, '');
+            const detId = `enc_${datePart}_${profPart}`;
             
-            const rawEncounters = patientEncountersMap.get(rut)!;
-            const mostRecent = [...rawEncounters].sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
-            
-            // 1. Root Metadata
-            const metadata: PatientMetadata = {
-                id: patientId,
-                sexo: mostRecent.sexo as any || "No especificado",
-                edadAnos: mostRecent.edadAnos || null,
-                status: 'Activo',
-                lastEncounterDate: mostRecent.fechaAtencion || null,
-                avatarId: `patient-${(Math.floor(Math.random() * 6) + 1)}`,
-                updatedAt: serverTimestamp(),
+            return {
+                ...re,
+                id: detId,
+                patientId: patientId,
+                createdAt: serverTimestamp(),
             };
-            batch.set(patientRef, metadata);
+        });
 
-            // 2. PII (Identidad)
-            const pii: PatientPII = {
-                rut: rut,
-                nombre: mostRecent.patientName,
-            };
-            batch.set(doc(firestore, `patients/${patientId}/pii`, 'identity'), pii);
+        const { updatedPatient } = computeClinicalStatus({ ...metadata, nombre: pii.nombre, riskLevel: currentRisk } as Patient, encounters, rules!);
+        
+        const clinical: PatientClinicalSummary = {
+            riskLevel: updatedPatient.riskLevel || 'Desconocido',
+            compensationHTA: updatedPatient.compensationHTA || { status: 'Sin Datos', isIndividualized: false },
+            compensationDM2: updatedPatient.compensationDM2 || { status: 'Sin Datos', isIndividualized: false },
+            medications: updatedPatient.medications || [],
+            comorbidities: updatedPatient.comorbidities || [],
+            vigencias: updatedPatient.vigencias || {},
+            nextControls: updatedPatient.nextControls || null,
+        };
 
-            // 3. Clinical Summary
-            const encounters: Encounter[] = rawEncounters.map(re => {
-                const datePart = re.fechaAtencion.replace(/-/g, '');
-                const profPart = String(re.professional.name || 'na').toLowerCase().replace(/[^a-z0-9]/g, '');
-                const detId = `enc_${datePart}_${profPart}`;
-                
-                return {
-                    ...re,
-                    id: detId,
-                    patientId: patientId,
-                    createdAt: serverTimestamp(),
-                };
-            });
+        // Calcular operaciones: Metadata(1) + PII(1) + Clinical(1) + Atenciones(N)
+        const opsNeeded = 3 + encounters.length;
 
-            const { updatedPatient } = computeClinicalStatus({ ...metadata, nombre: pii.nombre } as Patient, encounters, rules!);
-            
-            const clinical: PatientClinicalSummary = {
-                riskLevel: updatedPatient.riskLevel || 'Desconocido',
-                compensationHTA: updatedPatient.compensationHTA || { status: 'Sin Datos', isIndividualized: false },
-                compensationDM2: updatedPatient.compensationDM2 || { status: 'Sin Datos', isIndividualized: false },
-                medications: updatedPatient.medications || [],
-                comorbidities: updatedPatient.comorbidities || [],
-                vigencias: updatedPatient.vigencias || {},
-                nextControls: updatedPatient.nextControls || null,
-            };
-            batch.set(doc(firestore, `patients/${patientId}/clinical`, 'summary'), clinical);
-
-            // 4. Atenciones individuales
-            encounters.forEach(e => {
-                batch.set(doc(firestore, `patients/${patientId}/encounters`, e.id), e);
-            });
+        // Commit si excede el límite
+        if (opCount + opsNeeded > MAX_OPS_PER_BATCH && opCount > 0) {
+            await batch.commit();
+            batch = writeBatch(firestore);
+            opCount = 0;
+            // Pausa mínima para estabilidad del stream
+            await new Promise(resolve => setTimeout(resolve, 50));
         }
+
+        // Escrituras
+        batch.set(patientRef, metadata);
+        batch.set(doc(firestore, `patients/${patientId}/pii`, 'identity'), pii);
+        batch.set(doc(firestore, `patients/${patientId}/clinical`, 'summary'), clinical);
+        
+        encounters.forEach(e => {
+            batch.set(doc(firestore, `patients/${patientId}/encounters`, e.id), e);
+        });
+
+        opCount += opsNeeded;
+        processedCount++;
+        
+        // Actualizar UI
+        setProgress({ processed: processedCount, total: patientRuts.length });
+        setStatusText(`Procesando paciente ${processedCount} de ${patientRuts.length}...`);
+    }
+
+    // Commits finales
+    if (opCount > 0) {
         await batch.commit();
-        setProgress({ processed: Math.min(i + chunk.length, patientRuts.length), total: patientRuts.length });
-        setStatusText(`Procesando bloque ${Math.ceil((i + chunk.length)/BATCH_SIZE)} de ${Math.ceil(patientRuts.length/BATCH_SIZE)}...`);
     }
 
     await updateDoc(doc(firestore, 'imports', importId), { status: 'Terminado', processedRows: totalRows });

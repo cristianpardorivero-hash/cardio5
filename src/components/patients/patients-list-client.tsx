@@ -105,8 +105,9 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
   const [riskFilter, setRiskFilter] = React.useState("all");
   const [diagHtaFilter, setDiagHtaFilter] = React.useState("all");
   const [diagDmFilter, setDiagDmFilter] = React.useState("all");
+  const [sectorFilter, setSectorFilter] = React.useState("all");
 
-  const { isAdmin, isLoading: isProfileLoading } = useUserProfile();
+  const { isAdmin, isClinico, isLoading: isProfileLoading } = useUserProfile();
   const firestore = useFirestore();
   const { refetchPatients } = usePatientsContext();
   const { toast } = useToast();
@@ -154,9 +155,12 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
             if (diagDmFilter === 'no' && hasDm) return false;
         }
 
+        // Filtro por Sector
+        if (sectorFilter !== 'all' && (patient.sector || 'Sin Sector') !== sectorFilter) return false;
+
         return true;
     });
-  }, [initialPatients, searchTerm, statusFilter, htaFilter, dm2Filter, riskFilter, diagHtaFilter, diagDmFilter]);
+  }, [initialPatients, searchTerm, statusFilter, htaFilter, dm2Filter, riskFilter, diagHtaFilter, diagDmFilter, sectorFilter]);
 
   const clearFilters = () => {
     setSearchTerm("");
@@ -166,6 +170,7 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
     setRiskFilter("all");
     setDiagHtaFilter("all");
     setDiagDmFilter("all");
+    setSectorFilter("all");
   };
 
   const handleExportPDF = () => {
@@ -187,6 +192,7 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
     if (riskFilter !== 'all') filters.push(`Riesgo: ${riskFilter}`);
     if (diagHtaFilter !== 'all') filters.push(`Diag. HTA: ${diagHtaFilter === 'yes' ? 'Sí' : 'No'}`);
     if (diagDmFilter !== 'all') filters.push(`Diag. DM: ${diagDmFilter === 'yes' ? 'Sí' : 'No'}`);
+    if (sectorFilter !== 'all') filters.push(`Sector: ${sectorFilter}`);
     
     if (filters.length > 0) {
         doc.setFontSize(9);
@@ -197,7 +203,7 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
 
     autoTable(doc, {
         startY: yPos,
-        head: [['Nombre', 'RUT', 'Estado', 'Comp. HTA', 'Comp. DM2', 'Riesgo CV']],
+        head: [['Nombre', 'RUT', 'Sector', 'Estado', 'Comp. HTA', 'Comp. DM2', 'Riesgo CV']],
         body: patients.map(p => {
             const isUnderControl = isPatientBajoControl(p);
             const status = isUnderControl ? 'Activo' : 'Inactivo';
@@ -205,7 +211,8 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
             const dm2 = !isUnderControl ? 'Sin Datos' : (p.compensationDM2?.status || 'Sin Datos');
             return [
                 p.nombre,
-                p.id,
+                p.rut || '',
+                p.sector || 'Sin Sector',
                 status,
                 hta,
                 dm2,
@@ -288,7 +295,7 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
     }
   };
 
-  const hasActiveFilters = searchTerm !== "" || statusFilter !== "all" || htaFilter !== "all" || dm2Filter !== "all" || riskFilter !== "all" || diagHtaFilter !== "all" || diagDmFilter !== "all";
+  const hasActiveFilters = searchTerm !== "" || statusFilter !== "all" || htaFilter !== "all" || dm2Filter !== "all" || riskFilter !== "all" || diagHtaFilter !== "all" || diagDmFilter !== "all" || sectorFilter !== "all";
 
   return (
     <>
@@ -301,17 +308,17 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
                 <FileDown className="mr-2 h-4 w-4" />
                 Exportar Nómina (PDF)
             </Button>
+            {!isProfileLoading && (isAdmin || isClinico) && (
+              <Button onClick={() => setIsUploadDialogOpen(true)}>
+                  <Upload className="mr-2 h-4 w-4" />
+                  Importar Excel
+              </Button>
+            )}
             {!isProfileLoading && isAdmin && (
-              <>
-                  <Button onClick={() => setIsUploadDialogOpen(true)}>
-                      <Upload className="mr-2 h-4 w-4" />
-                      Importar Excel
-                  </Button>
-                  <Button variant="destructive" onClick={() => setIsAlertOpen(true)} disabled={initialPatients.length === 0}>
-                      <Trash2 className="mr-2 h-4 w-4" />
-                      Limpiar Base de Datos
-                  </Button>
-              </>
+              <Button variant="destructive" onClick={() => setIsAlertOpen(true)} disabled={initialPatients.length === 0}>
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  Limpiar Base de Datos
+              </Button>
             )}
         </div>
       </PageHeader>
@@ -424,6 +431,22 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
                 </SelectContent>
               </Select>
             </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-black uppercase tracking-tighter text-muted-foreground ml-1">Sector Institucional</label>
+              <Select value={sectorFilter} onValueChange={setSectorFilter}>
+                <SelectTrigger className="h-10 bg-background border-border/50">
+                  <SelectValue placeholder="Sector" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Cualquier Sector</SelectItem>
+                  <SelectItem value="Azul">Sector Azul</SelectItem>
+                  <SelectItem value="Rojo">Sector Rojo</SelectItem>
+                  <SelectItem value="Amarillo">Sector Amarillo</SelectItem>
+                  <SelectItem value="Sin Sector">Sin Sector</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -447,6 +470,7 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
                   <TableHead className="font-black uppercase text-[10px] tracking-widest">Estado en Programa</TableHead>
                   <TableHead className="font-black uppercase text-[10px] tracking-widest text-center">Comp. P.A.</TableHead>
                   <TableHead className="font-black uppercase text-[10px] tracking-widest text-center">Comp. HbA1c</TableHead>
+                  <TableHead className="font-black uppercase text-[10px] tracking-widest text-center">Sector</TableHead>
                   <TableHead className="font-black uppercase text-[10px] tracking-widest text-center">Riesgo CV</TableHead>
                   <TableHead className="text-right font-black uppercase text-[10px] tracking-widest">Acciones</TableHead>
                 </TableRow>
@@ -462,7 +486,7 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
                         <TableCell className="font-medium">
                           <div className="flex flex-col">
                             <span className={cn("text-sm", effectiveInactive ? "line-through text-muted-foreground font-bold" : "font-bold")}>{patient.nombre}</span>
-                            <span className="text-[10px] text-muted-foreground font-mono">RUT: {patient.id}</span>
+                            <span className="text-[10px] text-muted-foreground font-mono">RUT: {patient.rut}</span>
                           </div>
                         </TableCell>
                         <TableCell>
@@ -473,6 +497,11 @@ export function PatientsListClient({ patients: initialPatients }: PatientsListCl
                         </TableCell>
                         <TableCell className="text-center">
                           <CompensationBadge status={!isUnderControl ? 'Sin Datos' : (patient.compensationDM2?.status || 'Sin Datos')} />
+                        </TableCell>
+                        <TableCell className="text-center">
+                          <Badge variant="outline" className="font-bold text-[10px] uppercase tracking-tighter">
+                             {patient.sector || 'Sin Sector'}
+                          </Badge>
                         </TableCell>
                         <TableCell className="text-center">
                           <Badge variant={getRiskVariant(patient.riskLevel as any)} className="font-black text-[10px] uppercase tracking-tighter">

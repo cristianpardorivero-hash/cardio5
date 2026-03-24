@@ -12,6 +12,13 @@ import { EncounterCard } from '@/components/patients/encounter-card';
 import { EncounterTimeline } from '@/components/patients/encounter-timeline';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { HistoricalDataChart } from '@/components/patients/historical-data-chart';
+import { 
+    LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, 
+    ResponsiveContainer, ReferenceLine 
+} from "recharts";
+import { format } from "date-fns";
+import { es } from "date-fns/locale";
+import { useClinicalRules } from "@/contexts/clinical-rules-context";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { useUserProfile } from "@/hooks/use-user-profile";
@@ -30,6 +37,7 @@ export default function PatientPage() {
   const { encounters, loading: loadingEncounters } = usePatientEncounters(patientId || undefined);
   const { isAdmin, isClinico } = useUserProfile();
   const { logAction } = useAuditLogger();
+  const { rules } = useClinicalRules();
 
   React.useEffect(() => {
     if (patient && patient.id) {
@@ -166,6 +174,7 @@ export default function PatientPage() {
                   <TabsList className="mb-4 bg-muted/50 border">
                     <TabsTrigger value="timeline" className="flex items-center gap-2"><Network className="h-4 w-4" /> Formato Evolución</TabsTrigger>
                     <TabsTrigger value="cards" className="flex items-center gap-2"><FileText className="h-4 w-4" /> Registro Tradicional</TabsTrigger>
+                    <TabsTrigger value="evolution" className="flex items-center gap-2"><TrendingUp className="h-4 w-4" /> Tendencia Visual</TabsTrigger>
                   </TabsList>
                   
                   <TabsContent value="cards" className="space-y-4 mt-0">
@@ -176,6 +185,70 @@ export default function PatientPage() {
                   
                   <TabsContent value="timeline" className="mt-0 bg-card rounded-xl border p-4 shadow-sm md:p-8">
                      <EncounterTimeline encounters={encounters} />
+                   </TabsContent>
+
+                  <TabsContent value="evolution" className="mt-0">
+                    <div className="grid gap-6">
+                        <div className="bg-card rounded-2xl border p-6 shadow-sm">
+                            <h3 className="text-sm font-black uppercase tracking-widest text-muted-foreground mb-6 flex items-center gap-2">
+                                <TrendingUp className="h-4 w-4 text-primary" /> Histórico de Presión Arterial
+                            </h3>
+                            <div className="h-[300px] w-full mt-4">
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <LineChart data={encounters.filter(e => e.presionSistolica).sort((a,b) => new Date(a.fechaAtencion).getTime() - new Date(b.fechaAtencion).getTime())}>
+                                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--muted))" />
+                                        <XAxis 
+                                            dataKey="fechaAtencion" 
+                                            tickFormatter={(val) => format(new Date(val), "dd/MM/yy")}
+                                            tick={{fontSize: 10, fontWeight: 700}}
+                                        />
+                                        <YAxis tick={{fontSize: 10}} domain={['dataMin - 10', 'dataMax + 10']} />
+                                        <Tooltip 
+                                            contentStyle={{borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)'}}
+                                            labelStyle={{fontWeight: 800, color: 'hsl(var(--primary))'}}
+                                        />
+                                        <Legend verticalAlign="top" height={36} wrapperStyle={{fontSize: '10px', fontWeight: 700, textTransform: 'uppercase'}} />
+                                        <Line type="monotone" dataKey="presionSistolica" name="Sistólica" stroke="hsl(var(--chart-1))" strokeWidth={3} dot={{r: 4}} />
+                                        <Line type="monotone" dataKey="presionDiastolica" name="Diastólica" stroke="hsl(var(--chart-2))" strokeWidth={3} dot={{r: 4}} />
+                                        {rules && (
+                                            <>
+                                                <ReferenceLine y={patient?.edadAnos && patient.edadAnos >= 80 ? rules.metasHTA.mayorIgual80.pas : rules.metasHTA.menor80.pas} stroke="hsl(var(--destructive))" strokeDasharray="3 3" label={{value: 'META PAS', position: 'right', fontSize: 8, fill: 'hsl(var(--destructive))'}} />
+                                                <ReferenceLine y={patient?.edadAnos && patient.edadAnos >= 80 ? rules.metasHTA.mayorIgual80.pad : rules.metasHTA.menor80.pad} stroke="hsl(var(--destructive))" strokeDasharray="3 3" label={{value: 'META PAD', position: 'right', fontSize: 8, fill: 'hsl(var(--destructive))'}} />
+                                            </>
+                                        )}
+                                    </LineChart>
+                                </ResponsiveContainer>
+                            </div>
+                        </div>
+
+                        <div className="bg-card rounded-2xl border p-6 shadow-sm">
+                            <h3 className="text-sm font-black uppercase tracking-widest text-muted-foreground mb-6 flex items-center gap-2">
+                                <TrendingUp className="h-4 w-4 text-emerald-600" /> Histórico de Hemoglobina Glicosilada
+                            </h3>
+                            <div className="h-[300px] w-full mt-4">
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <LineChart data={encounters.filter(e => e.resultadoHemoglobinaGlicosilada).sort((a,b) => new Date(a.fechaAtencion).getTime() - new Date(b.fechaAtencion).getTime())}>
+                                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--muted))" />
+                                        <XAxis 
+                                            dataKey="fechaAtencion" 
+                                            tickFormatter={(val) => format(new Date(val), "dd/MM/yy")}
+                                            tick={{fontSize: 10, fontWeight: 700}}
+                                        />
+                                        <YAxis tick={{fontSize: 10}} domain={['dataMin - 1', 'dataMax + 1']} unit="%" />
+                                        <Tooltip 
+                                            contentStyle={{borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)'}}
+                                            labelStyle={{fontWeight: 800, color: 'hsl(var(--primary))'}}
+                                        />
+                                        <Legend verticalAlign="top" height={36} wrapperStyle={{fontSize: '10px', fontWeight: 700, textTransform: 'uppercase'}} />
+                                        <Line type="monotone" dataKey="resultadoHemoglobinaGlicosilada" name="HbA1c" stroke="hsl(var(--chart-5))" strokeWidth={3} dot={{r: 4}} />
+                                        {rules && (
+                                            <ReferenceLine y={patient?.edadAnos && patient.edadAnos >= 80 ? rules.metasDM2.mayorIgual80.hba1c : rules.metasDM2.menor80.hba1c} stroke="hsl(var(--destructive))" strokeDasharray="3 3" label={{value: 'META HbA1c', position: 'right', fontSize: 8, fill: 'hsl(var(--destructive))'}} />
+                                        )}
+                                    </LineChart>
+                                </ResponsiveContainer>
+                            </div>
+                        </div>
+                    </div>
                   </TabsContent>
                 </Tabs>
             ) : (

@@ -19,7 +19,11 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { format, startOfDay, isBefore, isAfter, parseISO } from "date-fns";
+import { 
+  format, startOfDay, isBefore, isAfter, parseISO, 
+  startOfMonth, endOfMonth, eachDayOfInterval, addMonths, subMonths, 
+  getDay, isSameDay
+} from "date-fns";
 import { es } from "date-fns/locale";
 import Link from 'next/link';
 import { Button } from "../ui/button";
@@ -47,6 +51,8 @@ type VirtualAppointment = {
     status: Appointment['status'] | 'Sin Programar';
     isReal?: boolean;
     dbId?: string;
+    riskLevel?: Patient['riskLevel'];
+    isCompensated?: boolean;
 };
 
 const statusVariantMap: Record<VirtualAppointment['status'], "default" | "secondary" | "destructive" | "outline"> = {
@@ -86,11 +92,16 @@ export function AppointmentsClient() {
   const [activeTab, setActiveTab] = React.useState("upcoming");
   const [searchTerm, setSearchTerm] = React.useState("");
   const [professionalFilter, setProfessionalFilter] = React.useState("all");
+  const [compensationFilter, setCompensationFilter] = React.useState("all");
   const [dateRange, setDateRange] = React.useState<DateRange | undefined>(undefined);
   const [selectedSlot, setSelectedSlot] = React.useState<VirtualAppointment | null>(null);
 
   // Fecha de referencia "Hoy" para la lógica de la agenda
   const simulationDate = startOfDay(new Date(2026, 1, 18));
+  const [currentMonth, setCurrentMonth] = React.useState<Date>(startOfMonth(simulationDate));
+
+  const nextMonth = () => setCurrentMonth(prev => addMonths(prev, 1));
+  const prevMonth = () => setCurrentMonth(prev => subMonths(prev, 1));
 
   const appointmentsQuery = React.useMemo(() => {
     if (!firestore) return null;
@@ -123,7 +134,10 @@ export function AppointmentsClient() {
             date: dateStr,
             time: appDate.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }),
             status: currentStatus,
-            isReal: true
+            isReal: true,
+            riskLevel: patients.find(p => p.id === app.patientId)?.riskLevel,
+            isCompensated: patients.find(p => p.id === app.patientId)?.compensationHTA?.status === 'Compensado' && 
+                          patients.find(p => p.id === app.patientId)?.compensationDM2?.status !== 'No Compensado'
         });
     });
 
@@ -149,11 +163,13 @@ export function AppointmentsClient() {
                     id: `${p.id}-${role}-suggested`,
                     patientId: p.id,
                     patientName: p.nombre,
-                    patientRut: p.id,
+                    patientRut: p.rut || 'COD-' + p.id.substring(0, 6).toUpperCase(),
                     professional: role.charAt(0).toUpperCase() + role.slice(1),
                     date: dateStr,
                     status: isBefore(dateObj, simulationDate) ? 'Atrasada' : 'Sin Programar',
-                    isReal: false
+                    isReal: false,
+                    riskLevel: p.riskLevel,
+                    isCompensated: p.compensationHTA?.status === 'Compensado' && p.compensationDM2?.status !== 'No Compensado'
                 });
             }
         });
@@ -196,6 +212,9 @@ export function AppointmentsClient() {
             if (isBefore(apptDateObj, from) || isAfter(apptDateObj, to)) return false;
         }
 
+        if (compensationFilter === 'uncompensated' && appt.isCompensated) return false;
+        if (compensationFilter === 'compensated' && !appt.isCompensated) return false;
+
         return true;
     });
 
@@ -231,6 +250,7 @@ export function AppointmentsClient() {
   const clearFilters = () => {
       setSearchTerm("");
       setProfessionalFilter("all");
+      setCompensationFilter("all");
       setDateRange(undefined);
   };
 
@@ -240,6 +260,46 @@ export function AppointmentsClient() {
 
   return (
     <>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        <Card className="bg-red-500/10 border-red-500/20 p-4 rounded-xl border-2">
+            <div className="flex items-center gap-3">
+                <div className="p-2 bg-red-500 rounded-lg text-white">
+                    <AlertCircle className="h-5 w-5" />
+                </div>
+                <div>
+                    <p className="text-[10px] font-black uppercase text-red-600 tracking-widest">Citas Atrasadas</p>
+                    <p className="text-2xl font-black text-red-700">{overdueCount}</p>
+                </div>
+            </div>
+        </Card>
+        <Card className="bg-blue-500/10 border-blue-500/20 p-4 rounded-xl border-2">
+            <div className="flex items-center gap-3">
+                <div className="p-2 bg-blue-500 rounded-lg text-white">
+                    <CalendarCheck className="h-5 w-5" />
+                </div>
+                <div>
+                    <p className="text-[10px] font-black uppercase text-blue-600 tracking-widest">Pendientes Hoy</p>
+                    <p className="text-2xl font-black text-blue-700">
+                        {allVirtualAppointments.filter(a => a.date === simulationDate.toISOString().split('T')[0] && !['Realizada', 'Cancelada'].includes(a.status)).length}
+                    </p>
+                </div>
+            </div>
+        </Card>
+        <Card className="bg-purple-500/10 border-purple-500/20 p-4 rounded-xl border-2">
+            <div className="flex items-center gap-3">
+                <div className="p-2 bg-purple-500 rounded-lg text-white">
+                    <Clock className="h-5 w-5" />
+                </div>
+                <div>
+                    <p className="text-[10px] font-black uppercase text-purple-600 tracking-widest">Sugerencias IA</p>
+                    <p className="text-2xl font-black text-purple-700">
+                        {allVirtualAppointments.filter(a => !a.isReal && !['Realizada', 'Cancelada'].includes(a.status)).length}
+                    </p>
+                </div>
+            </div>
+        </Card>
+      </div>
+
       <PageHeader
         title="Gestión de Citas y Agenda"
         description="Coordinación integral de controles crónicos. Priorice los casos con alertas del algoritmo."
@@ -263,7 +323,7 @@ export function AppointmentsClient() {
                     />
                 </div>
                 <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full lg:w-auto">
-                    <TabsList className="grid grid-cols-3 h-12 bg-background/50 p-1 rounded-xl shadow-inner w-full lg:w-[480px]">
+                    <TabsList className="grid grid-cols-4 h-12 bg-background/50 p-1 rounded-xl shadow-inner w-full lg:w-[600px]">
                       <TabsTrigger value="upcoming" className="rounded-lg data-[state=active]:shadow-sm font-bold text-xs uppercase tracking-tight">Planificadas</TabsTrigger>
                       <TabsTrigger value="overdue" className="relative rounded-lg data-[state=active]:shadow-sm font-bold text-xs uppercase tracking-tight">
                         Atrasadas
@@ -275,6 +335,10 @@ export function AppointmentsClient() {
                         )}
                       </TabsTrigger>
                       <TabsTrigger value="history" className="rounded-lg data-[state=active]:shadow-sm font-bold text-xs uppercase tracking-tight">Historial</TabsTrigger>
+                      <TabsTrigger value="agenda" className="rounded-lg data-[state=active]:shadow-sm font-bold text-xs uppercase tracking-tight">
+                        <CalendarIcon className="mr-2 h-3.5 w-3.5" />
+                        Agenda
+                      </TabsTrigger>
                     </TabsList>
                 </Tabs>
             </div>
@@ -333,7 +397,18 @@ export function AppointmentsClient() {
                   </SelectContent>
                 </Select>
 
-                {(dateRange || professionalFilter !== 'all' || searchTerm) && (
+                <Select value={compensationFilter} onValueChange={setCompensationFilter}>
+                  <SelectTrigger className="w-full sm:w-[180px] h-11 bg-background border-2 border-primary/5 shadow-sm rounded-xl font-black text-[11px] uppercase tracking-widest">
+                      <SelectValue placeholder="Compensación..." />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl font-medium">
+                      <SelectItem value="all">Todo el Estado</SelectItem>
+                      <SelectItem value="uncompensated">Solo No Compensados</SelectItem>
+                      <SelectItem value="compensated">Solo Compensados</SelectItem>
+                  </SelectContent>
+                </Select>
+
+                {(dateRange || professionalFilter !== 'all' || searchTerm || compensationFilter !== 'all') && (
                     <Button variant="ghost" size="icon" onClick={clearFilters} className="h-11 w-11 shrink-0 hover:bg-red-50 hover:text-red-600 transition-colors rounded-xl">
                         <FilterX className="h-4 w-4" />
                     </Button>
@@ -341,7 +416,109 @@ export function AppointmentsClient() {
             </div>
         </Card>
 
-        <Card className="shadow-2xl border-none overflow-hidden rounded-2xl bg-card/50 backdrop-blur-sm">
+        {activeTab === 'agenda' ? (
+            <Card className="shadow-2xl border-none overflow-hidden rounded-2xl bg-card/50 backdrop-blur-sm p-6">
+                <div className="flex items-center justify-between mb-8">
+                    <div className="flex flex-col gap-1">
+                        <h3 className="text-xl font-black uppercase tracking-tighter flex items-center gap-3">
+                            <CalendarIcon className="h-6 w-6 text-primary" />
+                            Vista de Agenda Mensual
+                        </h3>
+                        <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest pl-9">
+                            Explora y gestiona citas por calendario dinámico
+                        </p>
+                    </div>
+                    
+                    <div className="flex items-center gap-6">
+                        <div className="flex items-center gap-2 bg-muted/40 p-1.5 rounded-xl border">
+                            <Button variant="ghost" size="icon" onClick={prevMonth} className="h-8 w-8 rounded-lg hover:bg-background"><ChevronRight className="h-4 w-4 rotate-180" /></Button>
+                            <span className="text-xs font-black uppercase tracking-widest min-w-[140px] text-center">
+                                {format(currentMonth, "MMMM yyyy", { locale: es })}
+                            </span>
+                            <Button variant="ghost" size="icon" onClick={nextMonth} className="h-8 w-8 rounded-lg hover:bg-background"><ChevronRight className="h-4 w-4" /></Button>
+                        </div>
+                        <div className="flex items-center gap-4 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/60">
+                             <div className="flex items-center gap-1.5"><div className="size-2 rounded-full bg-primary" /> Real</div>
+                             <div className="flex items-center gap-1.5"><div className="size-2 rounded-full bg-primary/30 border border-primary/50" /> Sugerencia</div>
+                             <div className="flex items-center gap-1.5"><div className="size-2 rounded-full bg-red-500" /> Riesgo Alto</div>
+                        </div>
+                    </div>
+                </div>
+                <div className="grid grid-cols-7 gap-px bg-muted/40 border rounded-xl overflow-hidden shadow-inner">
+                    {['Dom', 'Lun', 'Mar', 'Mie', 'Jue', 'Vie', 'Sab'].map((day) => (
+                        <div key={day} className="bg-muted/10 py-3 text-center text-[10px] font-black uppercase tracking-widest text-muted-foreground border-b">{day}</div>
+                    ))}
+                    {(() => {
+                        const monthStart = startOfMonth(currentMonth);
+                        const monthEnd = endOfMonth(monthStart);
+                        const calendarDays = eachDayOfInterval({ start: monthStart, end: monthEnd });
+                        const startDayOfWeek = getDay(monthStart);
+                        
+                        const padding = Array.from({ length: startDayOfWeek }).map((_, i) => (
+                            <div key={`pad-${i}`} className="bg-muted/5 h-40 border-r border-b opacity-40 shrink-0" />
+                        ));
+
+                        const dayElements = calendarDays.map((day) => {
+                            const dateStr = format(day, "yyyy-MM-dd");
+                            const dayAppointments = allVirtualAppointments.filter(a => a.date === dateStr);
+                            const isToday = isSameDay(day, simulationDate);
+
+                            return (
+                                <div key={dateStr} className={cn(
+                                    "bg-background min-h-[160px] p-3 border-r border-b transition-colors hover:bg-primary/[0.02] group relative",
+                                    isToday && "bg-primary/5 ring-2 ring-primary/20 ring-inset z-10"
+                                )}>
+                                    <div className="flex justify-between items-start mb-2">
+                                        <div className="flex flex-col">
+                                            <span className={cn(
+                                                "text-xs font-black p-1.5 rounded-lg w-8 h-8 flex items-center justify-center transition-all",
+                                                isToday ? "bg-primary text-white shadow-lg shadow-primary/30 scale-110" : "text-muted-foreground group-hover:text-foreground"
+                                            )}>
+                                                {format(day, "d")}
+                                            </span>
+                                        </div>
+                                        {dayAppointments.length > 0 && (
+                                            <Badge variant="outline" className="text-[9px] font-bold py-0 h-5 border-primary/20 bg-background/50">
+                                                {dayAppointments.length}
+                                            </Badge>
+                                        )}
+                                    </div>
+                                    <div className="space-y-1.5 overflow-y-auto max-h-[100px] pr-1 pb-1 custom-scrollbar">
+                                        {dayAppointments.slice(0, 4).map(appt => (
+                                            <div 
+                                                key={appt.id} 
+                                                onClick={() => setSelectedSlot(appt)}
+                                                className={cn(
+                                                    "text-[9px] p-1.5 rounded-md border-l-4 truncate cursor-pointer transition-all hover:translate-x-1 shadow-sm",
+                                                    appt.isReal ? "bg-primary/5 border-primary font-bold" : "bg-muted/30 border-muted-foreground/30 text-muted-foreground",
+                                                    appt.riskLevel === 'Alto' && "border-red-500 bg-red-50 text-red-700"
+                                                )}
+                                            >
+                                                <span className="opacity-60 tabular-nums">{appt.time || 'Sug.'}</span> {appt.patientName.split(' ')[0]}
+                                            </div>
+                                        ))}
+                                        {dayAppointments.length > 4 && (
+                                            <div className="text-[8px] text-center font-bold text-muted-foreground py-1 bg-muted/20 rounded-md cursor-help border border-transparent hover:border-primary/20 transition-colors">
+                                                + {dayAppointments.length - 4} más...
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            );
+                        });
+
+                        const totalCells = padding.length + dayElements.length;
+                        const finalPaddingCount = totalCells % 7 === 0 ? 0 : 7 - (totalCells % 7);
+                        const finalPadding = Array.from({ length: finalPaddingCount }).map((_, i) => (
+                             <div key={`pad-end-${i}`} className="bg-muted/5 h-40 border-r border-b opacity-40 shrink-0" />
+                        ));
+
+                        return [...padding, ...dayElements, ...finalPadding];
+                    })()}
+                </div>
+            </Card>
+        ) : (
+            <Card className="shadow-2xl border-none overflow-hidden rounded-2xl bg-card/50 backdrop-blur-sm">
             <CardContent className="p-0">
                 <Table>
                     <TableHeader className="bg-muted/30 border-b">
@@ -398,10 +575,24 @@ export function AppointmentsClient() {
                                                 <div className="h-8 w-8 rounded-full bg-muted flex items-center justify-center text-muted-foreground shrink-0 border">
                                                     <User className="h-4 w-4" />
                                                 </div>
-                                                <div>
-                                                    <div className="font-black text-sm text-foreground/90 group-hover:text-primary transition-colors">{appt.patientName}</div>
-                                                    <div className="text-[10px] text-muted-foreground font-mono tracking-wider opacity-70">RUT: {appt.patientRut}</div>
-                                                </div>
+                                                    <div className="font-black text-sm text-foreground/90 group-hover:text-primary transition-all flex items-center gap-2">
+                                                        {appt.patientName}
+                                                        {appt.riskLevel === 'Alto' && (
+                                                            <div className="size-2 rounded-full bg-red-500 animate-pulse shadow-[0_0_8px_rgba(239,68,68,0.5)]" title="Riesgo Alto" />
+                                                        )}
+                                                        {appt.riskLevel === 'Moderado' && (
+                                                            <div className="size-2 rounded-full bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.5)]" title="Riesgo Moderado" />
+                                                        )}
+                                                        {appt.riskLevel === 'Bajo' && (
+                                                            <div className="size-2 rounded-full bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.5)]" title="Riesgo Bajo" />
+                                                        )}
+                                                    </div>
+                                                    <div className="flex items-center gap-2">
+                                                        <div className="text-[10px] text-muted-foreground font-mono tracking-wider opacity-70">RUT: {appt.patientRut}</div>
+                                                        {appt.isCompensated === false && (
+                                                            <span className="text-[9px] font-black text-destructive uppercase tracking-tighter bg-destructive/10 px-1.5 rounded-sm">No Compensado</span>
+                                                        )}
+                                                    </div>
                                             </div>
                                         </TableCell>
                                         <TableCell className="py-4">
@@ -452,6 +643,7 @@ export function AppointmentsClient() {
                 </Table>
             </CardContent>
         </Card>
+      )}
       </div>
 
       <ScheduleDialog 

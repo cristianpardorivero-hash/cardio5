@@ -44,6 +44,7 @@ export const patientMetadataSchema = z.object({
   edadAnos: z.number().optional().nullable(),
   status: z.enum(['Activo', 'Inactivo']).default('Activo'),
   lastEncounterDate: z.string().optional().nullable(),
+  sector: z.enum(['Azul', 'Rojo', 'Amarillo', 'Sin Sector']).default('Sin Sector').optional().nullable(),
   avatarId: z.string(),
   updatedAt: z.any().optional(),
   consentimientoLey19628: z.boolean().default(false).optional().nullable(),
@@ -61,6 +62,7 @@ export const patientSchema = patientMetadataSchema.extend({
   comorbidities: z.array(z.string()).optional(),
   vigencias: z.any().optional(),
   nextControls: z.any().optional(),
+  sector: z.enum(['Azul', 'Rojo', 'Amarillo', 'Sin Sector']).optional().nullable(),
 });
 
 export const encounterSchema = z.object({
@@ -76,6 +78,9 @@ export const encounterSchema = z.object({
   pesoKg: z.number().optional().nullable(),
   tallaCm: z.number().optional().nullable(),
   imc: z.number().optional().nullable(),
+  circunferenciaCintura: z.number().optional().nullable(),
+  estadoNutricional: z.string().optional().nullable(),
+  sedentarismo: z.string().optional().nullable(),
   resultadoHemoglobinaGlicosilada: z.number().optional().nullable(),
   colesterolTotal: z.number().optional().nullable(),
   colesterolHDL: z.number().optional().nullable(),

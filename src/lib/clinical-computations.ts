@@ -13,18 +13,19 @@ export const SIMULATION_DATE = startOfDay(new Date(2026, 1, 18));
  * Normaliza strings para comparaciones seguras (sin acentos, minúsculas).
  */
 export const normalize = (s: string): string => 
-  String(s ?? "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  String(s ?? "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
 
 /**
  * Determina si un paciente tiene un diagnóstico específico basado en palabras clave y abreviaturas.
  * Incluye variantes comunes en Chile (HTA, DM2, DLP).
  */
 export function hasDiagnostic(patient: Patient, type: 'hta' | 'dm' | 'dlp' | 'ob' | 'smoke' | 'iam' | 'acv'): boolean {
-  const comorbidities = patient.comorbidities?.map(c => normalize(c)) || [];
-  
+  const comorbidities = (patient.comorbidities || []).map(c => normalize(c));
+  const fullText = comorbidities.join(' | ');
+
   const keywords: Record<string, string[]> = {
     hta: ['hipertension', 'hta'],
-    dm: ['diabet', 'dm2', 'dmt2'],
+    dm: ['diabet', 'dm2', 'dmt2', 'dm', 'db2', 'db'],
     dlp: ['dislipid', 'dlp'],
     ob: ['obesidad', 'obeso'],
     smoke: ['tabaquismo', 'fumador', 'tabaco'],
@@ -32,7 +33,15 @@ export function hasDiagnostic(patient: Patient, type: 'hta' | 'dm' | 'dlp' | 'ob
     acv: ['acv', 'ataque cerebrovascular', 'isquemico', 'hemorragico']
   };
 
-  return keywords[type].some(key => comorbidities.some(c => c.includes(key)));
+  return keywords[type].some(key => {
+    // Para palabras cortas como 'dm' o 'hta', buscamos coincidencia exacta o con delimitadores
+    if (key.length <= 3) {
+      const regex = new RegExp(`(^|[^a-z0-9])${key}([^a-z0-9]|$)`, 'i');
+      return comorbidities.some(c => regex.test(c));
+    }
+    // Para palabras largas (diabet), buscamos inclusión parcial
+    return comorbidities.some(c => c.includes(key));
+  });
 }
 
 /**
@@ -229,85 +238,9 @@ export function computeClinicalStatus(
     rules: ClinicalRules
 ): { updatedPatient: Patient } {
 
-  const edad = patient.edadAnos ?? 0;
   const newPatientData = { ...patient };
 
-  const sortedByDate = [...encounters].sort((a, b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime());
-  const mostRecentEncounter = sortedByDate[0];
-  const lastActivityDate = mostRecentEncounter?.fechaAtencion || patient.lastEncounterDate;
-
-  // Inactivación automática por pérdida de seguimiento (12 meses)
-  const lastDateObj = parseDateRobust(lastActivityDate);
-  const dateLimit = subMonths(SIMULATION_DATE, 12);
-  
-  if (!lastDateObj || isBefore(lastDateObj, dateLimit)) {
-    newPatientData.status = 'Inactivo';
-  }
-
-  // Riesgo Cardiovascular
-  const lastRiskEntry = sortedByDate.find(e => e.riesgoCardiovascular && e.riesgoCardiovascular !== 'Desconocido');
-  if (lastRiskEntry?.riesgoCardiovascular) {
-    const r = lastRiskEntry.riesgoCardiovascular.toUpperCase();
-    if (r.includes('ALTO')) newPatientData.riskLevel = 'Alto';
-    else if (r.includes('MODERADO') || r.includes('MEDIO')) newPatientData.riskLevel = 'Moderado';
-    else if (r.includes('BAJO')) newPatientData.riskLevel = 'Bajo';
-  }
-
-  const isVigenteData = (dateStr?: string | null) => {
-    const d = parseDateRobust(dateStr);
-    return d ? !isBefore(d, dateLimit) : false;
-  };
-
-  // Metas Diabetes
-  const lastHba1c = getLatestEncounterWithValue(encounters, 'resultadoHemoglobinaGlicosilada');
-  if (lastHba1c && lastHba1c.resultadoHemoglobinaGlicosilada != null) {
-    const val = lastHba1c.resultadoHemoglobinaGlicosilada;
-    const meta = edad >= 80 ? rules.metasDM2.mayorIgual80.hba1c : rules.metasDM2.menor80.hba1c;
-    const vigente = isVigenteData(lastHba1c.fechaAtencion);
-    
-    newPatientData.compensationDM2 = { 
-        status: !vigente ? 'Sin Datos' : (val < meta ? 'Compensado' : 'No Compensado'), 
-        isIndividualized: false,
-        value: val, 
-        goal: `<${meta}%`, 
-        date: lastHba1c.fechaAtencion 
-    };
-  } else {
-    newPatientData.compensationDM2 = { status: 'Sin Datos', isIndividualized: false };
-  }
-
-  // Metas Hipertensión
-  const lastPA = getLatestEncounterWithValue(encounters, 'presionSistolica');
-  if (lastPA && lastPA.presionSistolica != null && lastPA.presionDiastolica != null) {
-    const pas = lastPA.presionSistolica;
-    const pad = lastPA.presionDiastolica;
-    const meta = edad >= 80 ? rules.metasHTA.mayorIgual80 : rules.metasHTA.menor80;
-    const vigente = isVigenteData(lastPA.fechaAtencion);
-    
-    newPatientData.compensationHTA = { 
-        status: !vigente ? 'Sin Datos' : (pas < meta.pas && pad < meta.pad ? 'Compensado' : 'No Compensado'), 
-        isIndividualized: false,
-        value: pas, 
-        value2: pad, 
-        goal: `<${meta.pas}/${meta.pad}`, 
-        date: lastPA.fechaAtencion 
-    };
-  } else {
-    newPatientData.compensationHTA = { status: 'Sin Datos', isIndividualized: false };
-  }
-
-  // Vigencias de Exámenes
-  const lastECG = getLatestEncounterWithValue(encounters, 'fechaUltimoElectrocardiograma');
-  const lastRAC = getLatestEncounterWithValue(encounters, 'fechaUltimoRAC');
-  const lastFO = sortedByDate.find(e => (e.vigenciaFondoOjo && e.vigenciaFondoOjo !== ''));
-
-  newPatientData.vigencias = {
-    ecg: computeVigencia(lastECG?.fechaUltimoElectrocardiograma, rules.vigencias.ecgMeses, SIMULATION_DATE),
-    rac: computeVigencia(lastRAC?.fechaUltimoRAC || lastRAC?.fechaAtencion, rules.vigencias.racMeses, SIMULATION_DATE),
-    fondoOjo: computeVigencia(lastFO?.vigenciaFondoOjo || lastFO?.fechaAtencion, rules.vigencias.fondoOjoMeses, SIMULATION_DATE),
-  };
-
-  // Agregación de Comorbilidades y Medicamentos
+  // 1. Agregación de Comorbilidades y Medicamentos PRIMERO
   const comorbiditiesSet = new Set<string>();
   const medsSet = new Set<string>();
   
@@ -328,6 +261,88 @@ export function computeClinicalStatus(
   newPatientData.comorbidities = Array.from(comorbiditiesSet);
   newPatientData.medications = Array.from(medsSet);
 
+  // 2. Metadatos básicos
+  const edad = patient.edadAnos ?? 0;
+  const sortedByDate = [...encounters].sort((a, b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime());
+  const mostRecentEncounter = sortedByDate[0];
+  const lastActivityDate = mostRecentEncounter?.fechaAtencion || patient.lastEncounterDate;
+
+  // Inactivación automática por pérdida de seguimiento (12 meses)
+  const lastDateObj = parseDateRobust(lastActivityDate);
+  const dateLimit = subMonths(SIMULATION_DATE, 12);
+  
+  if (!lastDateObj || isBefore(lastDateObj, dateLimit)) {
+    newPatientData.status = 'Inactivo';
+  }
+
+  // 3. Riesgo Cardiovascular
+  const lastRiskEntry = sortedByDate.find(e => e.riesgoCardiovascular && e.riesgoCardiovascular !== 'Desconocido');
+  if (lastRiskEntry?.riesgoCardiovascular) {
+    const r = lastRiskEntry.riesgoCardiovascular.toUpperCase();
+    if (r.includes('ALTO')) newPatientData.riskLevel = 'Alto';
+    else if (r.includes('MODERADO') || r.includes('MEDIO')) newPatientData.riskLevel = 'Moderado';
+    else if (r.includes('BAJO')) newPatientData.riskLevel = 'Bajo';
+  }
+
+  const isVigenteData = (dateStr?: string | null) => {
+    const d = parseDateRobust(dateStr);
+    return d ? !isBefore(d, dateLimit) : false;
+  };
+
+  // 4. Metas Diabetes (SÓLO PARA DIABÉTICOS)
+  const isDM = hasDiagnostic(newPatientData, 'dm');
+  const lastHba1c = getLatestEncounterWithValue(encounters, 'resultadoHemoglobinaGlicosilada');
+  
+  if (isDM && lastHba1c && lastHba1c.resultadoHemoglobinaGlicosilada != null) {
+    const val = lastHba1c.resultadoHemoglobinaGlicosilada;
+    const meta = edad >= 80 ? rules.metasDM2.mayorIgual80.hba1c : rules.metasDM2.menor80.hba1c;
+    const vigente = isVigenteData(lastHba1c.fechaAtencion);
+    
+    newPatientData.compensationDM2 = { 
+        status: !vigente ? 'Sin Datos' : (val < meta ? 'Compensado' : 'No Compensado'), 
+        isIndividualized: false,
+        value: val, 
+        goal: `<${meta}%`, 
+        date: lastHba1c.fechaAtencion 
+    };
+  } else {
+    newPatientData.compensationDM2 = { status: 'Sin Datos', isIndividualized: false };
+  }
+
+  // 5. Metas Hipertensión (SÓLO PARA HIPERTENSOS)
+  const isHTA = hasDiagnostic(newPatientData, 'hta');
+  const lastPA = getLatestEncounterWithValue(encounters, 'presionSistolica');
+  
+  if (isHTA && lastPA && lastPA.presionSistolica != null && lastPA.presionDiastolica != null) {
+    const pas = lastPA.presionSistolica;
+    const pad = lastPA.presionDiastolica;
+    const meta = edad >= 80 ? rules.metasHTA.mayorIgual80 : rules.metasHTA.menor80;
+    const vigente = isVigenteData(lastPA.fechaAtencion);
+    
+    newPatientData.compensationHTA = { 
+        status: !vigente ? 'Sin Datos' : (pas < meta.pas && pad < meta.pad ? 'Compensado' : 'No Compensado'), 
+        isIndividualized: false,
+        value: pas, 
+        value2: pad, 
+        goal: `<${meta.pas}/${meta.pad}`, 
+        date: lastPA.fechaAtencion 
+    };
+  } else {
+    newPatientData.compensationHTA = { status: 'Sin Datos', isIndividualized: false };
+  }
+
+  // 6. Vigencias de Exámenes
+  const lastECG = getLatestEncounterWithValue(encounters, 'fechaUltimoElectrocardiograma');
+  const lastRAC = getLatestEncounterWithValue(encounters, 'fechaUltimoRAC');
+  const lastFO = sortedByDate.find(e => (e.vigenciaFondoOjo && e.vigenciaFondoOjo !== ''));
+
+  newPatientData.vigencias = {
+    ecg: computeVigencia(lastECG?.fechaUltimoElectrocardiograma, rules.vigencias.ecgMeses, SIMULATION_DATE),
+    rac: computeVigencia(lastRAC?.fechaUltimoRAC || lastRAC?.fechaAtencion, rules.vigencias.racMeses, SIMULATION_DATE),
+    fondoOjo: computeVigencia(lastFO?.vigenciaFondoOjo || lastFO?.fechaAtencion, rules.vigencias.fondoOjoMeses, SIMULATION_DATE),
+  };
+
+  // 7. Controles de Seguimiento
   if (newPatientData.status !== 'Inactivo') {
     const dates = getLatestDates(encounters);
     const nextControls = computeNextControls(newPatientData.riskLevel || 'Desconocido', dates);

@@ -22,6 +22,7 @@ import { useUserProfile } from '@/hooks/use-user-profile';
 export function useFetchPatients() {
   const firestore = useFirestore();
   const { user, isUserLoading } = useUser();
+  const { isAdmin, isClinico, isLoading: isProfileLoading } = useUserProfile();
   
   const [data, setData] = useState<{
     metadata: Map<string, PatientMetadata>;
@@ -36,22 +37,25 @@ export function useFetchPatients() {
   });
 
   const qMetadata = useMemo(() => {
-    if (!firestore) return null;
+    if (!firestore || isProfileLoading || isUserLoading) return null;
     return collection(firestore, 'patients');
-  }, [firestore]);
+  }, [firestore, isProfileLoading, isUserLoading]);
 
   const qPII = useMemo(() => {
-    if (!firestore) return null;
+    // Iniciamos la consulta PII lo antes posible solo para clínicos.
+    // Las reglas de seguridad de Firestore (Escudo Médico) se encargarán del bloqueo real para Administradores.
+    if (!firestore || isUserLoading || !isClinico) return null; 
     return collectionGroup(firestore, 'pii');
-  }, [firestore]);
+  }, [firestore, isUserLoading, isClinico]);
 
   const qClinical = useMemo(() => {
-    if (!firestore) return null;
+    if (!firestore || isProfileLoading || isUserLoading) return null;
     return collectionGroup(firestore, 'clinical');
-  }, [firestore]);
+  }, [firestore, isProfileLoading, isUserLoading]);
 
   useEffect(() => {
-    if (!firestore || isUserLoading || !user || !qMetadata || !qPII || !qClinical) return;
+    // Separamos la inicialización para no bloquear metadata/clinical si PII no corre
+    if (!firestore || isUserLoading || !user || !qMetadata || !qClinical) return;
 
     let isMounted = true;
 
@@ -60,6 +64,7 @@ export function useFetchPatients() {
       const newMap = new Map<string, PatientMetadata>();
       snapshot.docs.forEach(d => {
         const item = d.data() as PatientMetadata;
+        if (newMap.size < 3) console.log("📦 [DEBUG META] ID cargado:", d.id);
         newMap.set(d.id, { ...item, id: d.id });
       });
       setData(prev => ({ 
@@ -71,25 +76,39 @@ export function useFetchPatients() {
       if (isMounted) setData(prev => ({ ...prev, loading: { ...prev.loading, meta: false } }));
     });
 
-    const unsubPII = onSnapshot(qPII, (snapshot) => {
-      if (!isMounted) return;
-      const newMap = new Map<string, PatientPII>();
-      snapshot.docs.forEach(d => {
-        // En una subcolección, d.ref.parent.parent es el documento del paciente
-        const patientId = d.ref.parent.parent?.id;
-        if (patientId) newMap.set(patientId, d.data() as PatientPII);
+    let unsubPII = () => {};
+    
+    if (qPII) {
+      unsubPII = onSnapshot(qPII as any, (snapshot: any) => {
+        if (!isMounted) return;
+        console.log("🔓 [DEBUG PII] Snapshot recibida. Docs:", snapshot.docs.length);
+        const newMap = new Map<string, PatientPII>();
+        snapshot.docs.forEach((d: any) => {
+          const patientId = d.ref.parent.parent?.id;
+          if (patientId) newMap.set(patientId, d.data() as PatientPII);
+        });
+        setData(prev => ({ 
+          ...prev, 
+          pii: newMap, 
+          loading: { ...prev.loading, pii: false } 
+        }));
+      }, (err: any) => {
+        console.error("🔥 [DEBUG PII] ERROR COMPLETO:", err);
+        console.log("👤 [DEBUG PII] Usuario UID:", user?.uid);
+        console.log("📜 [DEBUG PII] Metadata loading:", isProfileLoading);
+        console.log("🛡️ [DEBUG PII] IsAdmin (frontend):", isAdmin);
+        
+        if (err.code === 'permission-denied') {
+            console.warn("🔐 Bloqueo PII intencional (Firebase Rules). Evaluando perfil a Administrador...");
+        } else {
+            console.error("🔥 ERROR CRÍTICO PII:", err);
+        }
+        if (isMounted) setData(prev => ({ ...prev, loading: { ...prev.loading, pii: false } }));
       });
-      setData(prev => ({ 
-        ...prev, 
-        pii: newMap, 
-        loading: { ...prev.loading, pii: false } 
-      }));
-    }, (err: any) => {
-      console.error("🔥 ERROR CRÍTICO AL BUSCAR PII. Detalles:", err.code, err.message);
-      // Solo el Clinico vería esto si el error ocurre. Esto nos dará la pista final en Vercel.
-      alert(`[ERROR PII DETECTADO] Reenvíe esta captura de pantalla a Antigravity:\n\nCódigo: ${err.code}\nMensaje: ${err.message}`);
-      if (isMounted) setData(prev => ({ ...prev, loading: { ...prev.loading, pii: false } }));
-    });
+    } else {
+       // Si qPII es null (Ejem. Usuario es Admin), libera el estado de carga
+       if (isMounted) setData(prev => ({ ...prev, loading: { ...prev.loading, pii: false } }));
+    }
 
     const unsubClinical = onSnapshot(qClinical, (snapshot) => {
       if (!isMounted) return;
@@ -104,6 +123,8 @@ export function useFetchPatients() {
         loading: { ...prev.loading, clinical: false } 
       }));
     }, (err) => {
+      console.error("🔥 ERROR CLINICAL:", err);
+      alert(`[ERROR] Falló la descarga de Historia Clínica.\nMotivo: ${err.message}`);
       if (isMounted) setData(prev => ({ ...prev, loading: { ...prev.loading, clinical: false } }));
     });
 
@@ -116,19 +137,26 @@ export function useFetchPatients() {
   }, [firestore, user, isUserLoading, qMetadata, qPII, qClinical]);
 
   const patients = useMemo(() => {
-    return Array.from(data.metadata.values()).map(meta => {
+    return Array.from(data.metadata.values()).map((meta, index) => {
       const pii = data.pii.get(meta.id);
       const clinical = data.clinical.get(meta.id);
       
+      if (index < 3) {
+        console.log(`🔗 [DEBUG JOIN] Paciente ${index}: meta.id="${meta.id}", piiFound=${!!pii}`);
+        if (!pii && data.pii.size > 0) {
+            console.log(`📡 [DEBUG JOIN] PII Map Keys (muestra de 3):`, Array.from(data.pii.keys()).slice(0, 3));
+        }
+      }
+
       return {
         ...meta,
-        nombre: pii?.nombre || 'Acceso Restringido',
-        rut: pii?.rut || 'N/A',
+        nombre: pii?.nombre || (isAdmin ? `PACIENTE-${meta.id.substring(0, 6).toUpperCase()}` : 'Acceso Restringido'),
+        rut: pii?.rut || (isAdmin ? `COD-${meta.id.substring(6, 12).toUpperCase()}` : 'N/A'),
         // Fusionar datos clínicos si existen
         ...(clinical || {})
       } as Patient;
     }).sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''));
-  }, [data.metadata, data.pii, data.clinical]);
+  }, [data.metadata, data.pii, data.clinical, isAdmin]);
 
   const loading = data.loading.meta || data.loading.pii || data.loading.clinical;
 
@@ -138,6 +166,7 @@ export function useFetchPatients() {
 export function usePatient(patientId?: string) {
   const firestore = useFirestore();
   const { user, isUserLoading } = useUser();
+  const { isAdmin, isClinico } = useUserProfile();
   const [patient, setPatient] = useState<Patient | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<any>(null);
@@ -163,7 +192,8 @@ export function usePatient(patientId?: string) {
 
       try {
         const [piiSnap, clinicalSnap] = await Promise.all([
-          getDoc(doc(firestore, `patients/${patientId}/pii`, 'identity')).catch(() => null),
+          // Solo descargar PII si es clínico para ahorrar lecturas y aplicar la regla estricta local
+          isClinico ? getDoc(doc(firestore, `patients/${patientId}/pii`, 'identity')).catch(() => null) : Promise.resolve(null),
           getDoc(doc(firestore, `patients/${patientId}/clinical`, 'summary')).catch(() => null)
         ]);
 
@@ -175,12 +205,12 @@ export function usePatient(patientId?: string) {
         setPatient({
           ...metadata,
           id: snap.id,
-          nombre: pii?.nombre || 'Acceso Restringido',
-          rut: pii?.rut || 'Acceso Restringido',
+          nombre: isClinico ? (pii?.nombre || 'Desconocido') : (isAdmin ? `PACIENTE-${snap.id.substring(0, 6).toUpperCase()}` : 'Acceso Restringido'),
+          rut: isClinico ? (pii?.rut || 'Desconocido') : (isAdmin ? `COD-${snap.id.substring(6, 12).toUpperCase()}` : 'Acceso Restringido'),
           ...(clinical || {})
         } as Patient);
       } catch (err) {
-        if (isMounted) setPatient({ ...metadata, id: snap.id, nombre: 'Acceso Restringido' } as Patient);
+        if (isMounted) setPatient({ ...metadata, id: snap.id, nombre: isAdmin ? `PACIENTE-${snap.id.substring(0, 6).toUpperCase()}` : 'Acceso Restringido' } as Patient);
       } finally {
         if (isMounted) setLoading(false);
       }
@@ -249,9 +279,10 @@ export function useAllEncounters() {
   const [isLoading, setIsLoading] = useState(true);
 
   const qAllEncounters = useMemo(() => {
-    if (!firestore) return null;
+    // PREVENCIÓN RACE CONDITION: Esperar a que Firebase Auth tenga el token listo, sino Google Cloud rechazará con PERMISSION_DENIED
+    if (!firestore || !user || isUserLoading) return null;
     return collectionGroup(firestore, 'encounters');
-  }, [firestore]);
+  }, [firestore, user, isUserLoading]);
 
   useEffect(() => {
     if (!firestore || isUserLoading || !user || !qAllEncounters) return;
@@ -265,6 +296,8 @@ export function useAllEncounters() {
         setEncounters(all);
         setIsLoading(false);
     }, (err) => {
+        console.error("🔥 ERROR ENCOUNTERS:", err);
+        alert(`[ERROR] Falló la descarga masiva de Atenciones / Encounters.\nMotivo: ${err.message}`);
         if (isMounted) {
             setEncounters([]);
             setIsLoading(false);
