@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/table";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { aggregateRemP4Data, ageGroups, type RemP4Data } from "@/lib/rem-p4-aggregator";
+import { useAllEncounters } from "@/hooks/use-patients";
 import { ScrollArea } from "../ui/scroll-area";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -31,16 +32,18 @@ type RemP4ClientProps = {
 export function RemP4Client({ patients }: RemP4ClientProps) {
   const [asOfDate, setAsOfDate] = React.useState<string>(new Date().toISOString().split('T')[0]);
   const [onlyActive, setOnlyActive] = React.useState(true);
+  const { encounters, isLoading: isEncLoading } = useAllEncounters();
   const [reportData, setReportData] = React.useState<RemP4Data | null>(null);
 
-  const generateReport = () => {
-    const data = aggregateRemP4Data(patients, new Date(asOfDate), onlyActive);
+  const generateReport = React.useCallback(() => {
+    if (isEncLoading) return;
+    const data = aggregateRemP4Data(patients, new Date(asOfDate), onlyActive, encounters);
     setReportData(data);
-  };
+  }, [patients, asOfDate, onlyActive, encounters, isEncLoading]);
 
   React.useEffect(() => {
     generateReport();
-  }, [patients, asOfDate, onlyActive]);
+  }, [generateReport]);
 
   const handleDownloadExcel = () => {
     if (!reportData) return;
@@ -90,12 +93,29 @@ export function RemP4Client({ patients }: RemP4ClientProps) {
                 <FileSpreadsheet className="mr-2 h-4 w-4" />
                 Exportar Excel
             </Button>
-            <Button onClick={generateReport} className="font-bold shadow-lg">
-                <RefreshCw className="mr-2 h-4 w-4" />
+            <Button onClick={generateReport} className="font-bold shadow-lg" disabled={isEncLoading}>
+                {isEncLoading ? (
+                  <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <RefreshCw className="mr-2 h-4 w-4" />
+                )}
                 Actualizar Datos
             </Button>
         </div>
       </PageHeader>
+
+      {isEncLoading && (
+        <div className="flex flex-col items-center justify-center p-12 bg-white rounded-xl border-2 border-dashed gap-4 shadow-inner">
+          <div className="relative">
+            <Database className="h-12 w-12 text-primary/20" />
+            <RefreshCw className="h-6 w-6 text-primary absolute bottom-0 right-0 animate-spin" />
+          </div>
+          <div className="text-center">
+            <p className="font-black text-slate-700 uppercase tracking-tight">Sincronizando Historial Clínico</p>
+            <p className="text-xs text-muted-foreground italic">Esto puede tomar unos segundos para {patients.length} pacientes...</p>
+          </div>
+        </div>
+      )}
 
       <div className="grid gap-6 md:grid-cols-4">
         <Card className="md:col-span-1 shadow-sm border-2">

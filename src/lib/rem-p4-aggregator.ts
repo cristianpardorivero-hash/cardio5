@@ -114,7 +114,18 @@ const checkRule = (p: Patient, indicatorId: string, asOfDate: Date, isDataValid:
   }
 };
 
-export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActive: boolean): RemP4Data => {
+export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActive: boolean, allEncounters?: Encounter[]): RemP4Data => {
+  // Agrupar encuentros por paciente si se proveen
+  const encountersByPatient = new Map<string, Encounter[]>();
+  if (allEncounters) {
+    allEncounters.forEach(e => {
+      const list = encountersByPatient.get(e.patientId) || [];
+      list.push(e);
+      encountersByPatient.set(e.patientId, list);
+    });
+  }
+
+  // Helper para validar si un dato clínico es válido para la fecha de corte (Vigencia 12 meses)
   // Helper para validar si un dato clínico es válido para la fecha de corte (Vigencia 12 meses)
   const isDataValid = (dateStr?: string | null) => {
     if (!dateStr) return false;
@@ -175,7 +186,45 @@ export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActi
     concept.byAge[ageGroup][gender]++;
   };
 
-  for (const p of patients) {
+  for (const pBase of patients) {
+    // Reconstrucción histórica si tenemos los encuentros
+    let p = pBase;
+    const pEncounters = encountersByPatient.get(pBase.id);
+    
+    if (pEncounters) {
+      const history = pEncounters
+        .filter(e => !isAfter(new Date(e.fechaAtencion), asOfDate))
+        .sort((a,b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime());
+      
+      if (history.length > 0) {
+        const latest = history[0];
+        const lastHTA = history.find(e => e.presionSistolica != null);
+        const lastDM = history.find(e => e.resultadoHemoglobinaGlicosilada != null);
+        const lastLDL = history.find(e => e.colesterolLDL != null);
+        const lastVFG = history.find(e => e.velocidadFiltracionGlomerular != null);
+
+        p = {
+          ...pBase,
+          lastEncounterDate: latest.fechaAtencion,
+          compensationHTA: lastHTA ? { 
+            value: lastHTA.presionSistolica, 
+            date: lastHTA.fechaAtencion,
+            status: (lastHTA.presionSistolica || 0) < 140 ? 'Compensado' : 'No Compensado'
+          } : null,
+          compensationDM2: lastDM ? { 
+            value: lastDM.resultadoHemoglobinaGlicosilada, 
+            date: lastDM.fechaAtencion,
+            status: (lastDM.resultadoHemoglobinaGlicosilada || 0) < 7 ? 'Compensado' : 'No Compensado'
+          } : null,
+          lastLDL: lastLDL ? { value: lastLDL.colesterolLDL!, date: lastLDL.fechaAtencion } : null,
+          lastVFG: lastVFG ? { value: lastVFG.velocidadFiltracionGlomerular!, date: lastVFG.fechaAtencion } : null
+        } as Patient;
+      } else {
+        // No existía el paciente (o no tenía atenciones) antes del corte
+        p = { ...pBase, lastEncounterDate: null };
+      }
+    }
+
     report.quality.totalProcessed++;
 
     // Filtro por Estado (Relativo a la fecha de corte)
@@ -197,7 +246,10 @@ export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActi
       continue;
     }
 
-    const ageGroup = getAgeGroup(p.edadAnos);
+    const systemYear = 2026; 
+    const reportYear = asOfDate.getFullYear();
+    const estimatedAge = Math.max(0, (p.edadAnos || 0) - (systemYear - reportYear));
+    const ageGroup = getAgeGroup(estimatedAge);
     if (!ageGroup) continue;
 
     const sexNormalized = normalize(p.sexo || "");
