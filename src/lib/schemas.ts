@@ -66,6 +66,7 @@ export const patientSchema = patientMetadataSchema.extend({
   vigencias: z.any().optional(),
   lastVFG: z.object({ value: z.number(), date: z.string() }).optional().nullable(),
   lastLDL: z.object({ value: z.number(), date: z.string() }).optional().nullable(),
+  imc: z.number().optional().nullable(),
   nextControls: z.any().optional(),
   sector: z.enum(['Azul', 'Rojo', 'Amarillo', 'Sin Sector']).optional().nullable(),
 });

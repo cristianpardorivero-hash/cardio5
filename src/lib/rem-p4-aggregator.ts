@@ -110,6 +110,22 @@ const checkRule = (p: Patient, indicatorId: string, asOfDate: Date, isDataValid:
     case 'diag_erc_vfg':
       return hasDiagnostic(p, 'erc') || (isDataValid(p.lastVFG?.date) && p.lastVFG!.value < 60);
 
+    // SECCIÓN C: Seguimiento Detallado
+    case 'vfg_rac_both':
+      return isDataValid(p.vigencias?.vfg?.lastDate) && isDataValid(p.vigencias?.rac?.lastDate);
+    case 'insulin_use':
+      return isDM && (p.medications?.some(m => normalize(m).includes('insulina')) || false);
+    case 'hba1c_severe':
+      return isDM && isDataValid(p.compensationDM2?.date) && (p.compensationDM2?.value || 0) >= 9;
+    case 'imc_overweight':
+      if (p.imc === null || p.imc === undefined) return false;
+      return (age < 65) ? (p.imc >= 25 && p.imc < 30) : (p.imc >= 28 && p.imc < 32);
+    case 'imc_obesity':
+      if (p.imc === null || p.imc === undefined) return false;
+      return (age < 65) ? (p.imc >= 30) : (p.imc >= 32);
+    case 'smoke_current':
+      return (p.comorbidities?.some(c => normalize(c).includes('tabaquismo')) || false);
+
     default: return false;
   }
 };
@@ -137,7 +153,7 @@ export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActi
   const report: RemP4Data = {
     sections: {
       A: {
-        "Número de personas en PSCV": createEmptyConcept(),
+        "NUMERO DE PERSONAS EN PSCV": createEmptyConcept(),
         "Clasificación Riesgo: Bajo": createEmptyConcept(),
         "Clasificación Riesgo: Moderado": createEmptyConcept(),
         "Clasificación Riesgo: Alto": createEmptyConcept(),
@@ -145,8 +161,8 @@ export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActi
         "Diagnóstico: Diabetes Mellitus tipo 2": createEmptyConcept(),
         "Multimorbilidad: HTA + DM2": createEmptyConcept(),
         "Diagnóstico: Dislipidemia": createEmptyConcept(),
-        "Diagnóstico: ERC (VFG < 60)": createEmptyConcept(),
-        "Tabaquismo ≥ 55 años": createEmptyConcept(),
+        "Enfermedad Renal Crónica (ERC)": createEmptyConcept(),
+        "Fumador actual": createEmptyConcept(),
         "Antecedente IAM": createEmptyConcept(),
         "Antecedente ACV": createEmptyConcept(),
       },
@@ -161,10 +177,12 @@ export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActi
       C: {
         "DM2: RAC vigente": createEmptyConcept(),
         "DM2: Fondo de Ojo vigente": createEmptyConcept(),
-        "HTA: RAC vigente": createEmptyConcept(),
-        "Todos: VFG vigente": createEmptyConcept(),
+        "VFG + RAC vigente": createEmptyConcept(),
+        "En tratamiento con insulina": createEmptyConcept(),
+        "Con HBA1C >= 9 %": createEmptyConcept(),
         "Todos: ECG vigente": createEmptyConcept(),
-        "Todos: Tamizaje Tabaquismo": createEmptyConcept(),
+        "Sobrepeso (según edad)": createEmptyConcept(),
+        "Obesidad (según edad)": createEmptyConcept(),
       }
     },
     quality: {
@@ -202,6 +220,7 @@ export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActi
         const lastDM = history.find(e => e.resultadoHemoglobinaGlicosilada != null);
         const lastLDL = history.find(e => e.colesterolLDL != null);
         const lastVFG = history.find(e => e.velocidadFiltracionGlomerular != null);
+        const lastIMC = history.find(e => e.imc != null);
 
         p = {
           ...pBase,
@@ -217,7 +236,8 @@ export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActi
             status: (lastDM.resultadoHemoglobinaGlicosilada || 0) < 7 ? 'Compensado' : 'No Compensado'
           } : null,
           lastLDL: lastLDL ? { value: lastLDL.colesterolLDL!, date: lastLDL.fechaAtencion } : null,
-          lastVFG: lastVFG ? { value: lastVFG.velocidadFiltracionGlomerular!, date: lastVFG.fechaAtencion } : null
+          lastVFG: lastVFG ? { value: lastVFG.velocidadFiltracionGlomerular!, date: lastVFG.fechaAtencion } : null,
+          imc: lastIMC?.imc
         } as Patient;
       } else {
         // No existía el paciente (o no tenía atenciones) antes del corte
@@ -272,7 +292,7 @@ export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActi
     // Mapeo Secciones
     const sectionConfig = [
       { id: 'A', mapping: { 
-        "Número de personas en PSCV": "in_pscv",
+        "NUMERO DE PERSONAS EN PSCV": "in_pscv",
         "Clasificación Riesgo: Bajo": "risk_low",
         "Clasificación Riesgo: Moderado": "risk_mod",
         "Clasificación Riesgo: Alto": "risk_high",
@@ -280,8 +300,8 @@ export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActi
         "Diagnóstico: Diabetes Mellitus tipo 2": "diag_dm2",
         "Multimorbilidad: HTA + DM2": "diag_hta_dm2",
         "Diagnóstico: Dislipidemia": "diag_dlp",
-        "Diagnóstico: ERC (VFG < 60)": "diag_erc_vfg",
-        "Tabaquismo ≥ 55 años": "smoke_55",
+        "Enfermedad Renal Crónica (ERC)": "diag_erc_vfg",
+        "Fumador actual": "smoke_current",
         "Antecedente IAM": "diag_iam",
         "Antecedente ACV": "diag_acv",
       }},
@@ -296,10 +316,12 @@ export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActi
       { id: 'C', mapping: {
         "DM2: RAC vigente": "rac_vigente",
         "DM2: Fondo de Ojo vigente": "fo_vigente",
-        "HTA: RAC vigente": "rac_vigente",
-        "Todos: VFG vigente": "vfg_vigente",
+        "VFG + RAC vigente": "vfg_rac_both",
+        "En tratamiento con insulina": "insulin_use",
+        "Con HBA1C >= 9 %": "hba1c_severe",
         "Todos: ECG vigente": "ecg_vigente",
-        "Todos: Tamizaje Tabaquismo": "smoke_screening",
+        "Sobrepeso (según edad)": "imc_overweight",
+        "Obesidad (según edad)": "imc_obesity",
       }}
     ];
 
