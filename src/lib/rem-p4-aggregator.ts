@@ -58,17 +58,14 @@ const createEmptyConcept = (): ConceptData => {
 /**
  * REGLAS CLÍNICAS REM P4
  */
-const checkRule = (p: Patient, indicatorId: string, asOfDate: Date): boolean => {
+const checkRule = (p: Patient, indicatorId: string, asOfDate: Date, isDataValid: (d?: string | null) => boolean): boolean => {
   const isHTA = hasDiagnostic(p, 'hta');
   const isDM = hasDiagnostic(p, 'dm');
-  const age = p.edadAnos || 0;
-
-  // Helper para validar si un dato clínico es válido para la fecha de corte
-  const isDataValid = (dateStr?: string | null) => {
-    if (!dateStr) return false;
-    const d = new Date(dateStr);
-    return !isNaN(d.getTime()) && !isAfter(d, asOfDate);
-  };
+  
+  // Estimar edad al corte (basado en la fecha de simulación del sistema feb 2026)
+  const systemYear = 2026; 
+  const reportYear = asOfDate.getFullYear();
+  const age = Math.max(0, (p.edadAnos || 0) - (systemYear - reportYear));
 
   switch (indicatorId) {
     // SECCIÓN A: Población
@@ -118,6 +115,14 @@ const checkRule = (p: Patient, indicatorId: string, asOfDate: Date): boolean => 
 };
 
 export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActive: boolean): RemP4Data => {
+  // Helper para validar si un dato clínico es válido para la fecha de corte (Vigencia 12 meses)
+  const isDataValid = (dateStr?: string | null) => {
+    if (!dateStr) return false;
+    const d = new Date(dateStr);
+    const twelveMonthsAgo = subMonths(asOfDate, 12);
+    return !isNaN(d.getTime()) && !isAfter(d, asOfDate) && !isBefore(d, twelveMonthsAgo);
+  };
+
   const report: RemP4Data = {
     sections: {
       A: {
@@ -208,9 +213,9 @@ export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActi
     const isHTA = hasDiagnostic(p, 'hta');
     const isDM = hasDiagnostic(p, 'dm');
 
-    // Calidad de Datos
-    if (isDM && !p.lastVFG) report.quality.missingVFG++;
-    if (isDM && !p.compensationDM2?.value) report.quality.missingHbA1c++;
+    // Calidad de Datos (Vigente al corte)
+    if (isDM && !isDataValid(p.lastVFG?.date)) report.quality.missingVFG++;
+    if (isDM && !isDataValid(p.compensationDM2?.date)) report.quality.missingHbA1c++;
 
     // Mapeo Secciones
     const sectionConfig = [
@@ -248,7 +253,7 @@ export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActi
 
     sectionConfig.forEach(sec => {
       Object.entries(sec.mapping).forEach(([label, ruleId]) => {
-        if (checkRule(p, ruleId, asOfDate)) {
+        if (checkRule(p, ruleId, asOfDate, isDataValid)) {
           inc(sec.id as any, label, ageGroup, gender);
         }
       });
