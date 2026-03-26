@@ -16,7 +16,7 @@ import { Separator } from "@/components/ui/separator";
 import { 
   User, Cake, AlertTriangle, ShieldCheck, ShieldAlert, 
   HeartPulse, Droplet, Calendar, Stethoscope, Activity, 
-  Power, Apple, Info, Waves, Scale, Pill, Eye, Zap, FlaskConical, Clock, BrainCircuit
+  Power, Apple, Info, Waves, Scale, Pill, Eye, Zap, FlaskConical, Clock, BrainCircuit, FileText, Network
 } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -285,6 +285,8 @@ export function PatientSummaryCard({ patient, encounters = [] }: PatientSummaryC
         <div className="grid grid-cols-2 gap-4">
             <InfoItem icon={User} label="Sexo" value={patient.sexo} />
             <InfoItem icon={Cake} label="Edad" value={patient.edadAnos} unit="años" />
+            <InfoItem icon={Network} label="Sector" value={patient.sector || 'Sin Sector'} />
+            <InfoItem icon={FileText} label="RUT" value={patient.rut} />
         </div>
         
         {chronicDiagnoses.length > 0 && (

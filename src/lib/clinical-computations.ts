@@ -19,8 +19,10 @@ export const normalize = (s: string): string =>
  * Determina si un paciente tiene un diagnóstico específico basado en palabras clave y abreviaturas.
  * Incluye variantes comunes en Chile (HTA, DM2, DLP).
  */
-export function hasDiagnostic(patient: Patient, type: 'hta' | 'dm' | 'dlp' | 'ob' | 'smoke' | 'iam' | 'acv' | 'erc'): boolean {
-  const comorbidities = (patient.comorbidities || []).map(c => normalize(c));
+export function hasDiagnostic(patient: Patient, type: 'hta' | 'dm' | 'dlp' | 'ob' | 'smoke' | 'iam' | 'acv' | 'erc' | 'other_ecv'): boolean {
+  const comorbidities = (patient.comorbidities || [])
+    .map(c => normalize(c))
+    .filter(c => !c.includes('sin ') && !c.includes('no evaluado') && !c.includes('s/erc'));
   const fullText = comorbidities.join(' | ');
 
   const keywords: Record<string, string[]> = {
@@ -31,7 +33,8 @@ export function hasDiagnostic(patient: Patient, type: 'hta' | 'dm' | 'dlp' | 'ob
     smoke: ['tabaquismo', 'fumador', 'tabaco', 'cigarrillo'],
     iam: ['iam', 'infarto', 'miocardio', 'coronario'],
     acv: ['acv', 'ataque cerebrovascular', 'isquemico', 'hemorragico', 'stroke'],
-    erc: ['enfermedad renal', 'erc', 'irc', 'nefropatia']
+    erc: ['enfermedad renal', 'erc', 'irc', 'nefropatia'],
+    other_ecv: ['insuficiencia cardiaca', 'angina', 'periferica', 'estenosis', 'aneurisma', 'soplo', 'arritmia', 'fibrilacion', 'other_ecv', 'ecv']
   };
 
   return keywords[type].some(key => {
@@ -361,6 +364,25 @@ export function computeClinicalStatus(
     const nextControls = computeNextControls(newPatientData.riskLevel || 'Desconocido', dates);
     newPatientData.nextControls = { ...nextControls, updatedAt: new Date().toISOString() } as any;
   }
+
+  // 8. Campos adicionales REM P04
+  const lastFoot = getLatestEncounterWithValue(encounters, 'footEvaluation');
+  newPatientData.footEvaluation = lastFoot?.footEvaluation || null;
+  
+  const lastUlcer = encounters.find(e => e.activeUlcer === true);
+  newPatientData.activeUlcer = !!lastUlcer;
+  
+  const lastAmpu = encounters.find(e => e.vascularAmputation === true);
+  newPatientData.vascularAmputation = !!lastAmpu;
+  
+  const lastRetin = encounters.find(e => e.retinopatia === true);
+  newPatientData.retinopatia = !!lastRetin;
+  
+  const lastInsul = encounters.find(e => e.insulina === true);
+  newPatientData.insulina = !!lastInsul;
+
+  const lastRiesgo = sortedByDate.find(e => e.riesgoCardiovascular);
+  newPatientData.riesgoCardiovascular = lastRiesgo?.riesgoCardiovascular || null;
   
   return { updatedPatient: newPatientData };
 }

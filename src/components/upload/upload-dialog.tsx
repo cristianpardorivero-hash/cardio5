@@ -57,21 +57,13 @@ const getCell = (row: any, rowKeyMap: Map<string, string>, expectedHeader: strin
         "presion arterial diastolica": "Presión Arterial Diastólica",
         "medicamentos": "Medicamentos",
         "diabetes": "Diabetes",
-        "dm2": "Diabetes",
-        "dmt2": "Diabetes",
-        "diabet": "Diabetes",
         "hipertension": "Hipertensión",
-        "hta": "Hipertensión",
         "dislipidemia": "Dislipidemia",
         "obesidad": "Obesidad",
-        "tabaquismo": "Tabaquismo",
         "diagnosticos": "Diagnosticos",
         "fecha ultimo electrocardiograma": "Fecha Último Electrocardiograma",
         "fecha ultimo rac": "Fecha Último RAC",
-        "vigencia fondo ojo": "Vigencia Fondo Ojo",
         "colesterol-total": "Colesterol Total",
-        "colesterol hdl (mg/dl)": "Colesterol HDL",
-        "colesterol ldl (mg/dl)": "Colesterol LDL",
         "trigliceridos mg/dl": "Trigliceridos",
         "peso (kg)": "Peso",
         "talla (cm)": "Talla",
@@ -79,7 +71,23 @@ const getCell = (row: any, rowKeyMap: Map<string, string>, expectedHeader: strin
         "circunferencia de cintura (cms)": "Circunferencia Cintura",
         "estado nutricional": "Estado Nutricional",
         "sedentarismo": "Sedentarismo",
-        "sector": "Sector"
+        "sector": "Sector",
+        "vfg": "Velocidad de Filtración Glomerular (VFG)",
+        "erc": "Pauta de detección de Enfermedad Renal Crónica",
+        "etapa renal": "Pauta de detección de Enfermedad Renal Crónica",
+        "enfermedad renal": "Pauta de detección de Enfermedad Renal Crónica",
+        "iam": "Antecedentes de Infarto (IAM)",
+        "acv": "Accidente Cerebro Vascular Isquémico",
+        "acv hemorragico": "Accidente Cerebro Vascular Hemorragico",
+        "tabaco": "Tabaquismo",
+        "insulina": "Insulina",
+        "retinopatia diabetica": "Retinopatía Diabética",
+        "vigencia fondo ojo": "Vigencia Fondo de Ojo",
+        "albuminuria rac": "Razón Albúmina Creatinina (RAC)",
+        "resultado-hemoglobina-glicosilada": "Resultado-Hemoglobina-Glicosilada",
+        "colesterol ldl": "Colesterol LDL (mg/dl)",
+        "ulcera activa": "Ulcera Activa Pie Diabético",
+        "amputacion vascular": "Paciente Amputado Pie Diabético"
     };
 
     const targetKey = directMappings[normalizedExpected];
@@ -202,6 +210,7 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             presionSistolica: parseNumber(getCell(row, rowKeyMap, "Presión Arterial Sistólica")),
             presionDiastolica: parseNumber(getCell(row, rowKeyMap, "Presión Arterial Diastólica"), 200),
             resultadoHemoglobinaGlicosilada: parseNumber(getCell(row, rowKeyMap, "Resultado-Hemoglobina-Glicosilada"), 30),
+            velocidadFiltracionGlomerular: parseNumber(getCell(row, rowKeyMap, "VFG"), 200),
             riesgoCardiovascular: String(getCell(row, rowKeyMap, "Riesgo Cardiovascular") || "Desconocido"),
             
             // Antropometría y Metabolismo
@@ -217,6 +226,19 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             colesterolHDL: parseNumber(getCell(row, rowKeyMap, "Colesterol HDL")),
             colesterolLDL: parseNumber(getCell(row, rowKeyMap, "Colesterol LDL")),
             trigliceridos: parseNumber(getCell(row, rowKeyMap, "Trigliceridos")),
+
+            // Indicadores de Complicaciones y Renal (RAC/VFG)
+            racStatus: isAffirmative(getCell(row, rowKeyMap, "Razón Albúmina Creatinina (RAC)")),
+            racValue: parseNumber(getCell(row, rowKeyMap, "Razón Albúmina Creatinina (RAC)")), 
+            footEvaluation: String(getCell(row, rowKeyMap, "Evaluación del Pie Diabético") || ""),
+            activeUlcer: isAffirmative(getCell(row, rowKeyMap, "Ulcera Activa Pie Diabético")),
+            vascularAmputation: isAffirmative(getCell(row, rowKeyMap, "Paciente Amputado Pie Diabético")),
+            
+            // Tratamientos e Inyectables
+            insulina: isAffirmative(getCell(row, rowKeyMap, "Insulina")),
+            retinopatia: isAffirmative(getCell(row, rowKeyMap, "Retinopatía Diabética")),
+            vigenciaFondoOjo: String(getCell(row, rowKeyMap, "Vigencia Fondo de Ojo") || ""),
+
             // Fármacos Dinámicos
             medications: (() => {
                 const medsNormales = String(getCell(row, rowKeyMap, "Medicamentos") || "").split(',').map(m => m.trim()).filter(m => m !== '');
@@ -242,10 +264,19 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             hipertension: isAffirmative(getCell(row, rowKeyMap, "Hipertensión")) || isAffirmative(getCell(row, rowKeyMap, "Hipertension")),
             dislipidemia: isAffirmative(getCell(row, rowKeyMap, "Dislipidemia")),
             obesidad: isAffirmative(getCell(row, rowKeyMap, "Obesidad")),
-            diagnosticos: String(getCell(row, rowKeyMap, "Diagnosticos") || "").split(',').map(d => d.trim()).filter(d => d !== ''),
+            diagnosticos: (() => {
+                const diagList = String(getCell(row, rowKeyMap, "Diagnosticos") || "").split(',').map(d => d.trim()).filter(d => d !== '');
+                if (isAffirmative(getCell(row, rowKeyMap, "Antecedentes de Infarto (IAM)"))) diagList.push("IAM");
+                if (isAffirmative(getCell(row, rowKeyMap, "Accidente Cerebro Vascular Isquémico")) || 
+                    isAffirmative(getCell(row, rowKeyMap, "Accidente Cerebro Vascular Hemorragico"))) diagList.push("ACV");
+                if (isAffirmative(getCell(row, rowKeyMap, "Pauta de detección de Enfermedad Renal Crónica")) || 
+                    isAffirmative(getCell(row, rowKeyMap, "Nefropatía"))) diagList.push("ERC");
+                if (isAffirmative(getCell(row, rowKeyMap, "Tabaquismo"))) diagList.push("Tabaquismo");
+                if (isAffirmative(getCell(row, rowKeyMap, "Insuficiencia Cardíaca"))) diagList.push("Other_ECV");
+                return Array.from(new Set(diagList));
+            })(),
             fechaUltimoElectrocardiograma: parseDate(getCell(row, rowKeyMap, "Fecha Último Electrocardiograma")),
             fechaUltimoRAC: parseDate(getCell(row, rowKeyMap, "Fecha Último RAC")),
-            vigenciaFondoOjo: String(getCell(row, rowKeyMap, "Vigencia Fondo Ojo") || ""),
             patientName: rutFull.replace(/[0-9-Kk]/g, '').trim() || 'Paciente sin nombre',
             sexo: String(getCell(row, rowKeyMap, "Sexo") || 'No especificado'),
             edadAnos: parseNumber(getCell(row, rowKeyMap, "Edad")),
@@ -314,6 +345,15 @@ export function UploadDialog({ isOpen, onOpenChange }: UploadDialogProps) {
             comorbidities: updatedPatient.comorbidities || [],
             vigencias: updatedPatient.vigencias || {},
             nextControls: updatedPatient.nextControls || null,
+            lastVFG: updatedPatient.lastVFG || null,
+            lastLDL: updatedPatient.lastLDL || null,
+            // Nuevos campos para reporte rápido
+            footEvaluation: updatedPatient.footEvaluation || null,
+            activeUlcer: updatedPatient.activeUlcer || false,
+            vascularAmputation: updatedPatient.vascularAmputation || false,
+            retinopatia: updatedPatient.retinopatia || false,
+            insulina: updatedPatient.insulina || false,
+            riesgoCardiovascular: updatedPatient.riesgoCardiovascular || null,
         };
 
         // Calcular operaciones: Metadata(1) + PII(1) + Clinical(1) + Atenciones(N)

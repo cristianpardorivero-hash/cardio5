@@ -39,6 +39,13 @@ export const patientClinicalSummarySchema = z.object({
   lastVFG: z.object({ value: z.number(), date: z.string() }).optional().nullable(),
   lastLDL: z.object({ value: z.number(), date: z.string() }).optional().nullable(),
   nextControls: z.any().optional(),
+  // Campos REM P04 para agregación rápida
+  footEvaluation: z.string().optional().nullable(),
+  activeUlcer: z.boolean().optional().nullable(),
+  vascularAmputation: z.boolean().optional().nullable(),
+  retinopatia: z.boolean().optional().nullable(),
+  insulina: z.boolean().optional().nullable(),
+  riesgoCardiovascular: z.string().optional().nullable(),
 });
 
 export const patientMetadataSchema = z.object({
@@ -69,6 +76,13 @@ export const patientSchema = patientMetadataSchema.extend({
   imc: z.number().optional().nullable(),
   nextControls: z.any().optional(),
   sector: z.enum(['Azul', 'Rojo', 'Amarillo', 'Sin Sector']).optional().nullable(),
+  // Campos REM P04 para agregación rápida
+  footEvaluation: z.string().optional().nullable(),
+  activeUlcer: z.boolean().optional().nullable(),
+  vascularAmputation: z.boolean().optional().nullable(),
+  retinopatia: z.boolean().optional().nullable(),
+  insulina: z.boolean().optional().nullable(),
+  riesgoCardiovascular: z.string().optional().nullable(),
 });
 
 export const encounterSchema = z.object({
@@ -110,6 +124,17 @@ export const encounterSchema = z.object({
   patientName: z.string().optional().nullable(),
   sexo: z.string().optional().nullable(),
   edadAnos: z.number().optional().nullable(),
+  // Nuevos indicadores REM P04
+  racStatus: z.boolean().optional().nullable(),
+  racValue: z.number().optional().nullable(),
+  footEvaluation: z.string().optional().nullable(),
+  footEvaluationDate: z.string().optional().nullable(),
+  activeUlcer: z.boolean().optional().nullable(),
+  vascularAmputation: z.boolean().optional().nullable(),
+  insulina: z.boolean().optional().nullable(),
+  otrosInyectables: z.boolean().optional().nullable(),
+  retinopatia: z.boolean().optional().nullable(),
+  fondoOjoNormal: z.boolean().optional().nullable(),
 });
 
 export const appointmentSchema = z.object({

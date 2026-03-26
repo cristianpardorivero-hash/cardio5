@@ -12,7 +12,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import {
     Heart, Weight, Ruler, BarChart3, Droplets, TestTube2, TestTube, 
-    Thermometer, Beaker, Filter, Scaling, Stethoscope, Pill
+    Thermometer, Beaker, Filter, Scaling, Stethoscope, Pill, Activity
 } from "lucide-react";
 import { motion } from "framer-motion";
 
@@ -90,19 +90,16 @@ export function EncounterCard({ encounter, index = 0 }: EncounterCardProps) {
       </CardHeader>
       <CardContent className="space-y-6">
         <div>
-            <h4 className="font-black text-[10px] uppercase tracking-widest text-muted-foreground mb-4 border-b pb-1">Métricas Vitales</h4>
+            <h4 className="font-black text-[10px] uppercase tracking-widest text-muted-foreground mb-4 border-b pb-1">Métricas Vitales e Índices Biofísicos</h4>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <InfoItem icon={Weight} label="Peso" value={encounter.pesoKg} unit="kg" />
                 <InfoItem icon={Ruler} label="Talla" value={encounter.tallaCm} unit="cm" />
                 <InfoItem icon={BarChart3} label="IMC" value={encounter.imc?.toFixed(1)} />
                 <InfoItem icon={Ruler} label="Circ. Cintura" value={(encounter as any).circunferenciaCintura} unit="cm" />
-                <InfoItem
-                  icon={Heart}
-                  label="Presión Arterial"
-                  value={encounter.presionSistolica && encounter.presionDiastolica ? `${encounter.presionSistolica}/${encounter.presionDiastolica}` : undefined}
-                  unit="mmHg"
-                />
+                <InfoItem icon={Heart} label="Presión Arterial" value={encounter.presionSistolica && encounter.presionDiastolica ? `${encounter.presionSistolica}/${encounter.presionDiastolica}` : undefined} unit="mmHg" />
                 <InfoItem icon={Thermometer} label="Glicemia" value={encounter.glicemia} unit="mg/dL" />
+                <InfoItem icon={Activity} label="Est. Nutricional" value={(encounter as any).estadoNutricional} />
+                <InfoItem icon={Activity} label="Sedentarismo" value={(encounter as any).sedentarismo} />
             </div>
         </div>
 

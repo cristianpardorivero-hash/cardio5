@@ -176,11 +176,11 @@ export function RemP4Client({ patients }: RemP4ClientProps) {
                     </div>
                     <CardContent className="p-0">
                         <ScrollArea className="w-full">
-                            <Table className="border-collapse">
-                                <TableHeader className="bg-muted/80 sticky top-0 z-30">
+                            <Table className="border-collapse border border-slate-300">
+                                <TableHeader className="bg-muted/80 sticky top-0 z-30 border-b-2 border-slate-400">
                                     <TableRow>
-                                        <TableHead rowSpan={2} className="min-w-[300px] border-r border-b-2 font-black uppercase text-[10px] bg-background">Indicador / Concepto</TableHead>
-                                        <TableHead colSpan={3} className="text-center border-l-2 border-b-2 font-black uppercase text-[10px] bg-primary/10">Total Nacional</TableHead>
+                                        <TableHead rowSpan={2} colSpan={2} className="min-w-[300px] border-r border-b-2 font-black uppercase text-[10px] bg-background">Indicador / Concepto</TableHead>
+                                        <TableHead colSpan={3} className="text-center border-l-2 border-b-2 font-black uppercase text-[10px] bg-primary/10 border-slate-400">Total Nacional</TableHead>
                                         {ageGroups.map((ageGroup) => (
                                             <TableHead key={ageGroup} colSpan={3} className="text-center border-l-2 border-b-2 font-black uppercase text-[10px]">
                                                 {ageGroup}
@@ -201,21 +201,78 @@ export function RemP4Client({ patients }: RemP4ClientProps) {
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {Object.entries(section).map(([label, data]) => (
-                                        <TableRow key={label} className="hover:bg-accent/5 transition-colors">
-                                            <TableCell className="font-bold text-xs sticky left-0 bg-background/95 z-10 border-r min-w-[300px] shadow-[2px_0_5px_rgba(0,0,0,0.05)]">
-                                                {label}
-                                            </TableCell>
-                                            <TableCell className="text-center font-black border-l bg-primary/5 text-primary">{data.total.hombres + data.total.mujeres}</TableCell>
-                                            <TableCell className="text-center border-l text-[10px] bg-primary/5">{data.total.hombres}</TableCell>
-                                            <TableCell className="text-center border-l text-[10px] bg-primary/5">{data.total.mujeres}</TableCell>
-                                            {ageGroups.map(ageGroup => (
-                                                <React.Fragment key={ageGroup}>
-                                                    {renderCell(data.byAge[ageGroup].hombres, data.byAge[ageGroup].mujeres)}
-                                                </React.Fragment>
-                                            ))}
-                                        </TableRow>
-                                    ))}
+                                    {Object.entries(section).map(([fullLabel, data], index, entries) => {
+                                        const parts = fullLabel.split('|');
+                                        const isGrouped = parts.length > 1;
+                                        const categoryLabel = isGrouped ? parts[0] : null;
+                                        const indicatorLabel = isGrouped ? parts[1] : fullLabel;
+
+                                        // Lógica de rowSpan para agrupaciones con '|'
+                                        let categoryHeader = null;
+                                        let rowSpanCount = 0;
+                                        let isFirstInGroup = false;
+
+                                        if (isGrouped) {
+                                            // Solo buscar el inicio del grupo CONTIGUO
+                                            const isPrevSame = index > 0 && entries[index-1][0].startsWith(categoryLabel + '|');
+                                            isFirstInGroup = !isPrevSame;
+                                            
+                                            if (isFirstInGroup) {
+                                                categoryHeader = categoryLabel;
+                                                // Contar cuántos elementos CONTIGUOS hay
+                                                for (let i = index; i < entries.length; i++) {
+                                                    if (entries[i][0].startsWith(categoryLabel + '|')) {
+                                                        rowSpanCount++;
+                                                    } else {
+                                                        break;
+                                                    }
+                                                }
+                                            }
+                                        } else if (id === 'A') {
+                                            // Mantener lógica específica para Sección A si no usa '|'
+                                            if (index === 1) {
+                                                categoryHeader = "Clasificación del Riesgo Cardiovascular";
+                                                rowSpanCount = 3;
+                                                isFirstInGroup = true;
+                                            } else if (index === 4) {
+                                                categoryHeader = "Personas bajo control según patología y factores de riesgo (existencia)";
+                                                rowSpanCount = 8;
+                                                isFirstInGroup = true;
+                                            }
+                                        }
+
+                                        return (
+                                            <TableRow key={fullLabel} className="hover:bg-accent/5 transition-colors">
+                                                {(categoryHeader || (isGrouped && !isFirstInGroup) || (id === 'A' && index > 0 && index < 4) || (id === 'A' && index > 4)) ? (
+                                                    isFirstInGroup && (
+                                                        <TableCell 
+                                                            rowSpan={rowSpanCount} 
+                                                            className="font-black text-[9px] uppercase border-r-2 bg-muted/20 text-slate-500 w-[120px] text-center"
+                                                        >
+                                                            {categoryHeader}
+                                                        </TableCell>
+                                                    )
+                                                ) : (
+                                                    // Celda vacía para mantener alineación en filas sin categoría
+                                                    <TableCell className="border-r-2 bg-muted/5 w-[120px]" />
+                                                )}
+                                                
+                                                <TableCell 
+                                                    className={`font-semibold text-xs sticky left-0 bg-background/95 z-10 border-r min-w-[200px] shadow-[2px_0_5px_rgba(0,0,0,0.05)]`}
+                                                >
+                                                    {indicatorLabel}
+                                                </TableCell>
+                                                <TableCell className="text-center font-black border-l bg-primary/5 text-primary">{data.total.hombres + data.total.mujeres}</TableCell>
+                                                <TableCell className="text-center border-l text-[10px] bg-primary/5">{data.total.hombres}</TableCell>
+                                                <TableCell className="text-center border-l text-[10px] bg-primary/5">{data.total.mujeres}</TableCell>
+                                                {ageGroups.map(ageGroup => (
+                                                    <React.Fragment key={ageGroup}>
+                                                        {renderCell(data.byAge[ageGroup].hombres, data.byAge[ageGroup].mujeres)}
+                                                    </React.Fragment>
+                                                ))}
+                                            </TableRow>
+                                        );
+                                    })}
                                 </TableBody>
                             </Table>
                         </ScrollArea>

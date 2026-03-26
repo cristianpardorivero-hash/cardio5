@@ -60,7 +60,7 @@ export function PatientQuickViewSheet({ patient, isOpen, onOpenChange }: Patient
                 </div>
                 <SheetTitle className="text-2xl font-black leading-tight">{patient.nombre}</SheetTitle>
                 <SheetDescription className="flex flex-col gap-1 mt-2 font-medium">
-                    <span className="flex items-center gap-2"><FileText className="h-3 w-3" /> RUT: {patient.id}</span>
+                    <span className="flex items-center gap-2"><FileText className="h-3 w-3" /> RUT: {patient.rut || patient.id}</span>
                     <span className="flex items-center gap-2"><CalendarDays className="h-3 w-3" /> Edad: {patient.edadAnos || 'N/A'} años</span>
                 </SheetDescription>
             </SheetHeader>
