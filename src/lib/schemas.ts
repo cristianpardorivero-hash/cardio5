@@ -35,18 +35,21 @@ export const patientClinicalSummarySchema = z.object({
     rac: vigenciaStatusSchema.optional(),
     fondoOjo: vigenciaStatusSchema.optional(),
     vfg: vigenciaStatusSchema.optional(),
+    pieDiabetico: vigenciaStatusSchema.optional(),
+    curacion: vigenciaStatusSchema.optional(),
   }).optional(),
   lastVFG: z.object({ value: z.number(), date: z.string() }).optional().nullable(),
   lastLDL: z.object({ value: z.number(), date: z.string() }).optional().nullable(),
   nextControls: z.any().optional(),
   // Campos REM P04 para agregación rápida
-  footEvaluation: z.string().optional().nullable(),
-  activeUlcer: z.boolean().optional().nullable(),
-  vascularAmputation: z.boolean().optional().nullable(),
   retinopatia: z.boolean().optional().nullable(),
   insulina: z.boolean().optional().nullable(),
   riesgoCardiovascular: z.string().optional().nullable(),
+  footEvaluation: z.string().optional().nullable(),
+  activeUlcer: z.boolean().optional().nullable(),
+  vascularAmputation: z.boolean().optional().nullable(),
 });
+
 
 export const patientMetadataSchema = z.object({
   id: z.string(),
@@ -77,12 +80,12 @@ export const patientSchema = patientMetadataSchema.extend({
   nextControls: z.any().optional(),
   sector: z.enum(['Azul', 'Rojo', 'Amarillo', 'Sin Sector']).optional().nullable(),
   // Campos REM P04 para agregación rápida
-  footEvaluation: z.string().optional().nullable(),
-  activeUlcer: z.boolean().optional().nullable(),
-  vascularAmputation: z.boolean().optional().nullable(),
   retinopatia: z.boolean().optional().nullable(),
   insulina: z.boolean().optional().nullable(),
   riesgoCardiovascular: z.string().optional().nullable(),
+  footEvaluation: z.string().optional().nullable(),
+  activeUlcer: z.boolean().optional().nullable(),
+  vascularAmputation: z.boolean().optional().nullable(),
 });
 
 export const encounterSchema = z.object({
@@ -109,9 +112,12 @@ export const encounterSchema = z.object({
   glicemia: z.number().optional().nullable(),
   velocidadFiltracionGlomerular: z.number().optional().nullable(),
   razonAlbuminaCreatinina: z.number().optional().nullable(),
+  creatinina: z.number().optional().nullable(),
+  albumina: z.number().optional().nullable(),
   fechaUltimoElectrocardiograma: z.string().optional().nullable(),
   fechaUltimoRAC: z.string().optional().nullable(),
   vigenciaFondoOjo: z.string().optional().nullable(),
+  fechaCuracion: z.string().optional().nullable(),
   diagnosticos: z.array(z.string()).optional(),
   medications: z.array(z.string()).optional(),
   riesgoCardiovascular: z.string().optional().nullable(),
@@ -127,14 +133,13 @@ export const encounterSchema = z.object({
   // Nuevos indicadores REM P04
   racStatus: z.boolean().optional().nullable(),
   racValue: z.number().optional().nullable(),
-  footEvaluation: z.string().optional().nullable(),
-  footEvaluationDate: z.string().optional().nullable(),
-  activeUlcer: z.boolean().optional().nullable(),
-  vascularAmputation: z.boolean().optional().nullable(),
   insulina: z.boolean().optional().nullable(),
   otrosInyectables: z.boolean().optional().nullable(),
   retinopatia: z.boolean().optional().nullable(),
-  fondoOjoNormal: z.boolean().optional().nullable(),
+  footEvaluation: z.string().optional().nullable(),
+  activeUlcer: z.boolean().optional().nullable(),
+  vascularAmputation: z.boolean().optional().nullable(),
+  rawImportData: z.record(z.any()).optional(),
 });
 
 export const appointmentSchema = z.object({
@@ -174,7 +179,9 @@ export const importBatchSchema = z.object({
   userId: z.string().optional().nullable(),
   createdAt: z.any(),
   status: z.enum(['Procesando', 'Terminado', 'Fallido']),
+  type: z.string().optional().nullable(),
   totalRows: z.number().optional().nullable(),
+
   processedRows: z.number().optional().nullable(),
   errorCount: z.number().optional().nullable(),
   notes: z.string().optional().nullable(),

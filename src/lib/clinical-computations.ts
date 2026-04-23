@@ -1,6 +1,6 @@
 'use client';
 
-import type { Patient, Encounter, ClinicalRules, StaffType } from './types';
+import type { Patient, Encounter, ClinicalRules, StaffType, PatientClinicalSummary } from './types';
 import { add, isAfter, startOfDay, differenceInDays, isBefore, subMonths } from 'date-fns';
 
 /**
@@ -41,10 +41,10 @@ export function hasDiagnostic(patient: Patient, type: 'hta' | 'dm' | 'dlp' | 'ob
     // Para palabras cortas como 'dm', 'erc' o 'hta', buscamos coincidencia exacta o con delimitadores
     if (key.length <= 3) {
       const regex = new RegExp(`(^|[^a-z0-9])${key}([^a-z0-9]|$)`, 'i');
-      return comorbidities.some(c => regex.test(c));
+      return comorbidities.some(c => regex.test(c) && !(type === 'dm' && c.includes('prediabet')));
     }
     // Para frases o palabras largas, buscamos inclusión parcial
-    return comorbidities.some(c => c.includes(key));
+    return comorbidities.some(c => c.includes(key) && !(type === 'dm' && c.includes('prediabet')));
   });
 }
 
@@ -208,6 +208,27 @@ function getLatestEncounterWithValue<K extends keyof Encounter>(
     .sort((a, b) => new Date(b.fechaAtencion).getTime() - new Date(a.fechaAtencion).getTime())[0];
 }
 
+function getMaxDate(dates: (string | null | undefined)[]): string | null {
+    const hasVigente = dates.some(d => String(d || "").includes("Vigente"));
+    
+    const validDates = dates
+        .map(d => parseDateRobust(d))
+        .filter((d): d is Date => d !== null);
+    
+    if (validDates.length === 0) return hasVigente ? "Vigente" : null;
+    
+    // Si hay un "Vigente" manual, lo respetamos como el dato más actual a menos que tengamos una fecha explícita muy nueva (ej: del año de simulación)
+    const maxDate = new Date(Math.max(...validDates.map(d => d.getTime())));
+    const maxDateStr = maxDate.toISOString().split('T')[0];
+
+    // Si la fecha encontrada es más vieja que 12 meses pero dice "Vigente", priorizamos el string "Vigente"
+    if (hasVigente && isBefore(maxDate, subMonths(SIMULATION_DATE, 12))) {
+        return "Vigente";
+    }
+
+    return maxDateStr;
+}
+
 function computeVigencia(lastDateStr: string | null | undefined, monthsVigencia: number, simulationDate: Date) {
     if (!lastDateStr) return { status: 'Sin Registro' as const, dueDate: null };
     
@@ -239,20 +260,24 @@ function computeVigencia(lastDateStr: string | null | undefined, monthsVigencia:
 export function computeClinicalStatus(
     patient: Patient, 
     encounters: Encounter[], 
-    rules: ClinicalRules
+    rules: ClinicalRules,
+    existingSummary?: PatientClinicalSummary
 ): { updatedPatient: Patient } {
 
   const newPatientData = { ...patient };
 
   // 1. Agregación de Comorbilidades y Medicamentos PRIMERO
-  const comorbiditiesSet = new Set<string>();
-  const medsSet = new Set<string>();
+  const comorbiditiesSet = new Set<string>(existingSummary?.comorbidities || []);
+  const medsSet = new Set<string>(existingSummary?.medications || []);
   
   encounters.forEach(e => {
-    if (e.diabetes) comorbiditiesSet.add('Diabetes');
-    if (e.hipertension) comorbiditiesSet.add('Hipertensión');
-    if (e.dislipidemia) comorbiditiesSet.add('Dislipidemia');
-    if (e.obesidad) comorbiditiesSet.add('Obesidad');
+    // Manejar casos donde el valor guardado es el string "no" o "false" (legacy)
+    const isTruthy = (val: any) => val && String(val).toLowerCase() !== 'no' && String(val).toLowerCase() !== 'false';
+    
+    if (isTruthy(e.diabetes)) comorbiditiesSet.add('Diabetes');
+    if (isTruthy(e.hipertension)) comorbiditiesSet.add('Hipertensión');
+    if (isTruthy(e.dislipidemia)) comorbiditiesSet.add('Dislipidemia');
+    if (isTruthy(e.obesidad)) comorbiditiesSet.add('Obesidad');
     e.diagnosticos?.forEach(d => {
       const cleanD = String(d || "").trim();
       if (cleanD) comorbiditiesSet.add(cleanD);
@@ -309,6 +334,8 @@ export function computeClinicalStatus(
         goal: `<${meta}%`, 
         date: lastHba1c.fechaAtencion 
     };
+  } else if (existingSummary?.compensationDM2) {
+    newPatientData.compensationDM2 = existingSummary.compensationDM2;
   } else {
     newPatientData.compensationDM2 = { status: 'Sin Datos', isIndividualized: false };
   }
@@ -331,6 +358,8 @@ export function computeClinicalStatus(
         goal: `<${meta.pas}/${meta.pad}`, 
         date: lastPA.fechaAtencion 
     };
+  } else if (existingSummary?.compensationHTA) {
+    newPatientData.compensationHTA = existingSummary.compensationHTA;
   } else {
     newPatientData.compensationHTA = { status: 'Sin Datos', isIndividualized: false };
   }
@@ -338,24 +367,52 @@ export function computeClinicalStatus(
   // Add latest VFG and LDL values
   newPatientData.lastVFG = (() => {
       const e = getLatestEncounterWithValue(encounters, 'velocidadFiltracionGlomerular');
-      return e ? { value: e.velocidadFiltracionGlomerular!, date: e.fechaAtencion } : null;
+      if (e) return { value: e.velocidadFiltracionGlomerular!, date: e.fechaAtencion };
+      return existingSummary?.lastVFG || null;
   })();
   newPatientData.lastLDL = (() => {
       const e = getLatestEncounterWithValue(encounters, 'colesterolLDL');
-      return e ? { value: e.colesterolLDL!, date: e.fechaAtencion } : null;
+      if (e) return { value: e.colesterolLDL!, date: e.fechaAtencion };
+      return existingSummary?.lastLDL || null;
   })();
 
-  // 6. Vigencias de Exámenes
-  const lastECG = getLatestEncounterWithValue(encounters, 'fechaUltimoElectrocardiograma');
-  const lastRAC = getLatestEncounterWithValue(encounters, 'fechaUltimoRAC');
+  // 6. Vigencias de Exámenes (Optimizado para consolidar fechas de múltiples orígenes)
+  // ECG: Considerar tanto la fecha explícita de vigencia como registros de procedimiento ECG
+  const ecgDates = encounters
+    .filter(e => e.fechaUltimoElectrocardiograma)
+    .map(e => e.fechaUltimoElectrocardiograma);
+  const lastECGDate = getMaxDate(ecgDates);
+
+  // RAC: Consolidar todas las fuentes posibles de fechas
+  const racDates = encounters
+    .filter(e => e.fechaUltimoRAC || e.razonAlbuminaCreatinina || e.racStatus === true)
+    .map(e => e.fechaUltimoRAC || e.fechaAtencion);
+  const lastRACDate = getMaxDate(racDates);
+
+  // Fondo Ojo: Consolidar fechas explícitas y atenciones donde se mencionó FO
+  const foDates = encounters
+    .filter(e => e.vigenciaFondoOjo || e.retinopatia === true)
+    .map(e => e.vigenciaFondoOjo || e.fechaAtencion);
+  const lastFODate = getMaxDate(foDates);
+
   const lastVFG = getLatestEncounterWithValue(encounters, 'velocidadFiltracionGlomerular');
-  const lastFO = sortedByDate.find(e => (e.vigenciaFondoOjo && e.vigenciaFondoOjo !== ''));
+  const lastCuracion = getLatestEncounterWithValue(encounters, 'fechaCuracion');
+  const lastFootE = sortedByDate.find(e => (e.footEvaluation && e.footEvaluation !== ''));
+
+  newPatientData.footEvaluation = lastFootE?.footEvaluation || existingSummary?.footEvaluation || null;
+
+  const mergeVigencia = (current: any, existing: any) => {
+      if (current && current.status !== 'Sin Registro') return current;
+      return existing || { status: 'Sin Registro', lastDate: null, dueDate: null };
+  };
 
   newPatientData.vigencias = {
-    ecg: computeVigencia(lastECG?.fechaUltimoElectrocardiograma, rules.vigencias.ecgMeses, SIMULATION_DATE),
-    rac: computeVigencia(lastRAC?.fechaUltimoRAC || lastRAC?.fechaAtencion, rules.vigencias.racMeses, SIMULATION_DATE),
-    vfg: computeVigencia(lastVFG?.fechaAtencion, 12, SIMULATION_DATE),
-    fondoOjo: computeVigencia(lastFO?.vigenciaFondoOjo || lastFO?.fechaAtencion, rules.vigencias.fondoOjoMeses, SIMULATION_DATE),
+    ecg: mergeVigencia(computeVigencia(lastECGDate, rules.vigencias.ecgMeses, SIMULATION_DATE), existingSummary?.vigencias?.ecg),
+    rac: mergeVigencia(computeVigencia(lastRACDate, rules.vigencias.racMeses, SIMULATION_DATE), existingSummary?.vigencias?.rac),
+    vfg: mergeVigencia(computeVigencia(lastVFG?.fechaAtencion, 12, SIMULATION_DATE), existingSummary?.vigencias?.vfg),
+    fondoOjo: mergeVigencia(computeVigencia(lastFODate, rules.vigencias.fondoOjoMeses, SIMULATION_DATE), existingSummary?.vigencias?.fondoOjo),
+    pieDiabetico: mergeVigencia(computeVigencia(lastFootE?.fechaAtencion, 12, SIMULATION_DATE), existingSummary?.vigencias?.pieDiabetico),
+    curacion: mergeVigencia(computeVigencia(lastCuracion?.fechaCuracion, 1, SIMULATION_DATE), existingSummary?.vigencias?.curacion),
   };
 
   // 7. Controles de Seguimiento
@@ -366,15 +423,6 @@ export function computeClinicalStatus(
   }
 
   // 8. Campos adicionales REM P04
-  const lastFoot = getLatestEncounterWithValue(encounters, 'footEvaluation');
-  newPatientData.footEvaluation = lastFoot?.footEvaluation || null;
-  
-  const lastUlcer = encounters.find(e => e.activeUlcer === true);
-  newPatientData.activeUlcer = !!lastUlcer;
-  
-  const lastAmpu = encounters.find(e => e.vascularAmputation === true);
-  newPatientData.vascularAmputation = !!lastAmpu;
-  
   const lastRetin = encounters.find(e => e.retinopatia === true);
   newPatientData.retinopatia = !!lastRetin;
   

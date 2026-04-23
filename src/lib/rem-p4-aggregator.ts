@@ -91,107 +91,94 @@ const checkRule = (p: Patient, age: number, isHTA: boolean, isDM: boolean, indic
     case 'diag_acv': return hasDiagnostic(p, 'acv');
     case 'diag_other_ecv': return hasDiagnostic(p, 'other_ecv');
 
-    // SECCIÓN B: Metas (Sólo si el dato es previo o igual al corte)
+    // SECCIÓN B: Metas
     case 'comp_hta_140': 
-      return isHTA && age < 80 && isDataValid(p.compensationHTA?.date) && p.compensationHTA?.status === 'Compensado' && (p.compensationHTA.value || 0) < 140;
+      return isHTA && age < 80 && isDataValid(p.compensationHTA?.date) && (p.compensationHTA?.value || 0) < 140;
     case 'comp_hta_150':
-      return isHTA && age >= 80 && isDataValid(p.compensationHTA?.date) && p.compensationHTA?.status === 'Compensado' && (p.compensationHTA.value || 0) < 150;
+      return isHTA && age >= 80 && isDataValid(p.compensationHTA?.date) && (p.compensationHTA?.value || 0) < 150;
     case 'comp_dm_7':
-      return isDM && age < 80 && isDataValid(p.compensationDM2?.date) && p.compensationDM2?.status === 'Compensado' && (p.compensationDM2.value || 0) < 7;
+      return isDM && age < 80 && isDataValid(p.compensationDM2?.date) && (p.compensationDM2?.value || 0) < 7;
     case 'comp_dm_8':
-      return isDM && age >= 80 && isDataValid(p.compensationDM2?.date) && p.compensationDM2?.status === 'Compensado' && (p.compensationDM2.value || 0) < 8;
+      return isDM && age >= 80 && isDataValid(p.compensationDM2?.date) && (p.compensationDM2?.value || 0) < 8;
     case 'comp_ldl_70':
-      return p.riskLevel === 'Alto' && isDataValid(p.lastLDL?.date) && p.lastLDL?.value != null && p.lastLDL.value < 70;
-    case 'comp_ldl_100':
-      return p.riskLevel === 'Moderado' && isDataValid(p.lastLDL?.date) && p.lastLDL?.value != null && p.lastLDL.value < 100;
-    
-    // SECCIÓN C: Seguimiento (Vigencia relativa al corte)
-    case 'rac_vigente': 
-      return isDataValid(p.vigencias?.rac?.lastDate) && !isBefore(new Date(p.vigencias!.rac!.dueDate!), asOfDate);
-    case 'fo_vigente':
-      return isDataValid(p.vigencias?.fondoOjo?.lastDate) && !isBefore(new Date(p.vigencias!.fondoOjo!.dueDate!), asOfDate);
-    case 'ecg_vigente':
-      return isDataValid(p.vigencias?.ecg?.lastDate) && !isBefore(new Date(p.vigencias!.ecg!.dueDate!), asOfDate);
-    case 'vfg_vigente':
-      return isDataValid(p.vigencias?.vfg?.lastDate) && !isBefore(new Date(p.vigencias!.vfg!.dueDate!), asOfDate);
-    case 'smoke_screening':
-      return isDataValid(p.lastEncounterDate);
-    case 'diag_hta_dm2':
-      return isHTA && isDM;
-    case 'diag_erc_vfg':
-      return hasDiagnostic(p, 'erc') || 
-             history.some(e => e.racStatus === true) || 
-             (isDataValid(p.lastVFG?.date) && (p.lastVFG?.value || 0) < 60);
-    case 'meta_dm2_insulina':
-      return p.medications?.some(m => normalize(m).includes('insulina')) || 
-             history.some(e => e.insulina === true);
-    // SECCIÓN C: Seguimiento Detallado
-    case 'vfg_rac_both':
-      return isDataValid(p.vigencias?.vfg?.lastDate) && isDataValid(p.vigencias?.rac?.lastDate);
-    case 'insulin_use':
-      return isDM && (p.medications?.some(m => normalize(m).includes('insulina')) || false);
-    case 'hba1c_severe':
-      return isDM && isDataValid(p.compensationDM2?.date) && (p.compensationDM2?.value || 0) >= 9;
-    case 'imc_overweight':
-      if (p.imc === null || p.imc === undefined) return false;
-      return (age < 65) ? (p.imc >= 25 && p.imc < 30) : (p.imc >= 28 && p.imc < 32);
-    case 'imc_obesity':
-      if (p.imc === null || p.imc === undefined) return false;
-      return (age < 65) ? (p.imc >= 30) : (p.imc >= 32);
-    case 'asa_use_other': return hasDiagnostic(p, 'other_ecv') && checkASA(p);
-    case 'asa_use_iam': return hasDiagnostic(p, 'iam') && checkASA(p);
-    case 'asa_use_acv': return hasDiagnostic(p, 'acv') && checkASA(p);
-    case 'statin_use_other': return hasDiagnostic(p, 'other_ecv') && checkStatin(p);
-    case 'statin_use_iam': return hasDiagnostic(p, 'iam') && checkStatin(p);
-    case 'statin_use_acv': return hasDiagnostic(p, 'acv') && checkStatin(p);
-    case 'smoke_iam': return hasDiagnostic(p, 'iam') && (p.comorbidities?.some(c => normalize(c).includes('tabaquismo')) || false);
-    case 'smoke_acv': return hasDiagnostic(p, 'acv') && (p.comorbidities?.some(c => normalize(c).includes('tabaquismo')) || false);
-    case 'meta_dm2_triple':
-      const hba1cOk = age < 80 ? (p.compensationDM2?.value || 0) < 7 : (p.compensationDM2?.value || 0) < 8;
-      const paOk = age < 80 ? (p.compensationHTA?.value || 0) < 140 : (p.compensationHTA?.value || 0) < 150;
-      const ldlOk = (p.lastLDL?.value || 1000) < 70;
-      return isDM && hba1cOk && paOk && ldlOk && isDataValid(p.compensationDM2?.date) && isDataValid(p.compensationHTA?.date) && isDataValid(p.lastLDL?.date);
-    case 'smoke_current':
-      return (p.comorbidities?.some(c => normalize(c).includes('tabaquismo')) || false);
+      return p.riskLevel === 'Alto' && isDataValid(p.lastLDL?.date) && (p.lastLDL?.value || 1000) < 70;
 
-    case 'dm_rac_vig': return isDM && isDataValid(p.vigencias?.rac?.lastDate);
-    case 'dm_vfg_vig': return isDM && isDataValid(p.vigencias?.vfg?.lastDate);
-    case 'dm_both_vig': return isDM && isDataValid(p.vigencias?.vfg?.lastDate) && isDataValid(p.vigencias?.rac?.lastDate);
-    case 'dm_fo_vig': return isDM && isDataValid(p.vigencias?.fondoOjo?.lastDate);
-    case 'dm_podology': return isDM && (!!p.footEvaluation || history.some(e => !!e.footEvaluation));
-    case 'dm_ecg_vig': return isDM && isDataValid(p.vigencias?.ecg?.lastDate);
-    case 'dm_insulin': return isDM && checkInsulin(p, history);
-    case 'dm_insulin_meta': 
+    // SECCIÓN B Extra: Tratamientos y Estilo de Vida
+    case 'asa_use_other': return hasDiagnostic(p, 'other_ecv') && checkASA(p);
+    case 'statin_use_other': return hasDiagnostic(p, 'other_ecv') && checkStatin(p);
+    case 'asa_use_iam': return hasDiagnostic(p, 'iam') && checkASA(p);
+    case 'statin_use_iam': return hasDiagnostic(p, 'iam') && checkStatin(p);
+    case 'smoke_iam': return hasDiagnostic(p, 'iam') && (p.comorbidities?.some(c => normalize(c).includes('tabaquismo')) || false);
+    case 'asa_use_acv': return hasDiagnostic(p, 'acv') && checkASA(p);
+    case 'statin_use_acv': return hasDiagnostic(p, 'acv') && checkStatin(p);
+    case 'smoke_acv': return hasDiagnostic(p, 'acv') && (p.comorbidities?.some(c => normalize(c).includes('tabaquismo')) || false);
+
+
+    // SECCIÓN C: Seguimiento (Diabetes)
+    case 'rac_vigente': 
+      return isDM && isDataValid(p.vigencias?.rac?.lastDate);
+    case 'vfg_vigente': 
+      return isDM && isDataValid(p.vigencias?.vfg?.lastDate);
+    case 'vfg_rac_both': 
+      return isDM && isDataValid(p.vigencias?.vfg?.lastDate) && isDataValid(p.vigencias?.rac?.lastDate);
+    case 'fo_vigente': 
+      return isDM && isDataValid(p.vigencias?.fondoOjo?.lastDate);
+    case 'podology_vigente': 
+      return isDM && (!!p.footEvaluation && p.footEvaluation !== "N/A");
+    case 'ecg_vigente': 
+      return isDM && isDataValid(p.vigencias?.ecg?.lastDate);
+    case 'insulin_use': 
+      return isDM && checkInsulin(p, history);
+    case 'dm_insulin_meta': {
       const metaHb = age < 80 ? 7 : 8;
-      return isDM && checkInsulin(p, history) && (p.compensationDM2?.value || 10) < metaHb && isDataValid(p.compensationDM2?.date);
-    case 'dm_hba1c_9': return isDM && (p.compensationDM2?.value || 0) >= 9 && isDataValid(p.compensationDM2?.date);
-    case 'dm_smoke': return isDM && (p.comorbidities?.some(c => normalize(c).includes('tabaquismo')) || false);
-    case 'dm_erc_ieca':
+      const isCompensated = (p.compensationDM2?.value || 10) < metaHb && isDataValid(p.compensationDM2?.date);
+      return isDM && checkInsulin(p, history) && isCompensated;
+    }
+    case 'hba1c_severe': 
+      return isDM && (p.compensationDM2?.value || 0) >= 9 && isDataValid(p.compensationDM2?.date);
+    case 'dm_smoke': 
+      return isDM && (p.comorbidities?.some(c => normalize(c).includes('tabaquismo')) || false);
+    case 'dm_erc_ieca': {
       const hasERC = hasDiagnostic(p, 'erc') || (p.lastVFG?.value || 100) < 60;
       const iecaAraKeywords = ['enalapril', 'losartan', 'candesartan', 'valsartan', 'ieca', 'ara'];
       const hasMeds = p.medications?.some(m => iecaAraKeywords.some(kw => normalize(m).includes(kw)));
       return isDM && hasERC && !!hasMeds;
-    case 'dm_ldl_vig': return isDM && isDataValid(p.lastLDL?.date);
-    case 'dm_hypo': return isDM && history.some(e => normalize(e.diabetes || "").includes('hipoglicemia'));
-    
-    // Pie Riesgo
+    }
+    case 'dm_ldl_vig': 
+      return isDM && isDataValid(p.lastLDL?.date);
+    case 'dm_hypo': 
+      return isDM && history.some(e => normalize(e.diabetes || "").includes('hipo'));
+
+    // SECCIÓN A: Indicadores Específicos
+    case 'diag_erc_vfg':
+      return hasDiagnostic(p, 'erc') || (isDataValid(p.lastVFG?.date) && (p.lastVFG?.value || 100) < 60);
+
+    // Pie Diabético (Riesgo y Complicaciones)
     case 'pie_bajo': return isDM && normalize(p.riesgoCardiovascular || "").includes('bajo');
     case 'pie_mod': return isDM && normalize(p.riesgoCardiovascular || "").includes('mod');
     case 'pie_alto': return isDM && normalize(p.riesgoCardiovascular || "").includes('alto');
     case 'pie_max': return isDM && normalize(p.riesgoCardiovascular || "").includes('max');
-    
-    // Ulceras
-    case 'ulcer_conv': return (p.activeUlcer === true || history.some(e => e.activeUlcer === true)) && history.some(e => normalize(e.footEvaluation || "").includes('conv'));
-    case 'ulcer_avan': return (p.activeUlcer === true || history.some(e => e.activeUlcer === true)) && history.some(e => normalize(e.footEvaluation || "").includes('avan'));
-    case 'ulcer_desc': return (p.activeUlcer === true || history.some(e => e.activeUlcer === true)); 
-    
-    // Amputacion/Asociados
-    case 'dm_ampu': return isDM && (p.vascularAmputation === true || history.some(e => e.vascularAmputation === true));
+    case 'ulcer_conv': return (p.activeUlcer === true) && history.some(e => normalize(e.footEvaluation || "").includes('conv'));
+    case 'ulcer_avan': return (p.activeUlcer === true) && history.some(e => normalize(e.footEvaluation || "").includes('avan'));
+    case 'ulcer_desc': return (p.activeUlcer === true);
+    case 'dm_ampu': return isDM && p.vascularAmputation === true;
+    case 'dm_retin': return isDM && (p.retinopatia === true || history.some(e => e.retinopatia === true));
+
+    // Otros Diagnósticos en Diabéticos
     case 'dm_hta': return isDM && isHTA;
     case 'dm_erc': return isDM && (hasDiagnostic(p, 'erc') || (p.lastVFG?.value || 100) < 60);
     case 'dm_acv': return isDM && hasDiagnostic(p, 'acv');
     case 'dm_iam': return isDM && hasDiagnostic(p, 'iam');
-    case 'dm_retin': return isDM && (p.retinopatia === true || history.some(e => e.retinopatia === true));
+
+    // Extras
+    case 'smoke_screening': return isDataValid(p.lastEncounterDate);
+    case 'meta_dm2_triple': {
+      const hbOk = age < 80 ? (p.compensationDM2?.value || 10) < 7 : (p.compensationDM2?.value || 10) < 8;
+      const paOk = age < 80 ? (p.compensationHTA?.value || 200) < 140 : (p.compensationHTA?.value || 200) < 150;
+      const ldlOk = (p.lastLDL?.value || 1000) < 70;
+      return isDM && hbOk && paOk && ldlOk && isDataValid(p.compensationDM2?.date);
+    }
+    case 'smoke_current': return (p.comorbidities?.some(c => normalize(c).includes('tabaquismo')) || false);
 
     default: return false;
   }
@@ -209,10 +196,32 @@ export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActi
   }
 
   // Helper para validar si un dato clínico es válido para la fecha de corte (Vigencia 12 meses)
-  // Helper para validar si un dato clínico es válido para la fecha de corte (Vigencia 12 meses)
   const isDataValid = (dateStr?: string | null) => {
     if (!dateStr) return false;
-    const d = new Date(dateStr);
+    const cleanDate = String(dateStr).trim();
+    if (cleanDate.toLowerCase().includes("vigente")) return true; 
+
+    // Soporte para formato condensado MYYYY o MMYYYY (ej. 122024 o 22026)
+    if (/^\d{5,6}$/.test(cleanDate)) {
+      const year = parseInt(cleanDate.slice(-4));
+      const month = parseInt(cleanDate.slice(0, cleanDate.length - 4));
+      if (year >= 2000 && year <= 2100 && month >= 1 && month <= 12) {
+          const d = new Date(year, month - 1, 1);
+          const twelveMonthsAgo = subMonths(asOfDate, 12);
+          return !isNaN(d.getTime()) && !isAfter(d, asOfDate) && !isBefore(d, twelveMonthsAgo);
+      }
+    }
+
+    // Intentar parseo de dd-mm-yyyy o yyyy-mm-dd
+    let d = new Date(cleanDate);
+    if (isNaN(d.getTime())) {
+        const parts = cleanDate.split(/[-/]/);
+        if (parts.length === 3) {
+            // Asumir DD-MM-YYYY
+            d = new Date(parseInt(parts[2]), parseInt(parts[1]) - 1, parseInt(parts[0]));
+        }
+    }
+
     const twelveMonthsAgo = subMonths(asOfDate, 12);
     return !isNaN(d.getTime()) && !isAfter(d, asOfDate) && !isBefore(d, twelveMonthsAgo);
   };
@@ -314,11 +323,40 @@ export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActi
         const lastDM = history.find(e => e.resultadoHemoglobinaGlicosilada != null);
         const lastLDL = history.find(e => e.colesterolLDL != null);
         const lastVFG = history.find(e => e.velocidadFiltracionGlomerular != null);
+        const lastRAC = history.find(e => e.razonAlbuminaCreatinina != null || e.racValue != null || e.fechaUltimoRAC != null);
+
+        const lastECG = history.find(e => e.fechaUltimoElectrocardiograma != null);
+        const lastFO = history.find(e => e.vigenciaFondoOjo != null);
         const lastIMC = history.find(e => e.imc != null);
+
+        // Agregación de comorbilidades histórica
+        const reconstructedComorbidities = new Set<string>();
+        const reconstructedMedications = new Set<string>();
+        history.forEach(e => {
+          if (e.diabetes) reconstructedComorbidities.add('Diabetes');
+          if (e.hipertension) reconstructedComorbidities.add('Hipertensión');
+          if (e.dislipidemia) reconstructedComorbidities.add('Dislipidemia');
+          if (e.obesidad) reconstructedComorbidities.add('Obesidad');
+          e.diagnosticos?.forEach(d => reconstructedComorbidities.add(d));
+          e.medications?.forEach(m => reconstructedMedications.add(m));
+        });
+
+        // Determinar nivel de riesgo histórico para metas
+        const lastRisk = history.find(e => e.riesgoCardiovascular && e.riesgoCardiovascular !== 'Desconocido');
+        let mappedRiskLevel = pBase.riskLevel;
+        if (lastRisk?.riesgoCardiovascular) {
+          const r = lastRisk.riesgoCardiovascular.toUpperCase();
+          if (r.includes('ALTO')) mappedRiskLevel = 'Alto';
+          else if (r.includes('MODERADO')) mappedRiskLevel = 'Moderado';
+          else if (r.includes('BAJO')) mappedRiskLevel = 'Bajo';
+        }
 
         p = {
           ...pBase,
           lastEncounterDate: latest.fechaAtencion,
+          comorbidities: Array.from(reconstructedComorbidities),
+          medications: Array.from(reconstructedMedications),
+          riskLevel: mappedRiskLevel,
           compensationHTA: lastHTA ? { 
             value: lastHTA.presionSistolica, 
             date: lastHTA.fechaAtencion,
@@ -331,11 +369,39 @@ export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActi
           } : null,
           lastLDL: lastLDL ? { value: lastLDL.colesterolLDL!, date: lastLDL.fechaAtencion } : null,
           lastVFG: lastVFG ? { value: lastVFG.velocidadFiltracionGlomerular!, date: lastVFG.fechaAtencion } : null,
-          imc: lastIMC?.imc
+          imc: lastIMC?.imc,
+          // Sincronizar campos REM P04 desde historia
+          footEvaluation: history.find(e => e.footEvaluation)?.footEvaluation || null,
+          activeUlcer: history.some(e => e.activeUlcer === true),
+          vascularAmputation: history.some(e => e.vascularAmputation === true),
+          retinopatia: history.some(e => e.retinopatia === true),
+          insulina: history.some(e => e.insulina === true),
+          riesgoCardiovascular: history.find(e => e.riesgoCardiovascular)?.riesgoCardiovascular || null,
+          vigencias: {
+            rac: (() => {
+                const e = history.find(h => h.fechaUltimoRAC || h.razonAlbuminaCreatinina != null || h.racValue != null);
+                if (!e) return undefined;
+
+                const d = e.fechaUltimoRAC || e.fechaAtencion;
+                return { lastDate: d, dueDate: d.includes("Vigente") ? asOfDate.toISOString() : add(new Date(d), { months: 12 }).toISOString() };
+            })(),
+            vfg: lastVFG ? { lastDate: lastVFG.fechaAtencion, dueDate: add(new Date(lastVFG.fechaAtencion), { months: 12 }).toISOString() } : undefined,
+            ecg: (() => {
+                const e = history.find(h => h.fechaUltimoElectrocardiograma);
+                if (!e) return undefined;
+                const d = e.fechaUltimoElectrocardiograma!;
+                return { lastDate: d, dueDate: d.includes("Vigente") ? asOfDate.toISOString() : add(new Date(d), { months: 24 }).toISOString() };
+            })(),
+            fondoOjo: (() => {
+                const e = history.find(h => h.vigenciaFondoOjo);
+                if (!e) return undefined;
+                const d = e.vigenciaFondoOjo!;
+                return { lastDate: d, dueDate: d.includes("Vigente") ? asOfDate.toISOString() : add(new Date(e.fechaAtencion), { months: 24 }).toISOString() };
+            })(),
+          }
         } as Patient;
       } else {
-        // No existía el paciente (o no tenía atenciones) antes del corte
-        p = { ...pBase, lastEncounterDate: null };
+        p = { ...pBase, lastEncounterDate: null, comorbidities: [], vigencias: {} };
       }
     }
 
@@ -360,10 +426,7 @@ export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActi
       continue;
     }
 
-    const systemYear = 2026; 
-    const reportYear = asOfDate.getFullYear();
-    const estimatedAge = Math.max(0, (p.edadAnos || 0) - (systemYear - reportYear));
-    const ageGroup = getAgeGroup(estimatedAge);
+    const ageGroup = getAgeGroup(p.edadAnos || 0);
     if (!ageGroup) continue;
 
     const sexNormalized = normalize(p.sexo || "");
@@ -416,15 +479,15 @@ export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActi
         "Personas con antecedentes de ACV|Fumador actual": "smoke_acv",
       }},
       { id: 'C', mapping: {
-        "PERSONAS CON DIABETES EN PSCV|Con razón albúmina creatinina (RAC), vigente": "dm_rac_vig",
-        "PERSONAS CON DIABETES EN PSCV|Con velocidad de filtración glomerular estimada (VFG), vigente": "dm_vfg_vig",
-        "PERSONAS CON DIABETES EN PSCV|Con velocidad de filtración glomerular estimada (VFGE) y con razón albúmina creatinina (RAC) vigente": "dm_both_vig",
-        "PERSONAS CON DIABETES EN PSCV|Con fondo de ojo, vigente": "dm_fo_vig",
-        "PERSONAS CON DIABETES EN PSCV|Con atención podológica vigente": "dm_podology",
-        "PERSONAS CON DIABETES EN PSCV|Con ECG vigente": "dm_ecg_vig",
-        "PERSONAS CON DIABETES EN PSCV|En tratamiento con insulina": "dm_insulin",
+        "PERSONAS CON DIABETES EN PSCV|Con razón albúmina creatinina (RAC), vigente": "rac_vigente",
+        "PERSONAS CON DIABETES EN PSCV|Con velocidad de filtración glomerular estimada (VFG), vigente": "vfg_vigente",
+        "PERSONAS CON DIABETES EN PSCV|Con velocidad de filtración glomerular estimada (VFGE) y con razón albúmina creatinina (RAC) vigente": "vfg_rac_both",
+        "PERSONAS CON DIABETES EN PSCV|Con fondo de ojo, vigente": "fo_vigente",
+        "PERSONAS CON DIABETES EN PSCV|Con atención podológica vigente": "podology_vigente",
+        "PERSONAS CON DIABETES EN PSCV|Con ECG vigente": "ecg_vigente",
+        "PERSONAS CON DIABETES EN PSCV|En tratamiento con insulina": "insulin_use",
         "PERSONAS CON DIABETES EN PSCV|En tratamiento con insulina que logra meta con HBA1C según edad": "dm_insulin_meta",
-        "PERSONAS CON DIABETES EN PSCV|Con HBA1C >= 9 %": "dm_hba1c_9",
+        "PERSONAS CON DIABETES EN PSCV|Con HBA1C >= 9 %": "hba1c_severe",
         "PERSONAS CON DIABETES EN PSCV|Fumador actual": "dm_smoke",
         "PERSONAS CON DIABETES EN PSCV|Con ERC (todas las etapas) y en tratamiento con IECA o ARA II": "dm_erc_ieca",
         "PERSONAS CON DIABETES EN PSCV|Con un examen de colesterol LDL vigente": "dm_ldl_vig",
@@ -447,7 +510,7 @@ export const aggregateRemP4Data = (patients: Patient[], asOfDate: Date, onlyActi
 
     sectionConfig.forEach(sec => {
       Object.entries(sec.mapping).forEach(([label, ruleId]) => {
-        if (checkRule(p, estimatedAge, isHTA, isDM, ruleId, asOfDate, isDataValid, history)) {
+        if (checkRule(p, p.edadAnos || 0, isHTA, isDM, ruleId, asOfDate, isDataValid, history)) {
           inc(sec.id as keyof typeof report.sections, label, ageGroup, gender);
         }
       });

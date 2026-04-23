@@ -20,6 +20,8 @@ import { calculateCVEventRisk } from "@/lib/predictive-analytics";
 import { usePatientEncounters } from "@/hooks/use-patients";
 import { BrainCircuit } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { motion } from "framer-motion";
+
 
 type PatientQuickViewSheetProps = {
   patient: Patient | null;
@@ -80,8 +82,14 @@ export function PatientQuickViewSheet({ patient, isOpen, onOpenChange }: Patient
                             <span className={cn("text-lg font-black", cvRisk > 50 ? "text-destructive" : cvRisk > 30 ? "text-amber-500" : "text-emerald-500")}>{cvRisk}%</span>
                         </div>
                         <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden flex shadow-inner">
-                            <div className={cn("h-full transition-all duration-1000", cvRisk > 60 ? "bg-destructive" : cvRisk > 30 ? "bg-amber-500" : "bg-emerald-500")} style={{ width: `${cvRisk}%` }} />
+                            <motion.div 
+                                initial={{ width: 0 }}
+                                animate={{ width: `${cvRisk}%` }}
+                                transition={{ duration: 1, ease: "easeOut" }}
+                                className={cn("h-full", cvRisk > 60 ? "bg-destructive" : cvRisk > 30 ? "bg-amber-500" : "bg-emerald-500")} 
+                            />
                         </div>
+
                     </div>
                 )}
 

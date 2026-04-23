@@ -16,7 +16,7 @@ import { Separator } from "@/components/ui/separator";
 import { 
   User, Cake, AlertTriangle, ShieldCheck, ShieldAlert, 
   HeartPulse, Droplet, Calendar, Stethoscope, Activity, 
-  Power, Apple, Info, Waves, Scale, Pill, Eye, Zap, FlaskConical, Clock, BrainCircuit, FileText, Network
+  Power, Apple, Info, Waves, Scale, Pill, Eye, Zap, FlaskConical, Clock, BrainCircuit, FileText, Network, Footprints, Thermometer
 } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -26,6 +26,8 @@ import { updateDocumentNonBlocking } from "@/firebase/non-blocking-updates";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import * as React from "react";
+import { motion } from "framer-motion";
+
 import { startOfDay, add, isAfter } from "date-fns";
 import { useUserProfile } from "@/hooks/use-user-profile";
 import { Button } from "@/components/ui/button";
@@ -339,7 +341,19 @@ export function PatientSummaryCard({ patient, encounters = [] }: PatientSummaryC
                 <VigenciaItem label="Fondo de Ojo" data={patient.vigencias?.fondoOjo} icon={Eye} />
                 <VigenciaItem label="ECG" data={patient.vigencias?.ecg} icon={Activity} />
                 <VigenciaItem label="RAC (Urina)" data={patient.vigencias?.rac} icon={FlaskConical} />
+                <VigenciaItem label="Eval. Pie Diabético" data={patient.vigencias?.pieDiabetico} icon={Footprints} />
+                <VigenciaItem label="Curación" data={patient.vigencias?.curacion} icon={Thermometer} />
             </div>
+
+            {patient.footEvaluation && (
+                 <div className="flex items-center gap-3 p-3 mt-2 bg-orange-50 border border-orange-200 rounded-xl shadow-sm">
+                     <Footprints className="h-5 w-5 text-orange-600 shrink-0" />
+                     <div className="flex flex-col">
+                         <span className="text-[9px] uppercase font-black tracking-widest text-orange-800">Categorización Pie</span>
+                         <span className="font-black text-sm text-orange-700">{patient.footEvaluation}</span>
+                     </div>
+                 </div>
+            )}
         </div>
 
         <div className="space-y-4 bg-purple-500/5 p-4 rounded-xl border border-purple-500/10">
@@ -353,18 +367,32 @@ export function PatientSummaryCard({ patient, encounters = [] }: PatientSummaryC
                          <span className="text-muted-foreground uppercase tracking-tight">Riesgo ACV / IAM (12m)</span>
                          <span className={cn(cvRisk > 60 ? "text-destructive font-black" : "text-amber-600")}>{cvRisk}%</span>
                      </div>
-                     <div className="w-full bg-muted rounded-full h-2 overflow-hidden flex shadow-inner">
-                         <div className={cn("h-full transition-all duration-1000", cvRisk > 60 ? "bg-destructive" : cvRisk > 30 ? "bg-amber-500" : "bg-emerald-500")} style={{ width: `${cvRisk}%` }} />
-                     </div>
+                      <div className="w-full bg-muted rounded-full h-2 overflow-hidden flex shadow-inner">
+                          <motion.div 
+                              initial={{ width: 0 }}
+                              animate={{ width: `${cvRisk}%` }}
+                              transition={{ duration: 1, ease: "easeOut" }}
+                              className={cn("h-full", cvRisk > 60 ? "bg-destructive" : cvRisk > 30 ? "bg-amber-500" : "bg-emerald-500")} 
+                          />
+                      </div>
+
+
                  </div>
                  <div className="space-y-1.5">
                      <div className="flex justify-between text-[11px] font-bold">
                          <span className="text-muted-foreground uppercase tracking-tight">Probabilidad de Abandono</span>
                          <span className={cn(churnRisk > 70 ? "text-destructive font-black" : "text-amber-600")}>{churnRisk}%</span>
                      </div>
-                     <div className="w-full bg-muted rounded-full h-2 overflow-hidden flex shadow-inner">
-                         <div className={cn("h-full transition-all duration-1000", churnRisk > 70 ? "bg-destructive" : "bg-amber-500")} style={{ width: `${churnRisk}%` }} />
-                     </div>
+                      <div className="w-full bg-muted rounded-full h-2 overflow-hidden flex shadow-inner">
+                          <motion.div 
+                              initial={{ width: 0 }}
+                              animate={{ width: `${churnRisk}%` }}
+                              transition={{ duration: 1, ease: "easeOut" }}
+                              className={cn("h-full", churnRisk > 70 ? "bg-destructive" : "bg-amber-500")} 
+                          />
+                      </div>
+
+
                  </div>
              </div>
         </div>

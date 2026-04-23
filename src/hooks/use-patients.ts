@@ -166,14 +166,14 @@ export function useFetchPatients() {
 export function usePatient(patientId?: string) {
   const firestore = useFirestore();
   const { user, isUserLoading } = useUser();
-  const { isAdmin, isClinico } = useUserProfile();
+  const { isAdmin, isClinico, isLoading: profileLoading } = useUserProfile();
   const [patient, setPatient] = useState<Patient | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<any>(null);
 
   useEffect(() => {
-    if (!firestore || isUserLoading || !user || !patientId) {
-      if (!patientId) setLoading(false);
+    if (!firestore || isUserLoading || profileLoading || !user || !patientId) {
+      if (!patientId && !isUserLoading && !profileLoading) setLoading(false);
       return;
     }
 
@@ -222,7 +222,7 @@ export function usePatient(patientId?: string) {
     });
 
     return () => { isMounted = false; unsubMetadata(); };
-  }, [firestore, patientId, user, isUserLoading]);
+  }, [firestore, patientId, user, isUserLoading, profileLoading, isClinico, isAdmin]);
 
   return { patient, loading, error };
 }

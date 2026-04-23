@@ -12,14 +12,16 @@
 export function getPatientId(rut: string): string {
   if (!rut) return "anonymous";
   
-  // Normalización extra de seguridad
-  const cleanRut = String(rut).trim().toUpperCase().replace(/[^0-9K]/g, '');
+  // Normalización extra de seguridad: Tomar solo el primer bloque antes de limpiar
+  const firstPart = String(rut).trim().split(/\s+/)[0];
+  const cleanRut = firstPart.toUpperCase().replace(/[^0-9K]/g, '');
   
   // Algoritmo DJB2 modificado para generar un string alfanumérico estable
   let hash = 5381;
   for (let i = 0; i < cleanRut.length; i++) {
     hash = (hash * 33) ^ cleanRut.charCodeAt(i);
   }
+
   
   // Convertimos a base 36 (alfanumérico) y aseguramos longitud suficiente
   const hashPart = (hash >>> 0).toString(36).toUpperCase();

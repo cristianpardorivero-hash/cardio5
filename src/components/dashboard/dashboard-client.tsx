@@ -53,7 +53,7 @@ import {
 import { useClinicalRules } from "@/contexts/clinical-rules-context";
 import { endOfMonth, format, subMonths, isBefore, add, differenceInDays } from "date-fns";
 import { es } from "date-fns/locale";
-import { isPatientBajoControl, hasDiagnostic, parseDateRobust, SIMULATION_DATE } from "@/lib/clinical-computations";
+import { isPatientBajoControl, hasDiagnostic, parseDateRobust, SIMULATION_DATE, normalize } from "@/lib/clinical-computations";
 import { useUserProfile } from "@/hooks/use-user-profile";
 import { calculateAbandonmentRisk } from "@/lib/predictive-analytics";
 
@@ -137,9 +137,10 @@ type GoalProgressProps = {
   targetPercent: number;
   unit?: string;
   disabled?: boolean;
+  onClick?: () => void;
 };
 
-function GoalProgress({ label, current, total, targetPercent, unit = "%", disabled }: GoalProgressProps) {
+function GoalProgress({ label, current, total, targetPercent, unit = "%", disabled, onClick }: GoalProgressProps) {
   const currentPercent = total > 0 ? (current / total) * 100 : 0;
   const isMeetingGoal = currentPercent >= targetPercent;
 
@@ -158,10 +159,13 @@ function GoalProgress({ label, current, total, targetPercent, unit = "%", disabl
   }
 
   return (
-    <div className="space-y-3">
+    <div 
+      className={cn("space-y-3", (onClick && !disabled) && "cursor-pointer group hover:bg-neutral-50 dark:hover:bg-neutral-900 border border-transparent hover:border-border/50 transition-all p-3 -mx-3 rounded-2xl")}
+      onClick={(onClick && !disabled) ? onClick : undefined}
+    >
       <div className="flex justify-between items-end">
         <div className="space-y-0.5">
-          <p className="text-sm font-bold text-foreground">{label}</p>
+          <p className="text-sm font-bold text-foreground group-hover:text-primary transition-colors">{label}</p>
           <div className="flex items-center gap-2">
             <span className="text-[10px] text-muted-foreground uppercase font-black tracking-tighter">
                 Actual: {currentPercent.toFixed(1)}{unit}
@@ -194,7 +198,7 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
   const { isAdmin, isClinico, isLoading: isProfileLoading } = useUserProfile();
   const [modalState, setModalState] = React.useState<{
     isOpen: boolean;
-    type: 'dm' | 'hta' | 'ecg' | 'fondoOjo' | 'rac' | 'churn' | 'ai-churn' | null;
+    type: 'dm' | 'hta' | 'ecg' | 'fondoOjo' | 'rac' | 'podologia' | 'churn' | 'ai-churn' | null;
     patients: Patient[];
   }>({ isOpen: false, type: null, patients: [] });
   const [sectorFilter, setSectorFilter] = React.useState<string>("all");
@@ -291,9 +295,13 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
   } satisfies ChartConfig;
 
   const stats = React.useMemo(() => {
-    const filteredPatients = sectorFilter === 'all' 
+    const basePatients = sectorFilter === 'all' 
         ? patients 
         : patients.filter(p => p.sector === sectorFilter);
+
+    // El Programa de Salud Cardiovascular se restringe exclusivamente a pacientes con HTA o DM2 
+    // (según las indicaciones de la usuaria, ignorar a quienes entraron por otras causas y no tienen estos diagnósticos)
+    const filteredPatients = basePatients.filter(p => hasDiagnostic(p, 'hta') || hasDiagnostic(p, 'dm'));
 
     const activePatients = filteredPatients.filter(p => isPatientBajoControl(p));
     const total = filteredPatients.length;
@@ -307,11 +315,14 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
     const htaComp = hta.filter(p => isPatientBajoControl(p) && p.compensationHTA?.status === 'Compensado').length;
     const dmComp = dm.filter(p => isPatientBajoControl(p) && p.compensationDM2?.status === 'Compensado').length;
 
-    const htaNotComp = hta.filter(p => isPatientBajoControl(p) && p.compensationHTA?.status === 'No Compensado');
-    const dmNotComp = dm.filter(p => isPatientBajoControl(p) && p.compensationDM2?.status === 'No Compensado');
+    const htaActive = hta.filter(p => isPatientBajoControl(p));
+    const dmActive = dm.filter(p => isPatientBajoControl(p));
 
-    const htaPercent = hta.length > 0 ? (htaComp / hta.length) * 100 : 0;
-    const dmPercent = dm.length > 0 ? (dmComp / dm.length) * 100 : 0;
+    const htaNotComp = htaActive.filter(p => p.compensationHTA?.status === 'No Compensado');
+    const dmNotComp = dmActive.filter(p => p.compensationDM2?.status === 'No Compensado');
+
+    const htaPercent = htaActive.length > 0 ? (htaComp / htaActive.length) * 100 : 0;
+    const dmPercent = dmActive.length > 0 ? (dmComp / dmActive.length) * 100 : 0;
 
     // Seguimiento de Vigencias
     const ecgVigentes = activePatients.filter(p => p.vigencias?.ecg?.status === 'Vigente').length;
@@ -327,7 +338,8 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
     const racVigentes = poblacionRequiereRAC.filter(p => p.vigencias?.rac?.status === 'Vigente').length;
     const racVencidos = poblacionRequiereRAC.filter(p => p.vigencias?.rac?.status !== 'Vigente');
 
-    const desertores = activePatients.filter(p => {
+    const desertores = filteredPatients.filter(p => {
+       if (p.status === 'Fallecido' || p.status === 'Trasladado') return false;
        const d = parseDateRobust(p.lastEncounterDate);
        if (!d) return true;
        return differenceInDays(SIMULATION_DATE, d) > 365;
@@ -339,11 +351,25 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
        return risk >= 80; // Críticamente alto predictor (>80%)
     });
 
+    const podologiaVencidos = dmActive.filter(p => {
+       const encs = encountersByPatient.get(p.id) || [];
+       return !encs.some(e => {
+           const d = parseDateRobust(e.fechaAtencion);
+           if (!d || differenceInDays(SIMULATION_DATE, d) > 365) return false;
+           const typeStr = e.professional?.type?.toLowerCase() || '';
+           if (typeStr.includes('podolog') || typeStr.includes('podóloga') || typeStr.includes('podólogo')) return true;
+           const diags = (e.diagnosticos || []).map(d => normalize(d));
+           return diags.some(d => d.includes('podolog') || d.includes('onicecto') || d.includes('desbastado'));
+       });
+    });
+    
+    const podologiaVigentes = dmActive.length - podologiaVencidos.length;
+
     return {
       total,
       totalActive,
-      totalHTA: hta.length,
-      totalDM: dm.length,
+      totalHTA: htaActive.length,
+      totalDM: dmActive.length,
       htaComp,
       dmComp,
       htaNotComp,
@@ -358,6 +384,8 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
       racVencidos,
       desertores,
       highAbandonmentRiskPatients,
+      podologiaVigentes,
+      podologiaVencidos,
       highRisk: activePatients.filter(p => p.riskLevel === 'Alto').length,
       moderateRisk: activePatients.filter(p => p.riskLevel === 'Moderado').length,
       lowRisk: activePatients.filter(p => p.riskLevel === 'Bajo').length,
@@ -389,6 +417,7 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
             <select 
                 value={sectorFilter} 
                 onChange={(e) => setSectorFilter(e.target.value)}
+                title="Filtrar por Sector"
                 className="bg-transparent border-none text-[11px] font-black uppercase tracking-widest focus:ring-0 cursor-pointer pr-4"
             >
                 <option value="all">Todos los Sectores</option>
@@ -590,10 +619,11 @@ export function DashboardClient({ patients, allEncounters }: DashboardClientProp
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-10">
-              <GoalProgress label="Compensación HTA" current={stats.htaComp} total={stats.totalHTA} targetPercent={70} disabled={!hasClinicalAccess} />
-              <GoalProgress label="Compensación DM2" current={stats.dmComp} total={stats.totalDM} targetPercent={50} disabled={!hasClinicalAccess} />
-              <GoalProgress label="Cobertura Fondo Ojo" current={stats.foVigentes} total={stats.totalDM} targetPercent={80} disabled={!hasClinicalAccess} />
-              <GoalProgress label="Cobertura ECG Anual" current={stats.ecgVigentes} total={stats.total} targetPercent={90} disabled={!hasClinicalAccess} />
+              <GoalProgress label="Compensación HTA" current={stats.htaComp} total={stats.totalHTA} targetPercent={71} disabled={!hasClinicalAccess} onClick={() => setModalState({ isOpen: true, type: 'hta', patients: stats.htaNotComp })} />
+              <GoalProgress label="Compensación DM2" current={stats.dmComp} total={stats.totalDM} targetPercent={50} disabled={!hasClinicalAccess} onClick={() => setModalState({ isOpen: true, type: 'dm', patients: stats.dmNotComp })} />
+              <GoalProgress label="Cobertura Fondo Ojo" current={stats.foVigentes} total={stats.totalDM} targetPercent={80} disabled={!hasClinicalAccess} onClick={() => setModalState({ isOpen: true, type: 'fondoOjo', patients: stats.fondoOjoVencidos })} />
+              <GoalProgress label="Cobertura Podología" current={stats.podologiaVigentes} total={stats.totalDM} targetPercent={30} disabled={!hasClinicalAccess} onClick={() => setModalState({ isOpen: true, type: 'podologia', patients: stats.podologiaVencidos })} />
+              <GoalProgress label="Cobertura ECG Anual" current={stats.ecgVigentes} total={stats.total} targetPercent={90} disabled={!hasClinicalAccess} onClick={() => setModalState({ isOpen: true, type: 'ecg', patients: stats.ecgVencidos })} />
             </CardContent>
           </Card>
         </div>

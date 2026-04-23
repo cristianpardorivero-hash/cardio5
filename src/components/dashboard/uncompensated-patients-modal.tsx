@@ -28,7 +28,7 @@ import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { encodeUrlPii } from "@/lib/obfuscator";
 
-type ModalType = 'dm' | 'hta' | 'ecg' | 'fondoOjo' | 'rac' | 'churn' | 'ai-churn' | null;
+type ModalType = 'dm' | 'hta' | 'ecg' | 'fondoOjo' | 'rac' | 'podologia' | 'churn' | 'ai-churn' | null;
 
 type UncompensatedPatientsModalProps = {
   isOpen: boolean;
@@ -97,6 +97,15 @@ const MODAL_CONFIGS = {
     getValue: (p: Patient) => formatDateLiteral(p.vigencias?.rac?.lastDate),
     getGoal: (p: Patient) => formatDateLiteral(p.vigencias?.rac?.dueDate),
     getDate: (p: Patient) => formatDateLiteral(p.vigencias?.rac?.lastDate),
+  },
+  podologia: {
+    title: "Pacientes con Podología Vencida",
+    description: "Evaluación podológica fuera de plazo (mayor a 12 meses) para pacientes diabéticos.",
+    valueHeader: "Condición",
+    goalHeader: "Meta",
+    getValue: () => "Sin atención >12m",
+    getGoal: () => "Anual",
+    getDate: () => "N/A",
   },
   churn: {
     title: "Pacientes en Abandono Médico (Desertores)",

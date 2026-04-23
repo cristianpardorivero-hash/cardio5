@@ -8,8 +8,8 @@ service cloud.firestore {
     }
     
     function isAdmin() { 
-      // TEMPORAL: Forzando a false para diagnosticar bloqueo
-      return false; 
+      return isSignedIn() && 
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
     }
 
     // Colección de Usuarios

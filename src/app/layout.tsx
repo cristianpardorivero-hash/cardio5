@@ -27,8 +27,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="es" suppressHydrationWarning>
-      <body className={cn("font-body antialiased selection:bg-primary/20", fontOutfit.variable)}>
+    <html lang="es" className={fontOutfit.variable} suppressHydrationWarning>
+      <body className="font-body antialiased selection:bg-primary/20" suppressHydrationWarning>
+
         <ThemeProvider
           attribute="class"
           defaultTheme="system"

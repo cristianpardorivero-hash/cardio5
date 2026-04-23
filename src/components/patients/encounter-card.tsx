@@ -12,7 +12,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import {
     Heart, Weight, Ruler, BarChart3, Droplets, TestTube2, TestTube, 
-    Thermometer, Beaker, Filter, Scaling, Stethoscope, Pill, Activity
+    Thermometer, Beaker, Filter, Scaling, Stethoscope, Pill, Activity, Footprints, Syringe
 } from "lucide-react";
 import { motion } from "framer-motion";
 
@@ -103,7 +103,7 @@ export function EncounterCard({ encounter, index = 0 }: EncounterCardProps) {
             </div>
         </div>
 
-         <div>
+        <div>
             <h4 className="font-black text-[10px] uppercase tracking-widest text-muted-foreground mb-4 border-b pb-1">Resultados de Laboratorio</h4>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <InfoItem icon={TestTube} label="Colesterol Total" value={encounter.colesterolTotal} unit="mg/dL" />
@@ -130,18 +130,67 @@ export function EncounterCard({ encounter, index = 0 }: EncounterCardProps) {
             </div>
         )}
 
-        {encounter.diagnosticos && encounter.diagnosticos.length > 0 && (
-            <div>
-                 <h4 className="font-black text-[10px] uppercase tracking-widest text-muted-foreground mb-4 border-b pb-1">Diagnósticos (CIE-10)</h4>
-                 <div className="flex flex-wrap gap-2">
-                    {encounter.diagnosticos.map((dx, index) => {
-                        const cleanDx = String(dx || "").trim();
-                        if (!cleanDx) return null;
-                        return <Badge key={`dx-${cleanDx}-${index}`} variant="secondary" className="font-medium text-[10px]">{cleanDx}</Badge>;
-                    })}
-                 </div>
-            </div>
-        )}
+        {(() => {
+            const allDiagnoses = encounter.diagnosticos || [];
+            const proceduresList = [
+                'Onicectomía', 'Asepsia', 'Fomentación', 'Desbastado', 'Resecado', 'Querotósico', 
+                'Despiculización', 'Helotomía', 'Hemisectomía', 'Pulido', 'Masaje', 'Onicotomía',
+                'Curación', 'Muestras', 'Lavado', 'Sutura', 
+                'Espirometría', 'Electrocardiograma'
+            ];
+            
+            const isProcedure = (text: string) => proceduresList.some(p => text.toLowerCase().includes(p.toLowerCase()));
+            
+            const procedures = allDiagnoses.filter(d => isProcedure(d));
+            const pureDiagnoses = allDiagnoses.filter(d => !isProcedure(d));
+            
+            return (
+                <>
+                    {encounter.footEvaluation && (
+                        <div>
+                             <h4 className="font-black text-[10px] uppercase tracking-widest text-orange-600 mb-3 border-b border-orange-100 pb-1 flex items-center gap-1.5">
+                                 <Footprints className="h-3 w-3" /> Evaluación Pie Diabético
+                             </h4>
+                             <div className="flex items-center gap-3 p-3 bg-orange-50/50 border border-orange-200 rounded-xl shadow-sm">
+                                 <span className="font-black text-sm text-orange-700">{encounter.footEvaluation}</span>
+                             </div>
+                        </div>
+                    )}
+
+                    {procedures.length > 0 && (
+                        <div>
+                             <h4 className="font-black text-[10px] uppercase tracking-widest text-teal-600 mb-3 border-b border-teal-100 pb-1 flex items-center gap-1.5">
+                                 <Syringe className="h-3 w-3" /> Prestaciones Realizadas
+                             </h4>
+                             <div className="flex flex-wrap gap-2">
+                                {procedures.map((proc, index) => {
+                                    const cleanProc = String(proc || "").trim();
+                                    if (!cleanProc) return null;
+                                    return (
+                                        <Badge key={`proc-${cleanProc}-${index}`} variant="outline" className="font-bold border-teal-300 bg-teal-50 text-teal-700 text-[9px] uppercase shadow-sm">
+                                            {cleanProc}
+                                        </Badge>
+                                    );
+                                })}
+                             </div>
+                        </div>
+                    )}
+
+                    {pureDiagnoses.length > 0 && (
+                        <div>
+                             <h4 className="font-black text-[10px] uppercase tracking-widest text-muted-foreground mb-4 border-b pb-1">Diagnósticos (CIE-10 / Agrupados)</h4>
+                             <div className="flex flex-wrap gap-2">
+                                {pureDiagnoses.map((dx, index) => {
+                                    const cleanDx = String(dx || "").trim();
+                                    if (!cleanDx) return null;
+                                    return <Badge key={`dx-${cleanDx}-${index}`} variant="secondary" className="font-medium text-[10px]">{cleanDx}</Badge>;
+                                })}
+                             </div>
+                        </div>
+                    )}
+                </>
+            );
+        })()}
 
       </CardContent>
     </Card>

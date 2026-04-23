@@ -125,7 +125,7 @@ export default function PatientPage() {
     <>
       <PageHeader
         title={patient?.nombre || "Sin Nombre"}
-        description={`Identificador: ${patient?.id}`}
+        description={isMedicalStaff ? `RUT: ${patient?.rut || 'No registrado'} | ID: ${patient?.id}` : `Identificador: ${patient?.id}`}
       >
         <div className="flex gap-2">
             <Button variant="outline" onClick={handleExportPDF}>

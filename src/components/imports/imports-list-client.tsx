@@ -6,6 +6,8 @@ import { useCollection, useUser, useFirestore } from "@/firebase";
 import { collection, query, orderBy, getDocs, writeBatch, DocumentReference, doc, deleteDoc } from "firebase/firestore";
 import type { ImportBatch } from "@/lib/types";
 import { useToast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
+
 
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
@@ -208,8 +210,10 @@ export function ImportsListClient() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Archivo</TableHead>
+                  <TableHead>Tipo de Reporte</TableHead>
                   <TableHead>Fecha de Carga</TableHead>
                   <TableHead>Estado</TableHead>
+
                   <TableHead>Observaciones</TableHead>
                   <TableHead className="text-right">Filas Procesadas</TableHead>
                   <TableHead className="text-right">Errores</TableHead>
@@ -239,8 +243,19 @@ export function ImportsListClient() {
                         </div>
                       </TableCell>
                       <TableCell>
+                        <Badge variant="outline" className={cn(
+                            "font-black tracking-tighter uppercase text-[9px]",
+                            batch.type === 'Tarjetero' && "text-blue-600 border-blue-200 bg-blue-50",
+                            batch.type === 'Pie Diabético' && "text-purple-600 border-purple-200 bg-purple-50",
+                            (!batch.type || batch.type === 'Manual') && "text-slate-600 border-slate-200 bg-slate-50"
+                        )}>
+                            {batch.type || 'Manual'}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
                         {batch.createdAt ? format(batch.createdAt.toDate(), 'dd/MM/yyyy HH:mm') : 'N/A'}
                       </TableCell>
+
                       <TableCell>
                         <StatusBadge status={batch.status} />
                       </TableCell>
