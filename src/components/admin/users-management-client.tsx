@@ -204,7 +204,11 @@ export function UsersManagementClient() {
         </CardContent>
       </Card>
 
-      <AddUserDialog isOpen={isAddUserOpen} onOpenChange={setIsAddUserOpen} />
+      <AddUserDialog 
+        isOpen={isAddUserOpen} 
+        onOpenChange={setIsAddUserOpen} 
+        existingEmails={users?.map(u => u.email) || []}
+      />
       
       {editingUser && (
         <EditUserDialog 

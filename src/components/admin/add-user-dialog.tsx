@@ -41,7 +41,15 @@ const addUserSchema = z.object({
 
 type AddUserFormValues = z.infer<typeof addUserSchema>;
 
-export function AddUserDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpenChange: (open: boolean) => void }) {
+export function AddUserDialog({ 
+  isOpen, 
+  onOpenChange,
+  existingEmails = []
+}: { 
+  isOpen: boolean; 
+  onOpenChange: (open: boolean) => void;
+  existingEmails?: string[];
+}) {
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const firestore = useFirestore();
   const auth = useAuth();
@@ -59,6 +67,16 @@ export function AddUserDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpe
   });
 
   const onSubmit = async (data: AddUserFormValues) => {
+    // Validar duplicado local antes de enviar a Firebase
+    if (existingEmails.some(email => email.toLowerCase() === data.email.toLowerCase())) {
+        toast({
+            variant: "destructive",
+            title: "Usuario ya existe",
+            description: "Este correo ya está registrado en la lista de usuarios. Si necesita cambiar sus datos, use el botón de editar."
+        });
+        return;
+    }
+
     setIsSubmitting(true);
     try {
       // 0. Instanciar una App Secundaria para esquivar el cierre de sesión
@@ -88,10 +106,26 @@ export function AddUserDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpe
       form.reset();
       onOpenChange(false);
     } catch (error: any) {
+      console.error("Error al crear usuario:", error);
+      
+      let errorMessage = "No se pudo completar el registro.";
+      let errorTitle = "Error al crear usuario";
+
+      if (error.code === 'auth/email-already-in-use') {
+        errorTitle = "Correo ya registrado";
+        errorMessage = "Este email ya está en uso en el sistema de autenticación. Si el usuario no aparece en la lista, el registro de Auth debe ser eliminado desde la consola de Firebase antes de re-crearlo.";
+      } else if (error.code === 'auth/weak-password') {
+        errorTitle = "Contraseña débil";
+        errorMessage = "La contraseña debe tener al menos 6 caracteres.";
+      } else if (error.code === 'permission-denied') {
+        errorTitle = "Permiso denegado";
+        errorMessage = "No tienes permisos suficientes para realizar esta acción en la base de datos.";
+      }
+
       toast({
         variant: "destructive",
-        title: "Error al crear usuario",
-        description: error.message || "No se pudo completar el registro.",
+        title: errorTitle,
+        description: errorMessage,
       });
     } finally {
       setIsSubmitting(false);
